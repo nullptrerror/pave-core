@@ -6557,6 +6557,8 @@ fixtures! { place;
     "reading-order-list-controls" => "valid look-alike lists: ordered nested list, two-column list, horizontal inline list, full-width opener with column siblings, and multi-page list", reading_order::list_controls;
     "reading-order-row-blocks" => "two pages with side-by-side non-table blocks tagged out of left-to-right order: four fee cards, a three-part banner, and three step blocks on a /Rotate 90 page", reading_order::row_blocks;
     "reading-order-row-blocks-controls" => "valid look-alike horizontal block layouts: LTR row, pure monotonic RTL row, two-column wrapped rows, right infobox beside NonStruct runs in one P, and tall sidebar between stacked column paragraphs", reading_order::row_blocks_controls;
+    "reading-order-paired-columns" => "two pages where stacked right-hand descriptions are tagged before their matching left-hand row labels: split Step 1-4 badges and numbered 1-3 checklist labels", reading_order::paired_columns;
+    "reading-order-paired-columns-controls" => "valid look-alike paired column layouts: interleaved step labels, standard two-column LTR reading order, wide-gutter multi-line margin notes, and a two-row pair", reading_order::paired_columns_controls;
     "reading-order-across" => "two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph", reading_order::across_columns;
     "reading-order-across-three" => "three side-by-side contact columns tagged line by line across paragraphs instead of column by column", || {
         let mut d = basic();

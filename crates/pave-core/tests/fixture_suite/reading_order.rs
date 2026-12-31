@@ -1305,3 +1305,155 @@ pub fn row_blocks_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// Two pages where stacked right-hand descriptions are tagged before their matching left-hand
+/// labels:
+/// 1. Page 1: four multi-line step descriptions tagged before split `"Step"` + `"1"`..`"4"` labels.
+/// 2. Page 2: three single-line task descriptions tagged before numbered labels `"1."`..`"3."`.
+pub fn paired_columns() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Implementation Roadmap");
+
+    // Page 1: four descriptions tagged first, then split "Step" + "N" labels to their left.
+    for (y1, line1, y2, line2) in [
+        (680.0, "Plan the delivery of ", 666.0, "each workstream"),
+        (
+            638.0,
+            "Develop an operational ",
+            624.0,
+            "plan for every unit",
+        ),
+        (596.0, "Estimate the annual ", 582.0, "budget and staffing"),
+        (554.0, "Launch and monitor ", 540.0, "the full rollout"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 260.0, y1, 11.0, line1);
+        d.text(p, 0, 260.0, y2, 11.0, line2);
+    }
+    for (y, num) in [(680.0, "1"), (638.0, "2"), (596.0, "3"), (554.0, "4")] {
+        let s = d.elem(None, "P");
+        d.text(s, 0, 200.0, y, 11.0, "Step");
+        let n = d.elem(None, "P");
+        d.text(n, 0, 232.0, y, 11.0, num);
+    }
+
+    // Page 2: three single-line descriptions tagged before "1.".."3." labels.
+    let p2 = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, p2, 72.0, 750.0, 15.0, "Review Checklist");
+    for (y, desc) in [
+        (690.0, "Verify input sources and version numbers"),
+        (666.0, "Confirm compliance with published standards"),
+        (642.0, "Archive signed approval records"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p2, 150.0, y, 11.0, desc);
+    }
+    for (y, num) in [(690.0, "1."), (666.0, "2."), (642.0, "3.")] {
+        let p = d.elem(None, "P");
+        d.text(p, p2, 120.0, y, 11.0, num);
+    }
+
+    d.finish()
+}
+
+/// Valid look-alike layouts that must not trigger `reading-order/paired-columns`:
+/// 1. Page 1: properly interleaved `Step N` followed immediately by its description.
+/// 2. Page 2: standard two-column LTR layout (left column tagged before right column).
+/// 3. Page 3: wide-gutter multi-line margin notes tagged after a main prose column, plus a
+///    two-row pair below the three-row threshold.
+pub fn paired_columns_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Valid Paired Layouts");
+
+    // 1. Interleaved label then description.
+    for (y, num, desc) in [
+        (690.0, "Step 1", "Identify key objectives and owners"),
+        (664.0, "Step 2", "Define measurable quarterly targets"),
+        (638.0, "Step 3", "Review progress with stakeholders"),
+    ] {
+        let l = d.elem(None, "P");
+        d.text(l, 0, 120.0, y, 11.0, num);
+        let r = d.elem(None, "P");
+        d.text(r, 0, 175.0, y, 11.0, desc);
+    }
+
+    // 2. Standard two-column layout: left column read before right column.
+    let p2 = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, p2, 72.0, 750.0, 15.0, "Two Columns");
+    for (y, text) in [
+        (690.0, "Left column paragraph one with details."),
+        (664.0, "Left column paragraph two with details."),
+        (638.0, "Left column paragraph three with details."),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p2, 72.0, y, 11.0, text);
+    }
+    for (y, text) in [
+        (690.0, "Right column paragraph one with details."),
+        (664.0, "Right column paragraph two with details."),
+        (638.0, "Right column paragraph three with details."),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p2, 320.0, y, 11.0, text);
+    }
+
+    // 3. Wide-gutter left margin notes tagged after main body prose, and a two-row pair.
+    let p3 = d.add_page();
+    let h3 = d.elem(None, "H2");
+    d.text(h3, p3, 72.0, 750.0, 15.0, "Margin Notes and Two Rows");
+    for (y1, y2, body) in [
+        (
+            690.0,
+            676.0,
+            "Main prose paragraph one covering policy scope",
+        ),
+        (
+            640.0,
+            626.0,
+            "Main prose paragraph two covering field guidance",
+        ),
+        (
+            590.0,
+            576.0,
+            "Main prose paragraph three covering audit timing",
+        ),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p3, 240.0, y1, 11.0, body);
+        d.text(
+            p,
+            p3,
+            240.0,
+            y2,
+            11.0,
+            "and continuing onto a second full line.",
+        );
+    }
+    for (y1, y2, note) in [
+        (690.0, 676.0, "Margin note"),
+        (640.0, 626.0, "Second note"),
+        (590.0, 576.0, "Third note"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p3, 40.0, y1, 10.0, note);
+        d.text(p, p3, 40.0, y2, 10.0, "with two lines");
+    }
+
+    for (y, desc) in [
+        (500.0, "Two-row item one description"),
+        (476.0, "Two-row item two description"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, p3, 180.0, y, 11.0, desc);
+    }
+    for (y, lbl) in [(500.0, "A."), (476.0, "B.")] {
+        let p = d.elem(None, "P");
+        d.text(p, p3, 150.0, y, 11.0, lbl);
+    }
+
+    d.finish()
+}

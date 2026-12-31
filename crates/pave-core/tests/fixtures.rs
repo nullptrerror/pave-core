@@ -3067,6 +3067,51 @@ fn row_blocks_out_of_order_are_a_warning() {
 }
 
 #[test]
+fn paired_columns_labels_after_items_are_a_warning() {
+    let name = "reading-order-paired-columns";
+    let found = listed("reading-order/paired-columns", name);
+    assert_eq!(
+        found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                1,
+                "4 labels on the left (starting with \"Step\") are read after the column to their right (starting with \"Plan the delivery of each workstream\")"
+                    .to_string(),
+                "Document/P[5]".to_string(),
+            ),
+            (
+                2,
+                "3 labels on the left (starting with \"1.\") are read after the column to their right (starting with \"Verify input sources and version numbers\")"
+                    .to_string(),
+                "Document/P[16]".to_string(),
+            ),
+        ]
+    );
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "reading-order/paired-columns")
+        .expect("reading-order/paired-columns issue");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["pdfua", "wcag"]);
+
+    let controls = "reading-order-paired-columns-controls";
+    assert!(findings_of("reading-order", controls).is_empty());
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(control_report.results.pdfua.status, "passed");
+    assert_eq!(control_report.results.wcag.status, "passed");
+}
+
+#[test]
 fn combined_notes_in_one_element_are_a_warning() {
     let name = "note-text-several";
     let found = listed("note-text/several", name);

@@ -170,6 +170,7 @@
     "part-language/private": 1,
     "reading-order/fields-upwards": 1,
     "reading-order/list-items": 1,
+    "reading-order/paired-columns": 1,
     "role-map-meaning/caption": 1,
     "running-header/line-numbers": 1,
     "spaced-text/letters": 1

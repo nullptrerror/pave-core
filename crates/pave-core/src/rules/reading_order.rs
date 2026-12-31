@@ -77,6 +77,7 @@ pub fn check_reading_order(
             }
         }
         check_row_blocks_reading_order(model, page, pages, &blocks, standards, collector);
+        check_paired_columns_reading_order(model, page, pages, &blocks, standards, collector);
         let steps = steps(&blocks);
         let up = || steps.iter().filter(|(_, _, step)| *step == Step::Up);
         let count = up().count();
@@ -222,6 +223,237 @@ fn check_row_blocks_reading_order(
             }
         }
         start += 1;
+    }
+}
+
+/// Checks each page for a vertical stack of at least three left-to-right body blocks tagged
+/// immediately before an adjacent column of short left-hand row labels (such as "Step 1".."Step 4")
+/// that align row-for-row with those blocks (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+fn check_paired_columns_reading_order(
+    model: &StructureModel,
+    page: &PageContent,
+    pages: &[PageContent],
+    blocks: &[Block],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    if blocks.len() < 6 {
+        return;
+    }
+    let owners: Vec<usize> = blocks
+        .iter()
+        .map(|b| enclosing_row_block(model, b.element))
+        .collect();
+
+    let mut min_r_start = 0usize;
+    let mut split = 3usize;
+    while split < blocks.len() {
+        let prev = &blocks[split - 1];
+        let curr = &blocks[split];
+        if prev.is_rtl
+            || curr.is_rtl
+            || curr.bounds.right > prev.bounds.left + 2.0
+            || curr.bounds.bottom < prev.bounds.top - 0.5 * curr.last_line.height().max(8.0)
+        {
+            split += 1;
+            continue;
+        }
+
+        // Grow the right-hand stacked column backwards from split - 1.
+        let mut r_start = split - 1;
+        while r_start > min_r_start {
+            let above = &blocks[r_start - 1];
+            let below = &blocks[r_start];
+            if above.is_rtl || owners[r_start - 1] == owners[r_start] {
+                break;
+            }
+            let line_h = above
+                .last_line
+                .height()
+                .max(below.last_line.height())
+                .max(8.0);
+            let gap = above.bounds.bottom - below.bounds.top;
+            let shared_x = above.bounds.right.min(below.bounds.right)
+                - above.bounds.left.max(below.bounds.left);
+            let min_w = above.bounds.width().min(below.bounds.width());
+            let stacked = below.bounds.top <= above.bounds.bottom + 0.35 * line_h
+                && gap <= 4.0 * line_h
+                && min_w > 0.0
+                && shared_x >= 0.4 * min_w
+                && (above.bounds.left - below.bounds.left).abs() <= 2.5 * line_h;
+            if stacked {
+                r_start -= 1;
+            } else {
+                break;
+            }
+        }
+        if split - r_start < 3 {
+            split += 1;
+            continue;
+        }
+
+        let r_slice = &blocks[r_start..split];
+        let r_min_left = r_slice
+            .iter()
+            .map(|b| b.bounds.left)
+            .fold(f64::INFINITY, f64::min);
+        let r_max_right = r_slice
+            .iter()
+            .map(|b| b.bounds.right)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let r_min_bottom = r_slice
+            .iter()
+            .map(|b| b.bounds.bottom)
+            .fold(f64::INFINITY, f64::min);
+        let r_max_top = r_slice
+            .iter()
+            .map(|b| b.bounds.top)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let r_width = r_max_right - r_min_left;
+        let mut r_heights: Vec<f64> = r_slice
+            .iter()
+            .map(|b| b.last_line.height())
+            .filter(|&h| h > 0.0)
+            .collect();
+        if r_heights.is_empty() || r_width <= 0.0 {
+            split += 1;
+            continue;
+        }
+        r_heights.sort_by(f64::total_cmp);
+        let r_line_h = r_heights[r_heights.len() / 2].max(8.0);
+
+        // Grow the left-hand label column forwards from split.
+        let mut l_end = split;
+        while l_end < blocks.len() {
+            let cand = &blocks[l_end];
+            if cand.is_rtl
+                || owners[r_start..split].contains(&owners[l_end])
+                || cand.bounds.right > r_min_left + 2.0
+                || r_min_left - cand.bounds.left > 16.0 * r_line_h
+                || cand.bounds.bottom < r_min_bottom - r_line_h
+                || cand.bounds.top > r_max_top + r_line_h
+            {
+                break;
+            }
+            l_end += 1;
+        }
+        if l_end - split < 3 {
+            split += 1;
+            continue;
+        }
+
+        // Merge same-row fragments in the left column (e.g. "Step" + "1") into row bands.
+        struct LeftBand {
+            first_idx: usize,
+            bounds: Bounds,
+            place: Bounds,
+        }
+        let mut bands: Vec<LeftBand> = Vec::new();
+        for (offset, b) in blocks[split..l_end].iter().enumerate() {
+            let idx = split + offset;
+            if let Some(last) = bands.last_mut() {
+                let min_h = last.bounds.height().min(b.bounds.height());
+                let v_overlap =
+                    last.bounds.top.min(b.bounds.top) - last.bounds.bottom.max(b.bounds.bottom);
+                let h_gap = (b.bounds.left - last.bounds.right)
+                    .max(last.bounds.left - b.bounds.right)
+                    .max(0.0);
+                if min_h > 0.0 && v_overlap >= 0.4 * min_h && h_gap <= 3.0 * r_line_h {
+                    last.bounds = union(Some(last.bounds), b.bounds).unwrap_or(b.bounds);
+                    last.place = union(Some(last.place), b.place).unwrap_or(b.place);
+                    continue;
+                }
+            }
+            bands.push(LeftBand {
+                first_idx: idx,
+                bounds: b.bounds,
+                place: b.place,
+            });
+        }
+
+        let l_max_right = bands
+            .iter()
+            .map(|b| b.bounds.right)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let h_gap = r_min_left - l_max_right;
+        if bands.len() < 3 || h_gap > 3.0 * r_line_h {
+            split += 1;
+            continue;
+        }
+
+        // Match each left-hand row band to a single right-hand block vertically, in top-to-bottom order.
+        let mut matched: Vec<usize> = Vec::with_capacity(bands.len());
+        let mut valid_labels = true;
+        for band in &bands {
+            if band.bounds.height() > 1.8 * r_line_h || band.bounds.width() > 0.85 * r_width {
+                valid_labels = false;
+                break;
+            }
+            let best = r_slice
+                .iter()
+                .enumerate()
+                .filter_map(|(ri, rb)| {
+                    let min_h = band.bounds.height().min(rb.bounds.height());
+                    let ov = band.bounds.top.min(rb.bounds.top)
+                        - band.bounds.bottom.max(rb.bounds.bottom);
+                    (min_h > 0.0
+                        && ov >= 0.4 * min_h
+                        && band.bounds.top <= rb.bounds.top + 0.6 * r_line_h
+                        && band.bounds.bottom >= rb.bounds.bottom - 0.6 * r_line_h)
+                        .then_some((ri, ov))
+                })
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(ri, _)| ri);
+            let Some(ri) = best else {
+                valid_labels = false;
+                break;
+            };
+            if matched.last().is_some_and(|&prev_ri| ri < prev_ri) {
+                valid_labels = false;
+                break;
+            }
+            matched.push(ri);
+        }
+        matched.dedup();
+        if !valid_labels || matched.len() < 3 {
+            split += 1;
+            continue;
+        }
+
+        let first_r_owner = owners[r_start + matched[0]];
+        let first_l_owner = owners[bands[0].first_idx];
+        let left_place = bands.iter().fold(bands[0].place, |acc, b| {
+            union(Some(acc), b.place).unwrap_or(acc)
+        });
+        let r_text = compact_snippet(
+            &start_of_text(model, first_r_owner, pages, 80),
+            LABEL_SNIPPET_CHARS,
+        );
+        let l_text = compact_snippet(
+            &start_of_text(model, first_l_owner, pages, 80),
+            LABEL_SNIPPET_CHARS,
+        );
+        let count = matched.len();
+        let context = if !l_text.is_empty() && !r_text.is_empty() {
+            format!(
+                "{count} labels on the left (starting with {}) are read after the column to their right (starting with {})",
+                quoted(&l_text),
+                quoted(&r_text)
+            )
+        } else {
+            format!("{count} labels on the left are read after the column to their right")
+        };
+        let place =
+            Occurrence::at(Some(page.page_number), Some(left_place)).in_element(first_l_owner);
+        collector.add_issue(
+            "reading-order/paired-columns",
+            "Labels on the left are read after the column of items to their right; a person has to check the reading order",
+            "warning",
+            standards,
+            place.about(context),
+        );
+        min_r_start = l_end;
+        split = l_end.saturating_add(3);
     }
 }
 

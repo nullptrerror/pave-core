@@ -5678,6 +5678,56 @@
         "why": "Item \"a) Exempt Value Added Tax on;\" sits visually above nested sub-items i.-iv. but is tagged after them."
       }
     ],
+    "reading-order/paired-columns": [
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf",
+        "page": 14,
+        "bounds": [
+          175,
+          193,
+          179,
+          267
+        ],
+        "element": "Document/Article/Story[77]/Document_ID",
+        "is": "right"
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf",
+        "page": 19,
+        "bounds": [
+          30,
+          426,
+          56,
+          551
+        ],
+        "element": "Document/Article/Story[178]/Document_ID",
+        "is": "right"
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf",
+        "page": 27,
+        "bounds": [
+          161,
+          458,
+          188,
+          545
+        ],
+        "element": "Document/Article/Story[262]/Document_ID",
+        "is": "right"
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf",
+        "page": 44,
+        "bounds": [
+          272,
+          444,
+          298,
+          572
+        ],
+        "element": "Document/Article/Story[564]/Document_ID",
+        "is": "right"
+      }
+    ],
     "reading-order/row-blocks": [
       {
         "file": "SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf",

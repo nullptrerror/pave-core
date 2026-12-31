@@ -61,6 +61,7 @@
     "reading-order/fields-before-labels": "Tag each label directly before the Form element of its field so screen readers announce the question before the input.",
     "reading-order/fields-upwards": "Order the Form elements in the column from top to bottom so screen readers and the Tab key move down the form.",
     "reading-order/list-items": "Order the LI elements in each list column from top to bottom so screen readers read every item in visual order.",
+    "reading-order/paired-columns": "Interleave each left-hand label directly before its matching item to the right so screen readers announce every label with the item it introduces.",
     "reading-order/row-blocks": "Order side-by-side blocks in each horizontal row from left to right (or right to left in right-to-left scripts) so screen readers follow the visual row.",
     "reading-order/sidebar": "Check which paragraph the sidebar explains. Put its tag just before or after that paragraph if the text belongs there.",
     "reading-order/table-cells": "Order the TH and TD elements in each table row from left to right (or right to left in right-to-left scripts) so screen readers follow the visual columns.",

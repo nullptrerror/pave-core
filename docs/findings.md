@@ -532,6 +532,8 @@ Clauses: ISO 14289-1:2014, 7.12; Matterhorn 22-001
   **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
 - `reading-order/list-items` is a warning for PDF/UA and WCAG: List items in a column are read out of top-to-bottom order; a person has to check the reading order.
   **Fix:** Order the LI elements in each list column from top to bottom so screen readers read every item in visual order.
+- `reading-order/paired-columns` is a warning for PDF/UA and WCAG: Labels on the left are read after the column of items to their right; a person has to check the reading order.
+  **Fix:** Interleave each left-hand label directly before its matching item to the right so screen readers announce every label with the item it introduces.
 - `reading-order/row-blocks` is a warning for PDF/UA and WCAG: Blocks in a horizontal row are read out of left-to-right order; a person has to check the reading order.
   **Fix:** Order side-by-side blocks in each horizontal row from left to right (or right to left in right-to-left scripts) so screen readers follow the visual row.
 - `reading-order/sidebar` is a warning: Text in the margin is read between later paragraphs.
