@@ -1481,3 +1481,174 @@ pub fn above_table_controls() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// A headed document with an interior chapter splash page whose large bold chapter banner sits
+/// above bold callout blocks and normal body prose further down the page, with no tagged heading.
+pub fn chapter_banner() -> Vec<u8> {
+    let mut d = Doc::new();
+    let bold_font = named_font(&mut d, "PaveBox-Bold", 700);
+    d.add_font(0, "B", bold_font);
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 20.0, &pdf_str("Operations Manual"));
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 700.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 686.0, 10.0, END);
+
+    // Page 2: interior chapter splash page with no tagged heading.
+    let p2 = d.add_page();
+    d.add_font(p2, "B", bold_font);
+    let label = d.elem(None, "P");
+    d.text(label, p2, 42.0, 730.0, 14.0, "Chapter 3");
+    let banner = d.elem(None, "P");
+    d.text_in(
+        banner,
+        p2,
+        "B",
+        72.0,
+        660.0,
+        24.0,
+        &pdf_str("Planning for scalable operations"),
+    );
+    // Bold callout steps between banner and normal prose below.
+    for (y, step) in [
+        (540.0, "Plan each implementation activity"),
+        (510.0, "Develop an operational budget"),
+        (480.0, "Review milestone checkpoints"),
+    ] {
+        let s = d.elem(None, "P");
+        d.text_in(s, p2, "B", 220.0, y, 11.0, &pdf_str(step));
+    }
+    let body = d.elem(None, "P");
+    d.text(body, p2, 72.0, 260.0, 10.0, LONG);
+    d.text(body, p2, 72.0, 246.0, 10.0, END);
+    d.finish()
+}
+
+/// Valid look-alikes on interior pages that must not trigger `heading-text/in-paragraph` via the
+/// chapter banner check:
+/// 1. Page 2: page already has a tagged H1 heading.
+/// 2. Page 3: large bold callout statistic starting with a currency sign / digit, plus a pull quote.
+/// 3. Pages 4-6: repeated large bold banner on three pages.
+/// 4. Page 7: large bold banner in the lower half below body prose.
+/// 5. Page 8: two side-by-side large bold display cards on the same row.
+pub fn chapter_banner_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let bold_font = named_font(&mut d, "PaveBox-Bold", 700);
+    d.add_font(0, "B", bold_font);
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 20.0, &pdf_str("Handbook Controls"));
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 700.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 686.0, 10.0, END);
+
+    // 1. Page already has a tagged heading.
+    let p2 = d.add_page();
+    d.add_font(p2, "B", bold_font);
+    let h2 = d.elem(None, "H2");
+    d.text_in(h2, p2, "B", 72.0, 740.0, 18.0, &pdf_str("Section Overview"));
+    let big_sub = d.elem(None, "P");
+    d.text_in(
+        big_sub,
+        p2,
+        "B",
+        72.0,
+        660.0,
+        24.0,
+        &pdf_str("Highlights for field staff"),
+    );
+    let b2 = d.elem(None, "P");
+    d.text(b2, p2, 72.0, 240.0, 10.0, LONG);
+    d.text(b2, p2, 72.0, 226.0, 10.0, END);
+
+    // 2. Large currency statistic and pull quote above distant body prose.
+    let p3 = d.add_page();
+    d.add_font(p3, "B", bold_font);
+    let stat = d.elem(None, "P");
+    d.text_in(
+        stat,
+        p3,
+        "B",
+        72.0,
+        700.0,
+        24.0,
+        &pdf_str("$4.2 billion invested"),
+    );
+    let quote = d.elem(None, "P");
+    d.text_in(
+        quote,
+        p3,
+        "B",
+        72.0,
+        620.0,
+        24.0,
+        &pdf_str("\"Reliable systems save time\""),
+    );
+    let b3 = d.elem(None, "P");
+    d.text(b3, p3, 72.0, 240.0, 10.0, LONG);
+    d.text(b3, p3, 72.0, 226.0, 10.0, END);
+
+    // 3. Repeated large bold banner on three pages.
+    for _ in 0..3 {
+        let px = d.add_page();
+        d.add_font(px, "B", bold_font);
+        let rep = d.elem(None, "P");
+        d.text_in(
+            rep,
+            px,
+            "B",
+            72.0,
+            680.0,
+            24.0,
+            &pdf_str("ANNUAL HANDBOOK EDITION"),
+        );
+        let bx = d.elem(None, "P");
+        d.text(bx, px, 72.0, 240.0, 10.0, LONG);
+        d.text(bx, px, 72.0, 226.0, 10.0, END);
+    }
+
+    // 4. Large bold banner placed below the body prose in the bottom half.
+    let p7 = d.add_page();
+    d.add_font(p7, "B", bold_font);
+    let b7 = d.elem(None, "P");
+    d.text(b7, p7, 72.0, 680.0, 10.0, LONG);
+    d.text(b7, p7, 72.0, 666.0, 10.0, END);
+    let low = d.elem(None, "P");
+    d.text_in(
+        low,
+        p7,
+        "B",
+        72.0,
+        220.0,
+        24.0,
+        &pdf_str("Bottom Callout Banner"),
+    );
+
+    // 5. Two side-by-side equal-size large bold display cards on the same row.
+    let p8 = d.add_page();
+    d.add_font(p8, "B", bold_font);
+    let card_l = d.elem(None, "P");
+    d.text_in(
+        card_l,
+        p8,
+        "B",
+        60.0,
+        680.0,
+        24.0,
+        &pdf_str("Supply Metrics"),
+    );
+    let card_r = d.elem(None, "P");
+    d.text_in(
+        card_r,
+        p8,
+        "B",
+        310.0,
+        680.0,
+        24.0,
+        &pdf_str("Demand Metrics"),
+    );
+    let b8 = d.elem(None, "P");
+    d.text(b8, p8, 72.0, 240.0, 10.0, LONG);
+    d.text(b8, p8, 72.0, 226.0, 10.0, END);
+
+    d.finish()
+}

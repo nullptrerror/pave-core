@@ -2142,6 +2142,11 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-above-table-controls", vec![]),
+        (
+            "heading-text-chapter-banner",
+            vec!["\"Planning for scalable operations\" is larger than most of the text, and bold"],
+        ),
+        ("heading-text-chapter-banner-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();

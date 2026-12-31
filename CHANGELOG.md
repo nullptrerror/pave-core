@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE locates untagged interior-page bold display chapter banner headings (`heading-text/in-paragraph`) in the upper half of pages without tagged headings when multi-line body prose appears lower on the page, while leaving tagged headings, cover pages, repeated running banners, same-size side-by-side peer blocks, and pages without body prose quiet.
 - PAVE warns when consecutive rows in a table column each wrap sequential numbering (`1.`, `2.`, `3.`, ...) in separate single-item `L` lists instead of plain cell paragraphs (`list-tagging/table-split`), while leaving plain numbered cells, genuine multi-item lists inside cells, and two-row sequences quiet.
 - PAVE warns when a stacked narrow side box or margin note interrupts a single horizontal line in the reading order (`reading-order/line-interrupted`), while leaving sidebars tagged before or after the line, two-column flows, and scattered diagram nodes quiet.
 - PAVE warns when a column of short left-hand row labels (such as `Step 1`..`Step 4`) is tagged after the adjacent column of items to its right (`reading-order/paired-columns`), while leaving correctly ordered row-by-row pairs, right-side labels, unrelated two-column prose, and short two-row pairs quiet.

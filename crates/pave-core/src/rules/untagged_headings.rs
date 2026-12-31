@@ -367,6 +367,67 @@ pub(super) fn starts_of_parts(
         .filter(|&i| model.elements[i].mapped == "Table" && has_multiple_rows(model, i))
         .collect();
     let repeated = repeated(blocks);
+    let mut headed_pages: FastSet<u32> = FastSet::default();
+    for (idx, elem) in model.elements.iter().enumerate() {
+        let m = elem.mapped.as_str();
+        let is_h = m == "H"
+            || (m.starts_with('H') && m.len() == 2 && m.as_bytes()[1].is_ascii_digit())
+            || elem.pdf2_type() == Some("Title");
+        if is_h {
+            if let Some(pg) = model.first_page(idx) {
+                headed_pages.insert(pg);
+            }
+        }
+    }
+    let mut page_y_range: FastMap<u32, (f64, f64)> = FastMap::default();
+    let mut page_body_top: FastMap<u32, f64> = FastMap::default();
+    for b in blocks {
+        page_y_range
+            .entry(b.page)
+            .and_modify(|(min_b, max_t)| {
+                *min_b = min_b.min(b.bounds.bottom);
+                *max_t = max_t.max(b.bounds.top);
+            })
+            .or_insert((b.bounds.bottom, b.bounds.top));
+        if !usual.is_unlike(b) && b.characters >= LEAST_BELOW && b.lines >= 2 {
+            page_body_top
+                .entry(b.page)
+                .and_modify(|top| *top = top.max(b.bounds.top))
+                .or_insert(b.bounds.top);
+        }
+    }
+    let chapter_banner = |at: usize, block: &Block| {
+        let text = trimmed(&block.text);
+        if block.page < 2
+            || headed_pages.contains(&block.page)
+            || !block.is_bold
+            || block.size < 2.2 * usual.size
+            || repeated.contains(text)
+            || text.split_whitespace().count() < 2
+            || text.chars().filter(|c| c.is_alphabetic()).count() < 8
+            || text.starts_with(|c: char| {
+                c.is_ascii_digit() || matches!(c, '$' | '€' | '£' | '¥' | '“' | '"' | '‘' | '\'')
+            })
+        {
+            return false;
+        }
+        let Some(&(min_b, max_t)) = page_y_range.get(&block.page) else {
+            return false;
+        };
+        let Some(&body_top) = page_body_top.get(&block.page) else {
+            return false;
+        };
+        if block.bounds.bottom < (min_b + max_t) / 2.0 || body_top >= block.bounds.bottom {
+            return false;
+        }
+        !blocks.iter().enumerate().any(|(idx, other)| {
+            idx != at
+                && other.page == block.page
+                && on_same_row(&block.bounds, &other.bounds)
+                && (other.size - block.size).abs() <= 0.25 * block.size
+                && !is_side_badge(block, other)
+        })
+    };
     let above_table = |at: usize, block: &Block| {
         if tables.is_empty()
             || !usual.is_smaller_than(block)
@@ -402,7 +463,8 @@ pub(super) fn starts_of_parts(
             && !text.ends_with(':')
             && (text_below(blocks, *at, usual)
                 .is_some_and(|below| is_alike(block.element) || is_paragraph(below))
-                || above_table(*at, block))
+                || above_table(*at, block)
+                || chapter_banner(*at, block))
     });
     let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
     // The headings of a list from A to Z are larger than its terms.
