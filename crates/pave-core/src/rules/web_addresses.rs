@@ -267,7 +267,7 @@ fn addresses(text: &[char]) -> Vec<Range<usize>> {
         if let Some(address) = address {
             end = address.end;
             at = at.max(end);
-            if !is_value(&text[..address.start]) {
+            if !is_value(&text[..address.start]) && !is_namespace_uri(&text[..address.start]) {
                 found.push(address);
             }
         }
@@ -358,13 +358,58 @@ fn is_value(before: &[char]) -> bool {
         && before.iter().rev().find(|c| !is_blank(c)) == Some(&'=')
 }
 
+/// Whether what comes after `before` is introduced in prose as an XML namespace identifier
+/// (for example `namespace http://ns.adobe.com/xdp/` or `namespace URI: http://...`), which is
+/// an identifier rather than a navigable web link.
+fn is_namespace_uri(before: &[char]) -> bool {
+    let mut end = before.len();
+    while end > 0
+        && (before[end - 1].is_whitespace()
+            || matches!(
+                before[end - 1],
+                ':' | '"' | '\'' | '\u{201C}' | '\u{2018}' | '<' | '(' | '['
+            ))
+    {
+        end -= 1;
+    }
+    let word_before = |pos: usize| -> Option<(usize, String)> {
+        let mut e = pos;
+        while e > 0 && before[e - 1].is_whitespace() {
+            e -= 1;
+        }
+        let mut s = e;
+        while s > 0 && before[s - 1].is_ascii_alphabetic() {
+            s -= 1;
+        }
+        (s < e).then(|| {
+            (
+                s,
+                before[s..e]
+                    .iter()
+                    .map(char::to_ascii_lowercase)
+                    .collect::<String>(),
+            )
+        })
+    };
+    let Some((prev_pos, word)) = word_before(end) else {
+        return false;
+    };
+    if matches!(word.as_str(), "namespace" | "xmlns") {
+        return true;
+    }
+    if matches!(word.as_str(), "of" | "uri" | "urn" | "identifier" | "name") {
+        return word_before(prev_pos).is_some_and(|(_, w)| w == "namespace");
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn addresses_end_where_the_sentence_goes_on() {
-        let cases: [(&str, &[&str]); 16] = [
+        let cases: [(&str, &[&str]); 20] = [
             (
                 "See https://example.com/ for more.",
                 &["https://example.com/"],
@@ -405,6 +450,19 @@ mod tests {
             (
                 "<a xmlns=\"http://example.com/ns\" b = 'http://example.com/ns'>",
                 &[],
+            ),
+            (
+                "Each packet uses the namespace of http://ns.example.org/app/.",
+                &[],
+            ),
+            (
+                "Target namespace URI: http://ns.example.org/schema/1.0",
+                &[],
+            ),
+            ("Declared under xmlns \"http://ns.example.org/v2\"", &[]),
+            (
+                "See the namespace guide at https://example.org/docs for details.",
+                &["https://example.org/docs"],
             ),
             ("www.example, http://localhost/a.b, www...", &[]),
             ("@example.com, a@example, 3@5.50, a@.com, a@", &[]),

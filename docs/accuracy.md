@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**721 of 730 judged places are right (98.8 %).** Unclear: 24. Not judged yet: 0. No longer reported: 61 wrong and 0 right ones. Checked by a person: 0.
+**721 of 729 judged places are right (98.9 %).** Unclear: 24. Not judged yet: 0. No longer reported: 62 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -238,7 +238,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `toc-target/not-a-heading` | 15 | 291 | 17 | 0 | 0 | 0 | 0 | 0 |
 | `toc-target/wrong-heading` | 5 | 10 | 8 | 0 | 0 | 6 | 0 | 0 |
 | `unicode-mapping/other-letters` | 2 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| `url-text/no-link` | 66 | 184 | 13 | 2 | 1 | 2 | 0 | 0 |
+| `url-text/no-link` | 65 | 183 | 13 | 1 | 1 | 3 | 0 | 0 |
 
 </details>
 
@@ -263,7 +263,6 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is no heading. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `role-map-meaning/heading` | The heading style is used for its looks. The text is an address. | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 1 |
 | Wrong | `table-cells/missing` | A table that was made for tests and has no text for a header. | [table_row-col-span.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/table_row-col-span.pdf), p. 1 |
-| Wrong | `url-text/no-link` | The name of an XML namespace, in a sentence about it. | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 9 |
 | Wrong | `url-text/no-link` | An example of an address, which does not exist. | [fpki-profiles-pivi-13.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-profiles-pivi-13.pdf), p. 9 |
 | Unclear | `artifact-text/in-body` | The label of a field. The name of the field (`/TU`) says the same, so people hear it. | [Notice_of_Limited_Appearance.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2020-10-31_22.43/pdfs/Notice_of_Limited_Appearance.pdf), p. 1 |
 | Unclear | `change-on-input/unexpected` | The script sends the form, but only after the Enter key. | [0000505.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf), p. 1 |
@@ -500,7 +499,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | guard visible-label fields, column-gap headings, logo artifact fonts, and diagram identifier pages | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 9 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | skip XML namespace URIs introduced in prose in url-text/no-link | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 8 of 70 | 132 of 144 | 297 of 364 |
+| 2026-12-31 | [guard visible-label fields, column-gap headings, logo artifact fonts, and diagram identifier pages](https://github.com/nullptrerror/pave-core/commit/833488f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 9 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip numbered FAQ headings with clarifying examples and bold checkbox option labels](https://github.com/nullptrerror/pave-core/commit/6d1e5d7) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 718 of 718 | 13 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip slide display titles and sub-series counters in running-header/tagged](https://github.com/nullptrerror/pave-core/commit/5689d0d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 717 of 717 | 15 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [omit clip shapes on wide axis-aligned rectangular clips so opaque shapes occlude covered text](https://github.com/nullptrerror/pave-core/commit/a1919fd) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 716 of 716 | 17 of 70 | 132 of 144 | 297 of 364 |

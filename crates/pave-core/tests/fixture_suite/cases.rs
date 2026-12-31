@@ -4113,6 +4113,12 @@ fixtures! { annotations;
     };
     "annot-link-contents-space" => "a link annotation whose Contents is a space", || { let mut d = basic(); link(&mut d, 620.0, "Example link", Some(" ")); d.finish() };
     "annot-url-text-no-link" => "a URL written as text with no link annotation", || { let mut d = basic(); d.para(None, 0, 620.0, "See https://example.com/ for more."); d.finish() };
+    "annot-url-text-namespace" => "prose XML namespace URIs stay quiet for url-text/no-link while a real documentation URL in the same document is still flagged", || {
+        let mut d = basic();
+        d.para(None, 0, 620.0, "Each packet uses the namespace of http://ns.example.org/app/ and namespace URI: http://ns.example.org/v2/.");
+        d.para(None, 0, 590.0, "See the namespace guide at https://example.org/docs for details.");
+        d.finish()
+    };
     "annot-field-ok" => "a text field with TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, Some("Your name"), true); d.finish() };
     "annot-field-no-tu" => "a text field without TU in a Form element", || { let mut d = basic(); text_field(&mut d, 600.0, None, true); d.finish() };
     "annot-field-placeholders" => "three text fields whose TU is a placeholder or a path that a program made, and one whose TU is its name", || {

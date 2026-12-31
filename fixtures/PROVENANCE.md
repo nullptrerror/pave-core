@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **706**
+Total fixtures: **707**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -56,6 +56,7 @@ Total fixtures: **706**
 | `pdfs/annot-trapnet.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a TrapNet annotation |
 | `pdfs/annot-type-custom-no-alt.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an annotation of a type that ISO 32000-1 does not have, without a description (ISO 14289-1, 7.18.2 and 7.18.1) |
 | `pdfs/annot-type-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an annotation whose /Type is /Annotation |
+| `pdfs/annot-url-text-namespace.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | prose XML namespace URIs stay quiet for url-text/no-link while a real documentation URL in the same document is still flagged |
 | `pdfs/annot-url-text-no-link.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a URL written as text with no link annotation |
 | `pdfs/clean.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a conforming tagged PDF/UA-1 document: heading, paragraph, embedded font, title, language |
 | `pdfs/cmap-rectangular-codespace.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 0 font with rectangular multi-byte codespace ranges (<00><7F>, <8140><9FFC>) rejects out-of-range trailing bytes (<8220>) per ISO 32000-1 9.7.6.2 instead of matching flat integer bounds |

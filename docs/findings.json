@@ -375,7 +375,7 @@
       {"id":"link-map/on-server","caption":"Link sends the place of the mouse pointer to a server (/IsMap); readers need another way to do the same","example":"notice-server-map","statuses":["warning"],"standards":["pdfua"],"fix":"Use a link for each area of the picture instead of a map on a server."}
     ]},
     {"rule": "url-text", "title": "Web address that is no link", "why": "Somebody who does not use a mouse would have to remember the address and type it. As a link, one key opens it.", "references": ["WCAG 2.2, 2.4.4 (A)"], "findings": [
-      {"id":"url-text/no-link","caption":"Web address in the text is not a link","example":"annot-url-text-no-link","statuses":["failed"],"standards":["quality"],"fix":"Make the web address a link, or write a text with a link instead of it."}
+      {"id":"url-text/no-link","caption":"Web address in the text is not a link","example":"annot-url-text-namespace","statuses":["failed"],"standards":["quality"],"fix":"Make the web address a link, or write a text with a link instead of it."}
     ]},
     {"rule": "annotation-alt", "title": "Annotation without a description", "why": "A stamp, a comment or an attached file is often only a small picture. Without a description, a screen reader cannot say what it is.", "references": ["ISO 14289-1:2014, 7.18.1","Matterhorn 28-004","WCAG 2.2, 1.1.1 (A)","ISO 14289-2:2024, 8.9.4.2"], "findings": [
       {"id":"annotation-alt/blank","caption":"Annotation description (/Contents) is blank","example":"annot-square-blank","statuses":["failed"],"standards":["pdfua","wcag"],"fix":"Write a short description into `/Contents` of the annotation."},
