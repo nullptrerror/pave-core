@@ -117,7 +117,18 @@ fn is_entry(text: &str) -> bool {
 impl Block {
     /// Whether the text alone can be a heading.
     fn is_title(&self) -> bool {
-        let text = trimmed(&self.text);
+        self.is_title_with_period(false)
+    }
+
+    /// Whether the text alone can be a heading, optionally permitting a trailing period for
+    /// explicit numbered/step headings followed directly by matching sub-items.
+    fn is_title_with_period(&self, allow_period: bool) -> bool {
+        let raw = trimmed(&self.text);
+        let text = if allow_period {
+            raw.strip_suffix('.').map_or(raw, trimmed)
+        } else {
+            raw
+        };
         let letters = text.chars().filter(|c| c.is_alphabetic()).count();
         self.characters <= LONGEST
             && self.lines <= MOST_LINES
@@ -696,6 +707,112 @@ impl<'a> BannerCache<'a> {
     }
 }
 
+/// Parses a leading keyword + section/step number (e.g. `"Step 4 (optional)."` -> `("step", 4)`).
+fn keyword_section_stem(text: &str) -> Option<(String, u32, usize)> {
+    const KEYWORDS: &[&str] = &[
+        "step",
+        "part",
+        "section",
+        "article",
+        "chapter",
+        "phase",
+        "stage",
+        "schedule",
+        "appendix",
+        "etapa",
+        "parte",
+        "sección",
+        "seccion",
+        "kapitel",
+        "abschnitt",
+        "teil",
+        "schritt",
+        "étape",
+        "etape",
+    ];
+    let s = trimmed(text);
+    let mut parts = s.split_whitespace();
+    let kw = parts.next()?;
+    let lower = kw.to_lowercase();
+    if !KEYWORDS.contains(&lower.as_str()) {
+        return None;
+    }
+    let after_kw = s[kw.len()..].trim_start();
+    let digits_end = after_kw
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(after_kw.len());
+    if digits_end == 0 || digits_end > 3 {
+        return None;
+    }
+    let n: u32 = after_kw[..digits_end].parse().ok()?;
+    if n == 0 {
+        return None;
+    }
+    let consumed = s.len() - after_kw.len() + digits_end;
+    Some((lower, n, consumed))
+}
+
+/// Whether `block` is a bold single-line keyword-numbered section/step heading ending with a
+/// period (such as `"Step 4 (optional)."`) directly above a regular body paragraph beginning with
+/// a matching sub-step label (such as `"Step 4(a)."` or `"Step 4.1."`).
+fn is_substep_period_heading(block: &Block, below: &Block, usual: &Usual) -> bool {
+    if block.is_part
+        || !block.is_bold
+        || block.lines != 1
+        || block.has_gap
+        || !usual.is_unlike(block)
+        || usual.is_unlike(below)
+        || below.lines < 2
+        || below.characters < LEAST_BELOW * below.lines
+    {
+        return false;
+    }
+    let text = trimmed(&block.text);
+    if !text.ends_with('.')
+        || !block.is_title_with_period(true)
+        || text.split_whitespace().count() > 6
+    {
+        return false;
+    }
+    let Some((kw, n, consumed)) = keyword_section_stem(text) else {
+        return false;
+    };
+    // The heading itself must end the number cleanly (space, period, or parenthetical note, not a
+    // sub-step like "Step 4(a).").
+    let rest = &text[consumed..];
+    if !(rest == "." || rest.starts_with(char::is_whitespace)) {
+        return false;
+    }
+    let below_text = trimmed(&below.text);
+    let Some((b_kw, b_n, b_consumed)) = keyword_section_stem(below_text) else {
+        return false;
+    };
+    if b_kw != kw || b_n != n {
+        return false;
+    }
+    let b_rest = &below_text[b_consumed..];
+    // Match sub-step markers: "(a)", "(1)", ".1", "-1", "a." / "a)"
+    if let Some(after_paren) = b_rest.strip_prefix('(') {
+        let mut chars = after_paren.chars();
+        return chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && chars.next() == Some(')');
+    }
+    if let Some(after_dot) = b_rest.strip_prefix('.') {
+        return after_dot.chars().next().is_some_and(|c| c.is_ascii_digit());
+    }
+    if let Some(after_dash) = b_rest.strip_prefix('-') {
+        return after_dash
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric());
+    }
+    let mut chars = b_rest.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars
+            .next()
+            .is_some_and(|c| matches!(c, '.' | ')' | ' ' | '\t'))
+}
+
 /// Those of `paragraphs`, which are sorted, whose text starts a part of the document, each with how
 /// it differs from the rest of the text. For those that look like the tagged headings (`is_alike`),
 /// a line below them is enough. The others can also be a line of a title page or a box of a chart.
@@ -820,15 +937,18 @@ pub(super) fn starts_of_parts(
             let is_full = below.characters >= LEAST_BELOW * below.lines;
             below.lines > 1 && is_full || text.starts_with(char::is_numeric)
         };
+        let below = text_below(blocks, *at, usual);
+        let substep_period =
+            below.is_some_and(|below| is_substep_period_heading(block, below, usual));
         paragraphs.binary_search(&block.element).is_ok()
             && !block.is_part
             && usual.is_unlike(block)
-            && block.is_title()
+            && (block.is_title() || substep_period)
             && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
             // This can be the label of a field or of a list.
             && !text.ends_with(':')
-            && (text_below(blocks, *at, usual)
-                .is_some_and(|below| is_alike(block.element) || is_paragraph(below))
+            && (substep_period
+                || below.is_some_and(|below| is_alike(block.element) || is_paragraph(below))
                 || above_table(*at, block)
                 || chapter_banner(*at, block))
     });
@@ -982,10 +1102,51 @@ fn nested_list_in(model: &StructureModel, li: usize) -> Option<usize> {
     None
 }
 
+/// Finds a following sibling `L` element immediately after `li`'s parent `L` (skipping empty
+/// paragraphs) when `li` is the last non-empty `LI` in its parent list.
+fn following_sibling_list(
+    model: &StructureModel,
+    pages: &[PageContent],
+    li: usize,
+) -> Option<usize> {
+    let parent_l = model.elements[li].parent?;
+    if model.elements[parent_l].mapped != "L" {
+        return None;
+    }
+    let has_later_li = model
+        .kid_elements(parent_l)
+        .skip_while(|&k| k != li)
+        .skip(1)
+        .any(|k| model.elements[k].mapped == "LI" && has_item_content(model, pages, k));
+    if has_later_li {
+        return None;
+    }
+    let container = model.elements[parent_l].parent?;
+    for sib in model
+        .kid_elements(container)
+        .skip_while(|&k| k != parent_l)
+        .skip(1)
+    {
+        if model.elements[sib].mapped == "L" {
+            return Some(sib);
+        }
+        if has_item_content(model, pages, sib) {
+            return None;
+        }
+    }
+    None
+}
+
 /// Whether `blocks[at]` is a heading-styled numbered section `LI` in a multi-item list whose
-/// body holds a nested sub-list of matching sub-section items (e.g. `8.0 Related Procedures`
-/// wrapping `8.1 ...`, or `8.5 Running the DNA Size Marker` wrapping `8.5.1 ...`).
-fn is_nested_section_heading(model: &StructureModel, blocks: &[Block], at: usize) -> bool {
+/// body holds a nested sub-list (or is immediately followed by a sibling sub-list) of matching
+/// sub-section items (e.g. `8.0 Related Procedures` wrapping `8.1 ...`, or `3. DEFINITIONS.`
+/// followed by `3.1. ...`).
+fn is_nested_section_heading(
+    model: &StructureModel,
+    pages: &[PageContent],
+    blocks: &[Block],
+    at: usize,
+) -> bool {
     let block = &blocks[at];
     if block.is_part || model.elements[block.element].mapped != "LI" {
         return false;
@@ -997,7 +1158,9 @@ fn is_nested_section_heading(model: &StructureModel, blocks: &[Block], at: usize
     let Some(parent_num) = section_number(text) else {
         return false;
     };
-    let Some(nested_l) = nested_list_in(model, block.element) else {
+    let sub_l = nested_list_in(model, block.element)
+        .or_else(|| following_sibling_list(model, pages, block.element));
+    let Some(nested_l) = sub_l else {
         return false;
     };
     for next in blocks[at + 1..].iter().take(6) {
@@ -1126,31 +1289,32 @@ pub(super) fn check_untagged_headings(
     let mut underline_cache = UnderlineCache::new(ctx, pages);
     let mut banner_cache = BannerCache::new(pages);
     for (at, block) in blocks.iter().enumerate() {
-        let (id, caption, is_list_item, is_nested_section) =
-            if is(block.element, "P") && !block.is_part {
-                (
-                    "heading-text/in-paragraph",
-                    "Paragraph looks like a heading but is not tagged as one",
-                    false,
-                    false,
-                )
-            } else if is(block.element, "LI") && is_nested_section_heading(model, blocks, at) {
-                (
-                    "heading-text/in-list",
-                    "List item looks like a heading but is not tagged as one",
-                    true,
-                    true,
-                )
-            } else if is(block.element, "LI") && is_only_item(model, pages, block.element) {
-                (
-                    "heading-text/in-list",
-                    "List item looks like a heading but is not tagged as one",
-                    true,
-                    false,
-                )
-            } else {
-                continue;
-            };
+        let (id, caption, is_list_item, is_nested_section) = if is(block.element, "P")
+            && !block.is_part
+        {
+            (
+                "heading-text/in-paragraph",
+                "Paragraph looks like a heading but is not tagged as one",
+                false,
+                false,
+            )
+        } else if is(block.element, "LI") && is_nested_section_heading(model, pages, blocks, at) {
+            (
+                "heading-text/in-list",
+                "List item looks like a heading but is not tagged as one",
+                true,
+                true,
+            )
+        } else if is(block.element, "LI") && is_only_item(model, pages, block.element) {
+            (
+                "heading-text/in-list",
+                "List item looks like a heading but is not tagged as one",
+                true,
+                false,
+            )
+        } else {
+            continue;
+        };
         let below_block = text_below(blocks, at, usual);
         let is_underlined = !is_list_item
             && !is_nested_section
@@ -1202,13 +1366,22 @@ pub(super) fn check_untagged_headings(
                     || below.characters > LONGEST
                     || !is_entry(&below.text))
         };
+        let substep_period = !is_list_item
+            && !is_nested_section
+            && below_block.is_some_and(|below| is_substep_period_heading(block, below, usual));
+        let all_caps_section = is_nested_section && {
+            let t = trimmed(&block.text);
+            !t.contains(char::is_lowercase)
+                && t.chars().filter(|c| c.is_uppercase()).count() >= LEAST_LETTERS
+        };
         if !heading_styled
-            || !block.is_title()
+            || !block.is_title_with_period(all_caps_section || substep_period)
             || texts.entries.contains(&block.element)
             || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
             || !is_nested_section
                 && !is_underlined
                 && !shaded_banner
+                && !substep_period
                 && below_block.is_none()
                 && !has_table(block, is_list_item)
                 && title != Some(at)

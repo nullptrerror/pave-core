@@ -2057,3 +2057,230 @@ pub fn shaded_banner_controls() -> Vec<u8> {
     );
     d.finish()
 }
+
+/// A headed document where a standalone bold period-terminated step heading (`Step 4 (optional).`)
+/// sits directly above a multi-line body paragraph starting with its matching sub-step (`Step 4(a).`).
+pub fn step_period() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(
+        h1,
+        0,
+        "B",
+        72.0,
+        740.0,
+        16.0,
+        &pdf_str("Specific Instructions"),
+    );
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 710.0, 10.0, LONG);
+    d.text(intro, 0, 72.0, 696.0, 10.0, END);
+
+    let step4 = d.elem(None, "P");
+    d.text_in(
+        step4,
+        0,
+        "B",
+        72.0,
+        660.0,
+        10.0,
+        &pdf_str("Step 4 (optional)."),
+    );
+    let sub = d.elem(None, "P");
+    d.text_in(sub, 0, "B", 72.0, 644.0, 10.0, &pdf_str("Step 4(a)."));
+    d.text(
+        sub,
+        0,
+        140.0,
+        644.0,
+        10.0,
+        "Enter in this step the total amount of any other income",
+    );
+    d.text(
+        sub,
+        0,
+        72.0,
+        630.0,
+        10.0,
+        "you expect to receive during the year from outside sources.",
+    );
+    d.finish()
+}
+
+/// An unheaded document where a bold ALL-CAPS numbered section `LI` ending in a period sits at the
+/// end of a list immediately before a sibling `L` containing matching numbered sub-sections.
+pub fn sibling_sublist() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let l1 = d.elem(None, "L");
+    let li1 = d.elem(Some(l1), "LI");
+    let lb1 = d.elem(Some(li1), "LBody");
+    d.text(
+        lb1,
+        0,
+        72.0,
+        730.0,
+        10.0,
+        "1. GRANT. The provider grants a limited non-exclusive license",
+    );
+    d.text(
+        lb1,
+        0,
+        72.0,
+        716.0,
+        10.0,
+        "to install and operate the software under these agreement terms.",
+    );
+
+    let li2 = d.elem(Some(l1), "LI");
+    let lb2 = d.elem(Some(li2), "LBody");
+    d.text_in(
+        lb2,
+        0,
+        "B",
+        72.0,
+        690.0,
+        10.0,
+        &pdf_str("2. DEFINITIONS AND TERMS."),
+    );
+
+    let blank = d.elem(None, "P");
+    d.text(blank, 0, 72.0, 678.0, 10.0, " ");
+
+    let l2 = d.elem(None, "L");
+    let sub1 = d.elem(Some(l2), "LI");
+    let sub1_b = d.elem(Some(sub1), "LBody");
+    d.text(
+        sub1_b,
+        0,
+        90.0,
+        662.0,
+        10.0,
+        "2.1. Application License. An application license permits",
+    );
+    d.text(
+        sub1_b,
+        0,
+        90.0,
+        648.0,
+        10.0,
+        "installation on a single production server for internal use.",
+    );
+    let sub2 = d.elem(Some(l2), "LI");
+    let sub2_b = d.elem(Some(sub2), "LBody");
+    d.text(
+        sub2_b,
+        0,
+        90.0,
+        628.0,
+        10.0,
+        "2.2. Named User License. Each user must be uniquely named.",
+    );
+
+    for i in 0..4 {
+        d.para(None, 0, 580.0 - 16.0 * i as f32, TEXT);
+    }
+    d.finish()
+}
+
+/// Valid look-alikes for period-terminated step headings and sibling lists that must stay quiet:
+/// sentence ending in a period without matching sub-step, mismatched step number, sub-step header,
+/// and non-child sibling list.
+pub fn step_period_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 16.0, &pdf_str("General Guidance"));
+
+    // 1. Bold period-terminated step sentence above regular prose without matching sub-step.
+    let p1 = d.elem(None, "P");
+    d.text_in(
+        p1,
+        0,
+        "B",
+        72.0,
+        700.0,
+        10.0,
+        &pdf_str("Step 2 is required."),
+    );
+    let b1 = d.elem(None, "P");
+    d.text(b1, 0, 72.0, 684.0, 10.0, LONG);
+    d.text(b1, 0, 72.0, 670.0, 10.0, END);
+
+    // 2. Bold step heading above mismatched sub-step number (Step 4 -> Step 5(a)).
+    let p2 = d.elem(None, "P");
+    d.text_in(
+        p2,
+        0,
+        "B",
+        72.0,
+        636.0,
+        10.0,
+        &pdf_str("Step 4 (optional)."),
+    );
+    let b2 = d.elem(None, "P");
+    d.text(
+        b2,
+        0,
+        72.0,
+        620.0,
+        10.0,
+        "Step 5(a). Enter the additional amount for the next",
+    );
+    d.text(
+        b2,
+        0,
+        72.0,
+        606.0,
+        10.0,
+        "reporting period on the attached worksheet line.",
+    );
+
+    // 3. Bold sub-step itself (Step 4(a).) above another sub-step (Step 4(b).).
+    let p3 = d.elem(None, "P");
+    d.text_in(p3, 0, "B", 72.0, 572.0, 10.0, &pdf_str("Step 4(a)."));
+    let b3 = d.elem(None, "P");
+    d.text(
+        b3,
+        0,
+        72.0,
+        556.0,
+        10.0,
+        "Step 4(b). Enter deductions from the worksheet below",
+    );
+    d.text(
+        b3,
+        0,
+        72.0,
+        542.0,
+        10.0,
+        "to reduce withholding across the remaining periods.",
+    );
+
+    // 4. Multi-item list ending in an ALL-CAPS period item followed by a sibling list with non-child numbers.
+    let l1 = d.elem(None, "L");
+    let li1 = d.elem(Some(l1), "LI");
+    let lb1 = d.elem(Some(li1), "LBody");
+    d.text(
+        lb1,
+        0,
+        72.0,
+        500.0,
+        10.0,
+        "1. FIRST ITEM. Standard clause text.",
+    );
+    let li2 = d.elem(Some(l1), "LI");
+    let lb2 = d.elem(Some(li2), "LBody");
+    d.text_in(lb2, 0, "B", 72.0, 480.0, 10.0, &pdf_str("2. SECOND ITEM."));
+    let l2 = d.elem(None, "L");
+    let li3 = d.elem(Some(l2), "LI");
+    let lb3 = d.elem(Some(li3), "LBody");
+    d.text(
+        lb3,
+        0,
+        72.0,
+        460.0,
+        10.0,
+        "3. THIRD ITEM. Continuation item at same level.",
+    );
+
+    d.finish()
+}

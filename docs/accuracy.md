@@ -172,8 +172,8 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `field-name-quality/placeholder` | 11 | 22 | 10 | 1 | 0 | 0 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-list` | 22 | 178 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 115 | 1127 | 30 | 3 | 4 | 0 | 0 | 0 |
+| `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
+| `heading-text/in-paragraph` | 116 | 1128 | 30 | 3 | 4 | 0 | 0 | 0 |
 | `heading-text/in-text` | 14 | 33 | 10 | 1 | 1 | 0 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 14 | 9 | 1 | 0 | 1 | 0 | 0 |
 | `heading-text/split` | 10 | 22 | 8 | 1 | 1 | 1 | 0 | 0 |
@@ -302,15 +302,15 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 128 (88.9 %) | 3 | 13 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 83 (72.8 %) | 13 | 18 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 84 (73.7 %) | 13 | 17 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 95 (82.6 %) | 5 | 15 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 109 (80.7 %) | 9 | 17 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 110 (81.5 %) | 8 | 17 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 85 | 30 | 8 |
+| A heading has no heading tag. | 123 | 87 | 29 | 7 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | The tags do not say where the paragraphs are. | 16 | 12 | 0 | 4 |
@@ -363,7 +363,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 134 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 461 of 508 | 131 of 508 |
+| All pages: any finding | 462 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -390,7 +390,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A comment or an attached file has no tag. | 3 | 3 | 3 | 3 |
 | A link has no text. | 3 | 3 | 3 | 3 |
 | The tags do not say where a note starts and ends. | 3 | 1 | 1 | 1 |
-| A heading has no heading tag. | 123 | 0 | 115 | 0 |
+| A heading has no heading tag. | 123 | 0 | 116 | 0 |
 | Empty elements stand for the space between the lines. | 48 | 0 | 48 | 0 |
 | The number or sign of an item is part of its text. | 28 | 0 | 28 | 0 |
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
@@ -430,7 +430,6 @@ This is the list for the next rules.
 | A heading has no heading tag. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | “Things You Need to Know”. (10 163 93 172) |
 | A heading has no heading tag. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | The title. (124 662 488 688) |
 | A heading has no heading tag. | 4 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | “HHS SELECT AGENTS AND TOXINS”. (54 674 209 684)<br>“USDA SELECT AGENTS AND TOXINS”. (342 674 504 684)<br>“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”. (342 374 574 395)<br>“OVERLAP SELECT AGENTS AND TOXINS”. (54 302 234 312) |
-| A heading has no heading tag. | 1 | [font_truetype_slow_post_lookup.pdf](https://github.com/LaurenzV/hayro/blob/e189820e21fb499d20fd61977a6ed9099263a3cf/tests/pdfs/custom/font_truetype_slow_post_lookup.pdf), p. 1 | Tagged as an item of a list. (72 380 228 389) |
 | A heading has no heading tag. | 2 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | The title. (39 722 348 756)<br>“How To Fill In Form 1040-V”. (36 578 190 590) |
 | A heading has no heading tag. | 4 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | “Child Information”. (24 668 180 680)<br>“Description of the incident”. (24 578 477 591)<br>“Findings by agency”. (24 467 483 479)<br>“Children residing at home”. (24 311 272 324) |
 | A heading has no heading tag. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | “NOTES”. (1450 1131 1484 1142) |
@@ -444,7 +443,6 @@ This is the list for the next rules.
 | A heading has no heading tag. | 2 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The title. (148 713 443 727)<br>“APPEARANCES:”. (126 352 212 365) |
 | A heading has no heading tag. | 2 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The title. (231 727 380 733)<br>“WATER-DISCHARGE RECORDS”. (258 671 349 677) |
 | A heading has no heading tag. | 3 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442) |
-| A heading has no heading tag. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | “Step 4 (optional).”. (317 307 393 318) |
 | A heading has no heading tag. | 2 | [export-clip-crop-test.pdf](https://github.com/ajrcarey/pdfium-render/blob/961941930463dd016ccce22014ba46c165da5a5d/test/export-clip-crop-test.pdf), p. 1 | “3 過渡階段的落日餘暉”. (69 548 189 561)<br>“4 士大夫觀念的死亡”. (69 177 177 190) |
 | A heading has no heading tag. | 3 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “Section 10”. (49 569 84 590)<br>“Section 11”. (49 435 84 455)<br>“Section 12”. (49 209 84 230) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
@@ -517,7 +515,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | Detect bold section headings inside shaded banner bars | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 128 of 144 | 287 of 364 |
+| 2026-12-31 | Detect period-terminated step headings and sibling-sublist section items | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 128 of 144 | 289 of 364 |
+| 2026-12-31 | [Detect bold section headings inside shaded banner bars](https://github.com/nullptrerror/pave-core/commit/25b45aa) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 128 of 144 | 287 of 364 |
 | 2026-12-31 | [Detect standalone underlined subsection headings above body paragraphs](https://github.com/nullptrerror/pave-core/commit/228f407) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 127 of 144 | 287 of 364 |
 | 2026-12-31 | [Warn on bottom-to-top prose runs inside container elements](https://github.com/nullptrerror/pave-core/commit/320f239) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 699 of 699 | 19 of 70 | 127 of 144 | 286 of 364 |
 | 2026-12-31 | [Detect short comma-terminated sentences split across paragraphs](https://github.com/nullptrerror/pave-core/commit/47a0244) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 697 of 697 | 19 of 70 | 127 of 144 | 285 of 364 |

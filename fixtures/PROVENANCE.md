@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **678**
+Total fixtures: **681**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -299,12 +299,15 @@ Total fixtures: **678**
 | `pdfs/heading-text-out-of-order.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded form where a bold section title sits visually above its body paragraph but is tagged after it |
 | `pdfs/heading-text-shaded-banner-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for shaded-banner headings: white box, unfilled stroked box, multi-column gray header bar, tall shaded panel, and bottom banner without text below |
 | `pdfs/heading-text-shaded-banner.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded form where a centered two-line bold section heading sits inside a wide gray shaded banner directly above left-aligned inline form text |
+| `pdfs/heading-text-sibling-sublist.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document with a bold ALL-CAPS numbered section list item ending in a period immediately before a sibling list of matching sub-sections |
 | `pdfs/heading-text-side-columns.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | side-by-side column headings tagged before both column bodies and a bold heading with a short parenthetical badge on the same line |
 | `pdfs/heading-text-side-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for side-column and badged headings: key-value row, two-column one-line entries, column-bottom bold line above a full-width footer, and plain side note |
 | `pdfs/heading-text-small-capitals.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address |
 | `pdfs/heading-text-split-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading |
 | `pdfs/heading-text-split-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | split headings across touching Div-wrapped H1 pieces, inline section numbering prefixes left in preceding paragraphs, and a large heading whose first line sits in a preceding paragraph |
 | `pdfs/heading-text-split.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading of two lines that is tagged as two level-2 headings |
+| `pdfs/heading-text-step-period-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for period-terminated step headings and sibling lists: sentence without sub-step, mismatched step number, sub-step header, and same-level sibling list |
+| `pdfs/heading-text-step-period.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headed document with a bold period-terminated step heading directly above a matching sub-step body paragraph |
 | `pdfs/heading-text-table-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose body sits inside a Table, leaving a larger bold title paragraph outside the table |
 | `pdfs/heading-text-title-above-labels.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a form without headings: its title has only labels below it, and a line in the same element |
 | `pdfs/heading-text-title-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a title in two paragraphs that are larger than all headings after them |
