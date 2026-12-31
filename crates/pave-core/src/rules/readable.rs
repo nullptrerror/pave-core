@@ -219,7 +219,7 @@ impl Readable {
                         let Some(at) = page_index_by_number(pages, page) else {
                             continue;
                         };
-                        let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+                        let stream = PageContent::stream_key(stream);
                         let replaced =
                             replaced[at].get_or_insert_with(|| replaced_sequences(&pages[at]));
                         let sequence = (stream, mcid);
@@ -600,8 +600,10 @@ fn drawn_shapes(model: &StructureModel, pages: &[PageContent], index: usize) -> 
             if found.is_some_and(|(first, _)| first < page) {
                 continue;
             }
-            let sequence = (stream.map(|(n, g)| format!("{n}:{g}")), mcid);
-            let leaves = pages[page].sequences.get(&sequence).into_iter().flatten();
+            let leaves = pages[page]
+                .sequence_leaves(stream, mcid)
+                .into_iter()
+                .flatten();
             let shapes = leaves.map(|&leaf| &pages[page].leaves[leaf]);
             let shapes = shapes
                 .filter(|leaf| leaf.points > 0)
@@ -653,8 +655,7 @@ fn inline_word(
         return None;
     };
     let page = &pages[page_index_by_number(pages, *number)?];
-    let sequence = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
-    let paths = page.sequences.get(&sequence)?;
+    let paths = page.sequence_leaves(*stream, *mcid)?;
     if !(4..=32).contains(&paths.len()) {
         return None;
     }

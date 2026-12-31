@@ -773,11 +773,11 @@ impl Extent {
 /// The text of a marked-content sequence within `extent`.
 pub(crate) fn sequence_text(
     pc: &PageContent,
-    stream: Option<String>,
+    stream: Option<(u32, u16)>,
     mcid: i64,
     extent: Extent,
 ) -> String {
-    let key = (stream, mcid);
+    let key = (PageContent::stream_key(stream), mcid);
     if let Some(own) = pc.sequence_texts.get(&key) {
         return own.clone();
     }
@@ -827,12 +827,7 @@ pub(crate) fn element_text(model: &StructureModel, index: usize, pages: &[PageCo
                 }) = element.content.get(k)
                 {
                     if let Some(pc) = page_by_number(pages, *page) {
-                        text.push_str(&sequence_text(
-                            pc,
-                            stream.map(|(n, g)| format!("{n}:{g}")),
-                            *mcid,
-                            Extent::ALL,
-                        ));
+                        text.push_str(&sequence_text(pc, *stream, *mcid, Extent::ALL));
                     }
                 }
             }
@@ -1133,9 +1128,8 @@ pub fn check_marked_content_position(
             else {
                 continue;
             };
-            let key = (stream.map(|(n, g)| format!("{n}:{g}")), *mcid);
-            let Some((pc, leaves)) =
-                page_by_number(pages, *page).and_then(|pc| Some((pc, pc.sequences.get(&key)?)))
+            let Some((pc, leaves)) = page_by_number(pages, *page)
+                .and_then(|pc| Some((pc, pc.sequence_leaves(*stream, *mcid)?)))
             else {
                 continue;
             };

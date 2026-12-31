@@ -67,8 +67,7 @@ fn pieces<'a>(
             return None;
         };
         let content = page_by_number(pages, *page)?;
-        let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-        let leaves = content.sequences.get(&(stream, *mcid))?;
+        let leaves = content.sequence_leaves(*stream, *mcid)?;
         let leaves = leaves.iter().map(|&leaf| &content.leaves[leaf]);
         Some(leaves.flat_map(move |leaf| {
             let strings = leaf.rects.iter().enumerate();

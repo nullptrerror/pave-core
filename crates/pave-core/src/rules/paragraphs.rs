@@ -912,10 +912,8 @@ fn check_table_cell_paragraphs<'a>(
                 continue;
             };
             let page = &pages[number];
-            let stream = stream.map(|(n, g)| format!("{n}:{g}"));
             let Some(leaves) = page
-                .sequences
-                .get(&(stream, *mcid))
+                .sequence_leaves(*stream, *mcid)
                 .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
             else {
                 continue;

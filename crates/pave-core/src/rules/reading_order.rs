@@ -482,10 +482,8 @@ fn extract_table_cell(
                         continue;
                     };
                     let page = &pages[page_idx];
-                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
                     let Some(leaves) = page
-                        .sequences
-                        .get(&(stream, *mcid))
+                        .sequence_leaves(*stream, *mcid)
                         .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
                     else {
                         continue;
@@ -774,10 +772,8 @@ fn extract_list_item(
                     continue;
                 };
                 let page = &pages[page_idx];
-                let stream = stream.map(|(n, g)| format!("{n}:{g}"));
                 let Some(leaves) = page
-                    .sequences
-                    .get(&(stream, *mcid))
+                    .sequence_leaves(*stream, *mcid)
                     .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
                 else {
                     continue;
@@ -1085,10 +1081,8 @@ fn collect_form_items(
                         continue;
                     };
                     let page = &pages[page_idx];
-                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
                     let Some(leaves) = page
-                        .sequences
-                        .get(&(stream, *mcid))
+                        .sequence_leaves(*stream, *mcid)
                         .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
                     else {
                         continue;
@@ -1701,8 +1695,7 @@ pub(super) fn each_sequence(
                 continue;
             };
             let page = &pages[number];
-            let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-            let sequence = page.sequences.get(&(stream, *mcid));
+            let sequence = page.sequence_leaves(*stream, *mcid);
             if let Some(leaves) = sequence.filter(|leaves| seen.insert(leaves.as_ptr())) {
                 see(number, leaves, block);
             }

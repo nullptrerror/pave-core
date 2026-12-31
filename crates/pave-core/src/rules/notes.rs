@@ -279,8 +279,7 @@ fn leading_pieces(model: &StructureModel, p_idx: usize, pages: &[PageContent]) -
                 let Some(page) = page_by_number(pages, *page_num) else {
                     continue;
                 };
-                let stream_key = stream.map(|(n, g)| format!("{n}:{g}"));
-                let Some(leaf_ids) = page.sequences.get(&(stream_key, *mcid)) else {
+                let Some(leaf_ids) = page.sequence_leaves(*stream, *mcid) else {
                     continue;
                 };
                 for &leaf_id in leaf_ids {

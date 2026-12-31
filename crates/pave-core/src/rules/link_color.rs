@@ -183,8 +183,7 @@ impl Coverage {
                 if number != page.page_number {
                     continue;
                 }
-                let key = (stream.map(|(n, g)| format!("{n}:{g}")), mcid);
-                let Some(leaves) = page.sequences.get(&key) else {
+                let Some(leaves) = page.sequence_leaves(stream, mcid) else {
                     continue;
                 };
                 *work = work.checked_sub(leaves.len())?;

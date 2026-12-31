@@ -246,7 +246,7 @@ pub fn check_structure_kids(
                 return None;
             };
             let pc = by_number.get(page)?;
-            let stream = stream.map(|(n, g)| format!("{n}:{g}"));
+            let stream = crate::content_model::PageContent::stream_key(*stream);
             if let Some(ref stream_id) = stream {
                 let page_streams = streams.entry(*page).or_insert_with(|| {
                     pc.sequences

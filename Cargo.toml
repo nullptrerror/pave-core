@@ -22,9 +22,9 @@ homepage = "https://pave.nxf.ai"
 lto = "thin"
 codegen-units = 1
 
-# Rare image decoders and XML metadata parser do not sit on the hot scan path,
-# so optimizing them for size avoids aggressive loop unrolling and code bloat in
-# both native and WebAssembly builds.
+# Rare image decoders and XML metadata parser stay at `"s"`, while strictly cold
+# secondary decoders, PDF encryption helpers, and WASM glue crates use `"z"` to
+# cut WebAssembly binary size without affecting hot native scan paths.
 [profile.release.package.hayro-jbig2]
 opt-level = "s"
 
@@ -33,6 +33,39 @@ opt-level = "s"
 
 [profile.release.package.roxmltree]
 opt-level = "s"
+
+[profile.release.package.brotli-decompressor]
+opt-level = "z"
+
+[profile.release.package.aes]
+opt-level = "z"
+
+[profile.release.package.cbc]
+opt-level = "z"
+
+[profile.release.package.ecb]
+opt-level = "z"
+
+[profile.release.package.sha2]
+opt-level = "z"
+
+[profile.release.package.md-5]
+opt-level = "z"
+
+[profile.release.package.stringprep]
+opt-level = "z"
+
+[profile.release.package.unicode-normalization]
+opt-level = "z"
+
+[profile.release.package.pave-wasm]
+opt-level = "z"
+
+[profile.release.package.wasm-bindgen]
+opt-level = "z"
+
+[profile.release.package.js-sys]
+opt-level = "z"
 
 [profile.dist]
 inherits = "release"

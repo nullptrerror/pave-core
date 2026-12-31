@@ -313,8 +313,7 @@ fn add_text_with_actual(
                     continue;
                 };
                 if let Some(page) = page_by_number(pages, *page) {
-                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-                    let start = sequence_text(page, stream, *mcid, extent);
+                    let start = sequence_text(page, *stream, *mcid, extent);
                     text.push_str(&start);
                 }
             }
@@ -369,8 +368,7 @@ fn add_text(
                     continue;
                 };
                 if let Some(page) = page_by_number(pages, *page) {
-                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
-                    let start = sequence_text(page, stream, *mcid, extent);
+                    let start = sequence_text(page, *stream, *mcid, extent);
                     text.push_str(&start);
                 }
             }
@@ -1539,10 +1537,8 @@ fn check_inline_bullet_lists(
                         continue;
                     };
                     let page = &pages[page_idx];
-                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
                     let Some(leaves) = page
-                        .sequences
-                        .get(&(stream, *mcid))
+                        .sequence_leaves(*stream, *mcid)
                         .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
                     else {
                         continue;
@@ -1630,10 +1626,8 @@ fn check_inline_bullet_lists(
                         continue;
                     };
                     let page = &pages[page_idx];
-                    let stream = stream.map(|(n, g)| format!("{n}:{g}"));
                     let Some(leaves) = page
-                        .sequences
-                        .get(&(stream, *mcid))
+                        .sequence_leaves(*stream, *mcid)
                         .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
                     else {
                         continue;

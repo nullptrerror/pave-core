@@ -456,6 +456,24 @@ impl PageContent {
                 .filter_map(Leaf::union),
         )
     }
+
+    /// Formats a stream object identifier `(obj_num, gen_num)` into the key used in `sequences`.
+    #[inline(never)]
+    pub(crate) fn stream_key(stream: Option<(u32, u16)>) -> Option<String> {
+        stream.map(|(n, g)| format!("{n}:{g}"))
+    }
+
+    /// Looks up the leaves painted inside a marked-content sequence on this page without
+    /// duplicating stream-key formatting and hash lookups across callers.
+    #[inline(never)]
+    pub(crate) fn sequence_leaves(
+        &self,
+        stream: Option<(u32, u16)>,
+        mcid: i64,
+    ) -> Option<&[usize]> {
+        let key = (Self::stream_key(stream), mcid);
+        self.sequences.get(&key).map(Vec::as_slice)
+    }
 }
 
 const _: fn() = || {
