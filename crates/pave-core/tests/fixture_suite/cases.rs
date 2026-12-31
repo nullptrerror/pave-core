@@ -3594,6 +3594,12 @@ fixtures! { structure;
     "content-scan-no-text" => "a page that shows nothing but an image, which is an artifact", || {
         let mut d = Doc::new(); page_image(&mut d, "/Artifact BMC"); d.finish()
     };
+    "content-scan-blank-white" => "a page covered only by a blank all-white image with no visible text or artwork", || {
+        let mut d = Doc::new();
+        let im = d.image(0, 4, 4, [255, 255, 255]);
+        d.draw(0, &format!("/Artifact BMC q 612 0 0 792 0 0 cm /{im} Do Q EMC"));
+        d.finish()
+    };
     "content-scan-hidden-text" => "two pages that show nothing but an image: one with invisible text on it, one with text under two strips of the image", || {
         let mut d = Doc::new(); page_image(&mut d, "/Artifact BMC");
         let h1 = d.elem(None, "H1"); let mcid = d.mcid(h1, 0);

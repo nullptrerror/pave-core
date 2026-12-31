@@ -1709,6 +1709,7 @@ fn pages_that_are_an_image_ask_for_a_review() {
     let no_text = [("scanned-page/no-text".to_string(), vec![1])];
     assert_eq!(of_pages("content-scan-no-text"), no_text);
     assert_eq!(of_pages("content-scan-figure"), no_text);
+    assert_eq!(of_pages("content-scan-blank-white"), []);
     let hidden = [("scanned-page/hidden-text".to_string(), vec![1, 2])];
     assert_eq!(of_pages("content-scan-hidden-text"), hidden);
     assert_eq!(of_pages("content-image-behind-page"), []);

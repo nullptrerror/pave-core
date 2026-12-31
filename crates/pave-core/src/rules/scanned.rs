@@ -9,11 +9,14 @@ use crate::content_model::{Leaf, LeafKind, PageContent};
 use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
 use crate::pdf_utils::get_dict;
+use crate::render::image::{decode_inline_view, decode_xobject, inline_bytes, xobject_bytes};
 use crate::rules::artifacted::{body, intersects, text};
 use crate::rules::readable::is_shown;
 use crate::structure_model::parse_id;
 use crate::text::Glyph;
-use lopdf::Document;
+use crate::walker::DocumentReading;
+use lopdf::{Document, ObjectId};
+use std::sync::Arc;
 
 /// The share of a page that its images must cover.
 const COVERED: f64 = 0.8;
@@ -29,6 +32,7 @@ const ON_STAMPS: usize = 30;
 /// artifact, such as a stamp, is none, but a page that shows a lot of it is no scan.
 pub fn check_scanned_pages(doc: &Document, pages: &[PageContent], collector: &mut IssueCollector) {
     let mut backgrounds = None;
+    let mut blank_white = BlankWhite::default();
     for page in pages.iter().filter(|page| page.unread.is_empty()) {
         let Some(area) = page.crop_box.or(page.media_box) else {
             continue;
@@ -54,13 +58,109 @@ pub fn check_scanned_pages(doc: &Document, pages: &[PageContent], collector: &mu
                 "scanned-page/hidden-text",
                 "Page shows only an image; check that its hidden text says the same",
             ),
-            PageText::None => (
-                "scanned-page/no-text",
-                "Page shows only an image and has no text; check what the image shows",
-            ),
+            PageText::None => {
+                if blank_white.is_blank_white_page(doc, page, area) {
+                    continue;
+                }
+                (
+                    "scanned-page/no-text",
+                    "Page shows only an image and has no text; check what the image shows",
+                )
+            }
         };
         let occurrence = Occurrence::at(Some(page.page_number), Some(area));
         collector.add_issue(id, caption, "warning", &["quality"], occurrence);
+    }
+}
+
+/// Caches whether Image XObjects are blank all-white rasters, bounded by a decode budget.
+#[derive(Default)]
+struct BlankWhite {
+    known: FastMap<ObjectId, bool>,
+    bytes: usize,
+    reading: Option<Arc<DocumentReading>>,
+}
+
+impl BlankWhite {
+    const MOST_BYTES: usize = 1 << 27;
+
+    fn reading(&mut self) -> &Arc<DocumentReading> {
+        self.reading
+            .get_or_insert_with(|| Arc::new(DocumentReading::default()))
+    }
+
+    fn is_white_image(&mut self, doc: &Document, leaf: &Leaf) -> bool {
+        if let Some(id) = leaf.raw.get_str("objectId").and_then(parse_id) {
+            if let Some(&cached) = self.known.get(&id) {
+                return cached;
+            }
+            let est = xobject_bytes(doc, id);
+            if est == 0 || self.bytes.saturating_add(est) > Self::MOST_BYTES {
+                return false;
+            }
+            self.bytes = self.bytes.saturating_add(est);
+            let reading = Arc::clone(self.reading());
+            let white = decode_xobject(doc, id, &reading).is_some_and(|img| img.is_all_white());
+            self.known.insert(id, white);
+            return white;
+        }
+        let Some(inline) = leaf.raw.view("inlineImage") else {
+            return false;
+        };
+        let est = inline_bytes(doc, inline);
+        if est == 0 || self.bytes.saturating_add(est) > Self::MOST_BYTES {
+            return false;
+        }
+        self.bytes = self.bytes.saturating_add(est);
+        let reading = Arc::clone(self.reading());
+        decode_inline_view(doc, inline, &reading).is_some_and(|img| img.is_all_white())
+    }
+
+    /// Whether every visible image covering `area` is blank all-white and the page paints no
+    /// non-white vector drawings or shadings.
+    fn is_blank_white_page(&mut self, doc: &Document, page: &PageContent, area: Bounds) -> bool {
+        let is_white_rgb = |rgb: [f64; 3]| rgb[0] >= 0.985 && rgb[1] >= 0.985 && rgb[2] >= 0.985;
+        let has_non_white_art = page.leaves.iter().any(|leaf| {
+            if !is_shown(leaf) {
+                return false;
+            }
+            match leaf.kind {
+                LeafKind::Shading => true,
+                LeafKind::Path => {
+                    let op = leaf.operator.as_deref().unwrap_or("");
+                    let filled = matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+                    let stroked = matches!(op, "S" | "s" | "B" | "B*" | "b" | "b*");
+                    let fill_visible = filled
+                        && leaf.raw.get_f64("fillAlpha").unwrap_or(1.0) > 0.01
+                        && leaf
+                            .raw
+                            .get_rgb("fillColor")
+                            .is_none_or(|c| !is_white_rgb(c));
+                    let stroke_visible = stroked
+                        && leaf.raw.get_f64("strokeAlpha").unwrap_or(1.0) > 0.01
+                        && leaf
+                            .raw
+                            .get_rgb("strokeColor")
+                            .is_none_or(|c| !is_white_rgb(c));
+                    fill_visible || stroke_visible
+                }
+                LeafKind::Text | LeafKind::Image | LeafKind::Form => false,
+            }
+        });
+        if has_non_white_art {
+            return false;
+        }
+        let mut any_image = false;
+        for (_, leaf, image) in shown_images(page) {
+            if on_page(area, image) <= 0.0 {
+                continue;
+            }
+            any_image = true;
+            if !self.is_white_image(doc, leaf) {
+                return false;
+            }
+        }
+        any_image
     }
 }
 

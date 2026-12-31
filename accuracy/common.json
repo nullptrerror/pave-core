@@ -147,7 +147,6 @@
     "reading-order/table-cells": 2,
     "reused-form/tagged-content": 2,
     "scanned-page/hidden-text": 2,
-    "scanned-page/no-text": 2,
     "table-shape/missing-row-span": 2,
     "table-shape/split-rows": 2,
     "text-alt/present": 2,
@@ -181,6 +180,7 @@
     "reading-order/sidebar": 1,
     "role-map-meaning/caption": 1,
     "running-header/line-numbers": 1,
+    "scanned-page/no-text": 1,
     "spaced-text/letters": 1
   }
 }

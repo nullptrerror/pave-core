@@ -249,6 +249,59 @@ impl ImagePixels {
 }
 
 impl DecodedImage {
+    /// Whether every painted pixel in the decoded image is pure (or near-pure) white or fully
+    /// transparent, indicating a blank white page scan with no visible content.
+    pub fn is_all_white(&self) -> bool {
+        let is_w_rgb = |rgb: &[f64; 3]| rgb[0] >= 0.985 && rgb[1] >= 0.985 && rgb[2] >= 0.985;
+        match &self.pixels {
+            ImagePixels::Rgba(v) => {
+                !v.is_empty()
+                    && v.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .all(|p| p[3] == 0 || (p[0] >= 252 && p[1] >= 252 && p[2] >= 252))
+            }
+            ImagePixels::Rgb(v) | ImagePixels::Gray(v) => {
+                !v.is_empty() && v.iter().all(|&b| b >= 252)
+            }
+            ImagePixels::Mono1Bit {
+                data,
+                row_bytes,
+                zero_rgb,
+                one_rgb,
+            } => {
+                let (w0, w1) = (is_w_rgb(zero_rgb), is_w_rgb(one_rgb));
+                if w0 && w1 {
+                    return true;
+                }
+                if !w0 && !w1 || *row_bytes == 0 {
+                    return false;
+                }
+                let want = if w1 { 0xFFu8 } else { 0x00u8 };
+                let width = self.width as usize;
+                let full = width / 8;
+                let rem = width % 8;
+                let mask = if rem == 0 { 0u8 } else { !0u8 << (8 - rem) };
+                for y in 0..self.height as usize {
+                    let Some(row) = data.get(y * *row_bytes..(y + 1) * *row_bytes) else {
+                        return false;
+                    };
+                    if row.get(..full).is_none_or(|s| s.iter().any(|&b| b != want)) {
+                        return false;
+                    }
+                    if rem > 0 && (row[full] & mask) != (want & mask) {
+                        return false;
+                    }
+                }
+                self.width > 0 && self.height > 0
+            }
+            ImagePixels::Stencil(_)
+            | ImagePixels::Stencil1Bit { .. }
+            | ImagePixels::RawU8 { .. }
+            | ImagePixels::DeferredXObject { .. } => false,
+        }
+    }
+
     pub fn byte_size(&self) -> usize {
         let base = self.pixels.byte_size();
         let extra = self.alpha_mask.as_ref().map_or(0, |am| {
