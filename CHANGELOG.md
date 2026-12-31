@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE no longer mistakes top-of-slide display titles with parenthesized sub-series counters (such as `"Topic (2 of 6)"` where the series total is smaller than the deck's page count) or display headings above isolated body numerals/drop caps for repeated running headers (`running-header/tagged`), while still flagging genuine tagged running headers and full-document `(N of M)` page-count footers.
 - PAVE fixes an inverted axis-aligned rectangular clip check in the content walker so wide rectangular clips no longer attach unnecessary clip outlines; opaque shapes under rectangular clips now accurately occlude covered low-contrast text (`text-contrast/artifact` and `text-contrast/below-aa`) while speeding up page scanning.
 - PAVE no longer flags blank all-white full-page raster images as scanned pages needing OCR (`scanned-page/no-text`), decoding candidate XObject and inline rasters under a bounded byte budget and skipping pages whose covering images are purely white or transparent while still flagging pages with actual scanned content.
 - PAVE warns when a `Figure` element contains a tabular grid of real PDF text (either a multi-row, multi-column aligned grid of cells or an orthogonal ruled grid of horizontal and vertical rules) instead of `Table`, `TR`, `TH`, and `TD` tags (`table-tagging/in-figure`), while leaving charts, flowcharts, diagrams with curves or diagonal arrows, figures with few cells, and normal `Table` elements quiet.

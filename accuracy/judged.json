@@ -6920,6 +6920,18 @@
         ],
         "element": "Sect[5]/TextBox/Normal",
         "is": "right"
+      },
+      {
+        "file": "canada-ca/PCTF-CCP/Version1_0/Public Sector Profile of the PCTF Version 1.0 Recommendation Deck v0.6 (2019-07-04).pdf",
+        "page": 20,
+        "bounds": [
+          247,
+          18,
+          472,
+          30
+        ],
+        "element": "Slide[20]/Textbox[1]/P",
+        "is": "right"
       }
     ],
     "scanned-page/hidden-text": [

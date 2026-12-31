@@ -546,3 +546,109 @@ pub fn line_numbers_controls() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// Valid look-alike controls for slide titles in the top margin:
+/// - pages 1-4: multi-slide continuation titles with parenthesized `(k of 4)` counters in an
+///   8-page deck;
+/// - pages 5-8: 28 pt top-margin display titles above a single 54 pt Roman numeral callout, a
+///   20 pt sub-banner, and 16 pt body prose.
+pub fn slide_title_continuation_controls() -> Vec<u8> {
+    let mut d = basic();
+    for (page, city) in CITIES[..4].iter().enumerate() {
+        if page > 0 {
+            d.add_page();
+        }
+        let title = d.elem(None, "P");
+        d.text(
+            title,
+            page,
+            54.0,
+            750.0,
+            16.0,
+            &format!("What Does the New Policy Mean? ({} of 4)", page + 1),
+        );
+        let body = d.elem(None, "P");
+        d.text(
+            body,
+            page,
+            72.0,
+            500.0,
+            16.0,
+            &format!("Field offices in {city} updated their public schedule this quarter."),
+        );
+    }
+    for (idx, (city, numeral)) in CITIES[4..8]
+        .iter()
+        .zip(["I.", "II.", "III.", "IV."])
+        .enumerate()
+    {
+        let page = d.add_page();
+        let title = d.elem(None, "P");
+        d.text(title, page, 54.0, 740.0, 28.0, "INSIGHTS - DETAILS");
+        let badge = d.elem(None, "P");
+        d.text(badge, page, 54.0, 620.0, 54.0, numeral);
+        let banner = d.elem(None, "P");
+        d.text(
+            banner,
+            page,
+            130.0,
+            630.0,
+            20.0,
+            &format!("Summary banner for the {city} review"),
+        );
+        let body = d.elem(None, "P");
+        d.text(
+            body,
+            page,
+            72.0,
+            480.0,
+            16.0,
+            &format!(
+                "Participants in {city} completed the prototype sessions and shared detailed feedback."
+            ),
+        );
+        let _ = idx;
+    }
+    d.finish()
+}
+
+/// Positive controls ensuring genuine tagged running headers and full-deck `(N of M)` footers on
+/// slide pages are still reported.
+pub fn slide_running_header() -> Vec<u8> {
+    let mut d = basic();
+    for (page, city) in CITIES[..4].iter().enumerate() {
+        if page > 0 {
+            d.add_page();
+        }
+        let header = d.elem(None, "P");
+        d.text(header, page, 54.0, 755.0, 14.0, "Section 3 / Principles");
+        let heading = d.elem(None, "P");
+        d.text(
+            heading,
+            page,
+            54.0,
+            650.0,
+            28.0,
+            &format!("Overview for {city}"),
+        );
+        let body = d.elem(None, "P");
+        d.text(
+            body,
+            page,
+            72.0,
+            500.0,
+            16.0,
+            &format!("Teams in {city} reviewed the accessibility checklist before release."),
+        );
+        let footer = d.elem(None, "P");
+        d.text(
+            footer,
+            page,
+            72.0,
+            24.0,
+            11.0,
+            &format!("Annual Report ({} of 4)", page + 1),
+        );
+    }
+    d.finish()
+}

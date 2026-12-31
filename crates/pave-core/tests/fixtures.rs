@@ -2849,9 +2849,12 @@ fn what_only_a_person_can_judge_is_a_warning() {
         "notice-page-number-above-footer-controls",
         "notice-running-headers-controls",
         "notice-line-numbers-controls",
+        "notice-slide-title-continuation-controls",
     ] {
         assert!(findings_of("running-header", name).is_empty(), "{name}");
     }
+    let slide_headers = contexts("running-header/tagged", "notice-slide-running-header");
+    assert_eq!(slide_headers.len(), 8, "{slide_headers:?}");
     let shifted = contexts("running-header/tagged", "notice-running-headers-shifted");
     assert_eq!(
         shifted,

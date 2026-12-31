@@ -6996,6 +6996,8 @@ fixtures! { place;
     "notice-line-numbers" => "a page whose left-margin line numbers are tagged inside body paragraphs and list items instead of marked as artifacts", notices::line_numbers;
     "notice-line-numbers-controls" => "five pages of valid look-alikes for margin line numbers: artifacted transcript numbers, separate numbered form lines, hanging-indent capitalized items, table row indices, and Code line numbers", notices::line_numbers_controls;
     "notice-running-headers-controls" => "four pages with shifted non-page-number labels in the top margin that must not be flagged as running headers", notices::running_headers_controls;
+    "notice-slide-title-continuation-controls" => "eight slides whose top-margin titles carry parenthesized sub-series counters or sit at 28 pt above a single 54 pt Roman numeral callout and smaller body prose", notices::slide_title_continuation_controls;
+    "notice-slide-running-header" => "four slides with a smaller repeated top-margin section running header and a bottom footer whose parenthesized total matches the page count", notices::slide_running_header;
     "notice-first-lines" => "pages that begin with the same first line, which is no running header: below another title on each page, and below a running header that is an artifact", notices::same_first_lines;
     "notice-form-copies" => "four copies of a form, whose first line is no running header", notices::copies_of_a_form;
     "notice-scope-contradictory" => "a table with two header rows, of which the second has /Scope /Row, and a row whose header cell has /Scope /Column; a form in a table with an empty data cell", notices::contradictory_scopes;

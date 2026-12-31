@@ -74,10 +74,14 @@ impl Text {
     /// the body of its page. A single letter in large type can be the one of an appendix.
     fn is_title(&self, largest_in_body: f64) -> bool {
         const LARGER: f64 = 1.4;
+        const DISPLAY_TOP_PT: f64 = 24.0;
+        const DISPLAY_TOP_LARGER: f64 = 1.35;
         let characters = self.text.chars().filter(|c| c.is_alphanumeric());
-        largest_in_body > 0.0
-            && self.points >= LARGER * largest_in_body
-            && characters.take(2).count() == 2
+        let larger = self.points >= LARGER * largest_in_body
+            || (self.edge == Edge::Top
+                && self.points >= DISPLAY_TOP_PT
+                && self.points >= DISPLAY_TOP_LARGER * largest_in_body);
+        largest_in_body > 0.0 && larger && characters.take(2).count() == 2
     }
 
     /// Whether `other` is between this and the edge of the page.
@@ -124,10 +128,17 @@ pub fn check_running_headers(
     if pages.is_empty() {
         return;
     }
+    let total_pages = pages.len() as u32;
     let check_repeated = pages.len() >= REPEATED_ON as usize;
     let mut texts: Vec<Text> = Vec::new();
     for page in pages {
-        texts_in_margins(model, page, &mut texts, part == 1 && check_repeated);
+        texts_in_margins(
+            model,
+            page,
+            total_pages,
+            &mut texts,
+            part == 1 && check_repeated,
+        );
     }
     let repeated = if check_repeated {
         let copies = {
@@ -142,7 +153,6 @@ pub fn check_running_headers(
     } else {
         Repetitions::default()
     };
-    let total_pages = pages.len() as u32;
     // Only PDF/UA-1 has a clause about running headers.
     let standards: &[&str] = if part == 1 { &["pdfua"] } else { &["quality"] };
     for on_page in texts.chunk_by(|a, b| a.page == b.page) {
@@ -657,19 +667,55 @@ fn check_margin_line_numbers(
     );
 }
 
-/// The size of the largest characters in the body of a page, or 0.
+/// The size of the largest body text on a page, or 0. Isolated display numerals or drop caps
+/// (size buckets with fewer than 6 alphanumeric characters across the body) do not mask a real
+/// slide title when the page has normal body prose.
 fn largest_in_body(pages: &[PageContent], page: u32) -> f64 {
+    const MIN_BUCKET_CHARS: usize = 6;
     let page = page_by_number(pages, page);
     let body = page.and_then(|p| Some((p, body(&p.crop_box.or(p.media_box)?))));
     let Some((page, body)) = body else { return 0.0 };
-    let is_in_body = |leaf: &&Leaf| {
-        let mut strings = 0..leaf.string_count();
-        let is_word = |i| text(leaf, i).any(|s| s.contains(char::is_alphanumeric));
-        let is_there = |i| leaf.bounds(i).is_some_and(|b| intersects(&b, &body));
-        leaf.kind == LeafKind::Text && strings.any(|i| is_there(i) && is_word(i))
-    };
-    let leaves = page.leaves.iter().filter(is_in_body);
-    leaves.map(effective_font_size_pt).fold(0.0, f64::max)
+    let mut buckets: Vec<(u32, f64, usize)> = Vec::new();
+    let mut overall = 0.0f64;
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text {
+            continue;
+        }
+        let mut chars = 0usize;
+        for i in 0..leaf.string_count() {
+            if leaf.bounds(i).is_some_and(|b| intersects(&b, &body)) {
+                chars += text(leaf, i)
+                    .flat_map(str::chars)
+                    .filter(|c| c.is_alphanumeric())
+                    .count();
+            }
+        }
+        if chars == 0 {
+            continue;
+        }
+        let pt = effective_font_size_pt(leaf);
+        if pt <= 0.0 {
+            continue;
+        }
+        overall = overall.max(pt);
+        let key = (pt * 2.0).round() as u32;
+        if let Some((_, max_pt, count)) = buckets.iter_mut().find(|(k, _, _)| *k == key) {
+            *max_pt = max_pt.max(pt);
+            *count += chars;
+        } else {
+            buckets.push((key, pt, chars));
+        }
+    }
+    let substantial = buckets
+        .iter()
+        .filter(|(_, _, count)| *count >= MIN_BUCKET_CHARS)
+        .map(|(_, max_pt, _)| *max_pt)
+        .fold(0.0, f64::max);
+    if substantial > 0.0 {
+        substantial
+    } else {
+        overall
+    }
 }
 
 // A tagged line and an artifact must each repeat in their own right.
@@ -748,6 +794,7 @@ fn copies(pages: &[PageContent], wanted: &FastSet<u32>) -> FastSet<u32> {
 fn texts_in_margins(
     model: &StructureModel,
     page: &PageContent,
+    total_pages: u32,
     texts: &mut Vec<Text>,
     pagination: bool,
 ) {
@@ -890,7 +937,14 @@ fn texts_in_margins(
             found.text.clear();
         }
         found.text.truncate(found.text.trim_end().len());
-        found.keys = keys(found.page, &found.bounds, found.edge, &found.text).collect();
+        found.keys = keys(
+            found.page,
+            total_pages,
+            &found.bounds,
+            found.edge,
+            &found.text,
+        )
+        .collect();
     }
 }
 
@@ -1187,12 +1241,57 @@ fn is_isolated_bottom_page_number(
     true
 }
 
+/// Whether `range` is the first number in a parenthesized continuation/series suffix such as
+/// `"Topic Title (3 of 6)"` or `"Topic Title (3/6)"` whose total `M` is smaller than the document
+/// page count and which carries no page keyword.
+fn is_parenthesized_series_counter(
+    text: &str,
+    range: &std::ops::Range<usize>,
+    total_pages: u32,
+) -> bool {
+    let before = text[..range.start].trim_end();
+    let Some(prefix) = before.strip_suffix('(') else {
+        return false;
+    };
+    let prefix = prefix.trim_end();
+    if !prefix.chars().any(char::is_alphabetic) || has_page_keyword_before(prefix) {
+        return false;
+    }
+    let after = text[range.end..].trim_start();
+    let rest = if let Some(r) = after.strip_prefix('/') {
+        r
+    } else {
+        let kw_len = after
+            .find(|c: char| !c.is_alphabetic())
+            .unwrap_or(after.len());
+        if kw_len == 0 || !is_of_keyword(&after[..kw_len]) {
+            return false;
+        }
+        &after[kw_len..]
+    };
+    let rest = rest.trim_start();
+    let digits_len = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    if digits_len == 0 || digits_len > 5 {
+        return false;
+    }
+    let Ok(series_total) = rest[..digits_len].parse::<u32>() else {
+        return false;
+    };
+    if series_total < 2 || series_total >= total_pages {
+        return false;
+    }
+    rest[digits_len..].trim_start().starts_with(')')
+}
+
 /// What two texts have in common if they are the same on their pages: the text and the left end,
 /// the middle or the right end of its place. A number may count the pages. When an explicit page
 /// keyword precedes an advancing number in the top or bottom margin, also emit an edge-level key
 /// that tolerates small page-to-page position shifts.
 fn keys<'t>(
     page: u32,
+    total_pages: u32,
     bounds: &Bounds,
     edge: Edge,
     text: &'t str,
@@ -1202,13 +1301,15 @@ fn keys<'t>(
     let across = [left, (left + right) / 2.0, right].map(|x| x.round() as i64);
     let has_letters = text.chars().any(char::is_alphabetic);
     let whole = has_letters.then_some((text.len()..text.len(), None, false));
-    let numbers = numbers(text).map(move |(range, n)| {
-        let shifted = edge != Edge::Side
-            && has_letters
-            && n >= 1
-            && has_page_keyword_before(&text[..range.start]);
-        (range, Some(n - i64::from(page)), shifted)
-    });
+    let numbers = numbers(text)
+        .filter(move |(range, _)| !is_parenthesized_series_counter(text, range, total_pages))
+        .map(move |(range, n)| {
+            let shifted = edge != Edge::Side
+                && has_letters
+                && n >= 1
+                && has_page_keyword_before(&text[..range.start]);
+            (range, Some(n - i64::from(page)), shifted)
+        });
     whole
         .into_iter()
         .chain(numbers)
@@ -1262,7 +1363,7 @@ mod tests {
     fn same(a: (u32, &str, f64), b: (u32, &str, f64)) -> bool {
         let [a, b] = [a, b].map(|(page, text, left)| -> Vec<u64> {
             let bounds = Bounds::new(left, 20.0, left + 6.0 * text.len() as f64, 30.0);
-            keys(page, &bounds, Edge::Bottom, text).collect()
+            keys(page, 20, &bounds, Edge::Bottom, text).collect()
         });
         a.iter().any(|key| b.contains(key))
     }
@@ -1288,7 +1389,7 @@ mod tests {
     fn shifted_page_keyword_headers_match_across_edge() {
         let at = |page, x, y, text: &str| -> Vec<u64> {
             let bounds = Bounds::new(x, y, x + 6.0 * text.len() as f64, y + 12.0);
-            keys(page, &bounds, Edge::Top, text).collect()
+            keys(page, 20, &bounds, Edge::Top, text).collect()
         };
         let a = at(2, 39.0, 735.0, "Page 2. Newsletter November 2006");
         let b = at(4, 48.0, 724.0, "Page 4. Newsletter November 2006");
@@ -1301,12 +1402,27 @@ mod tests {
         let top = at(1, 72.0, 742.0, "Page 1");
         let bot: Vec<u64> = keys(
             2,
+            20,
             &Bounds::new(82.0, 20.0, 120.0, 32.0),
             Edge::Bottom,
             "Page 2",
         )
         .collect();
         assert!(!top.iter().any(|k| bot.contains(k)));
+        // Parenthesized continuation counters in a multi-slide title are not page numbers.
+        let c1 = at(15, 16.0, 366.0, "What Does the New ID Mean? (3 of 6)");
+        let c2 = at(16, 16.0, 366.0, "What Does the New ID Mean? (4 of 6)");
+        assert!(!c1.iter().any(|k| c2.contains(k)));
+        let c1_tight = at(15, 16.0, 366.0, "What Does the New ID Mean? (3of6)");
+        let c2_tight = at(16, 16.0, 366.0, "What Does the New ID Mean? (4of6)");
+        assert!(!c1_tight.iter().any(|k| c2_tight.contains(k)));
+        // Real page counts matching total_pages or carrying a page keyword still match.
+        let p1 = at(3, 16.0, 366.0, "Annual Report (3 of 20)");
+        let p2 = at(4, 16.0, 366.0, "Annual Report (4 of 20)");
+        assert!(p1.iter().any(|k| p2.contains(k)));
+        let pk1 = at(3, 16.0, 366.0, "Annual Report Page (3 of 6)");
+        let pk2 = at(4, 16.0, 366.0, "Annual Report Page (4 of 6)");
+        assert!(pk1.iter().any(|k| pk2.contains(k)));
     }
 
     #[test]
