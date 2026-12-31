@@ -7,11 +7,16 @@
 use std::collections::BTreeMap;
 
 use crate::collector::IssueCollector;
-use crate::content_model::union;
+use crate::content_model::{union, union_all, LeafKind, PageContent};
+use crate::fasthash::FastSet;
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::rules::artifacted::{intersects, text};
 use crate::rules::lists::trimmed;
+use crate::rules::readable::is_shown;
+use crate::rules::text::page_by_number;
+use crate::rules::text_runs::neighbours;
 use crate::rules::texts::{Block, Line, Texts, PLAIN};
-use crate::structure_model::StructureModel;
+use crate::structure_model::{ContentRef, StructureModel};
 
 /// A table has at least so many rows with so many cells, and so many columns of numbers.
 const ROWS: usize = 3;
@@ -297,7 +302,704 @@ pub(super) fn tables(model: &StructureModel, lines: &[Line]) -> Vec<Table> {
     found
 }
 
-pub(crate) fn check_table_tagging(texts: &Texts, collector: &mut IssueCollector) {
+/// A table that is wrapped inside a `Figure` element rather than tagged as `Table`.
+struct FigureTable {
+    page: u32,
+    element: usize,
+    bounds: Bounds,
+    context: String,
+}
+
+/// A merged collinear horizontal or vertical rule segment.
+#[derive(Clone, Copy)]
+struct RuleLine {
+    coord: f64,
+    start: f64,
+    end: f64,
+}
+
+impl RuleLine {
+    fn span(self) -> f64 {
+        self.end - self.start
+    }
+}
+
+type Segment = (f64, f64, f64);
+
+fn sort_segments(slice: &mut [Segment], by_start: bool) {
+    let before = |a: &Segment, b: &Segment| -> bool {
+        if by_start {
+            a.1.total_cmp(&b.1).is_gt()
+        } else {
+            a.0.total_cmp(&b.0)
+                .then_with(|| a.1.total_cmp(&b.1))
+                .is_gt()
+        }
+    };
+    for &gap in &[701, 301, 132, 57, 23, 10, 4, 1] {
+        for i in gap..slice.len() {
+            let item = slice[i];
+            let mut j = i;
+            while j >= gap && before(&slice[j - gap], &item) {
+                slice[j] = slice[j - gap];
+                j -= gap;
+            }
+            slice[j] = item;
+        }
+    }
+}
+
+/// Merges collinear segments whose coordinates lie within `coord_tol` and whose spans touch or
+/// overlap within `gap_tol`.
+fn merge_rules(mut segs: Vec<Segment>, coord_tol: f64, gap_tol: f64) -> Vec<RuleLine> {
+    if segs.is_empty() {
+        return Vec::new();
+    }
+    sort_segments(&mut segs, false);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < segs.len() {
+        let base = segs[i].0;
+        let mut j = i + 1;
+        while j < segs.len() && segs[j].0 - base <= coord_tol {
+            j += 1;
+        }
+        let intervals = &mut segs[i..j];
+        sort_segments(intervals, true);
+        let mut cur_s = intervals[0].1;
+        let mut cur_e = intervals[0].2;
+        let mut coord_sum = intervals[0].0;
+        let mut count = 1.0;
+        for &(c, s, e) in &intervals[1..] {
+            if s <= cur_e + gap_tol {
+                cur_e = cur_e.max(e);
+                coord_sum += c;
+                count += 1.0;
+            } else {
+                out.push(RuleLine {
+                    coord: coord_sum / count,
+                    start: cur_s,
+                    end: cur_e,
+                });
+                cur_s = s;
+                cur_e = e;
+                coord_sum = c;
+                count = 1.0;
+            }
+        }
+        out.push(RuleLine {
+            coord: coord_sum / count,
+            start: cur_s,
+            end: cur_e,
+        });
+        i = j;
+    }
+    out
+}
+
+/// Extracts horizontal and vertical vector rules from `leaf` and counts curves or diagonal edges.
+fn extract_figure_rules(
+    leaf: &crate::content_model::Leaf,
+    h_segs: &mut Vec<(f64, f64, f64)>,
+    v_segs: &mut Vec<(f64, f64, f64)>,
+    non_ortho: &mut usize,
+) {
+    let before = h_segs.len() + v_segs.len();
+    let mut had_subpaths = false;
+    for key in ["subpaths", "strokeSubpaths"] {
+        let Some(paths) = leaf.raw.view(key).and_then(|v| v.packed_subpaths()) else {
+            continue;
+        };
+        had_subpaths = true;
+        for subpath in paths {
+            let h_start = h_segs.len();
+            let v_start = v_segs.len();
+            let mut first: Option<[f64; 2]> = None;
+            let mut prev: Option<[f64; 2]> = None;
+            let mut count = 0usize;
+            let mut small_diag = 0usize;
+            let mut big_diag = 0usize;
+            let mut min_x = f64::INFINITY;
+            let mut min_y = f64::INFINITY;
+            let mut max_x = f64::NEG_INFINITY;
+            let mut max_y = f64::NEG_INFINITY;
+            let mut invalid = false;
+
+            let mut record_seg = |a: [f64; 2], c: [f64; 2]| {
+                let dx = (c[0] - a[0]).abs();
+                let dy = (c[1] - a[1]).abs();
+                if dx <= 0.5 && dy <= 0.5 {
+                    return;
+                }
+                if dy <= 0.5 && dx >= 12.0 {
+                    h_segs.push((0.5 * (a[1] + c[1]), a[0].min(c[0]), a[0].max(c[0])));
+                } else if dx <= 0.5 && dy >= 10.0 {
+                    v_segs.push((0.5 * (a[0] + c[0]), a[1].min(c[1]), a[1].max(c[1])));
+                } else if dx > 2.0 && dy > 2.0 {
+                    big_diag += 1;
+                } else if dx > 0.15 && dy > 0.15 {
+                    small_diag += 1;
+                }
+            };
+
+            for p in subpath {
+                if !p[0].is_finite() || !p[1].is_finite() || count >= 2048 {
+                    invalid = true;
+                    break;
+                }
+                min_x = min_x.min(p[0]);
+                min_y = min_y.min(p[1]);
+                max_x = max_x.max(p[0]);
+                max_y = max_y.max(p[1]);
+                if let Some(a) = prev {
+                    record_seg(a, p);
+                } else {
+                    first = Some(p);
+                }
+                prev = Some(p);
+                count += 1;
+            }
+            if invalid {
+                h_segs.truncate(h_start);
+                v_segs.truncate(v_start);
+                *non_ortho += 1;
+                continue;
+            }
+            if count < 2 {
+                continue;
+            }
+            if count == 4 {
+                if let (Some(last), Some(start)) = (prev, first) {
+                    record_seg(last, start);
+                }
+            }
+            let w = max_x - min_x;
+            let h = max_y - min_y;
+            if h <= 3.5 && w >= 12.0 {
+                h_segs.truncate(h_start);
+                v_segs.truncate(v_start);
+                h_segs.push((0.5 * (min_y + max_y), min_x, max_x));
+            } else if w <= 3.5 && h >= 10.0 {
+                h_segs.truncate(h_start);
+                v_segs.truncate(v_start);
+                v_segs.push((0.5 * (min_x + max_x), min_y, max_y));
+            } else if big_diag > 0 || small_diag >= 8 {
+                *non_ortho += big_diag.max(1);
+            }
+        }
+    }
+    if !had_subpaths {
+        if leaf.points > 0 {
+            *non_ortho += 1;
+        }
+        if h_segs.len() + v_segs.len() == before {
+            if let Some(b) = leaf.union().map(Bounds::in_order) {
+                if b.height() <= 3.5 && b.width() >= 12.0 {
+                    h_segs.push((0.5 * (b.bottom + b.top), b.left, b.right));
+                } else if b.width() <= 3.5 && b.height() >= 10.0 {
+                    v_segs.push((0.5 * (b.left + b.right), b.bottom, b.top));
+                } else if leaf.points == 0 && b.width() >= 15.0 && b.height() >= 10.0 {
+                    h_segs.push((b.bottom, b.left, b.right));
+                    h_segs.push((b.top, b.left, b.right));
+                    v_segs.push((b.left, b.bottom, b.top));
+                    v_segs.push((b.right, b.bottom, b.top));
+                }
+            }
+        }
+    }
+}
+
+fn has_alpha_word(s: &str) -> bool {
+    s.split(|c: char| !c.is_alphabetic())
+        .any(|w| w.chars().count() >= 3)
+}
+
+/// Deduplicates sorted coordinates that are within `min_step` of the previous kept coordinate.
+fn dedup_coords(sorted: Vec<f64>, min_step: f64) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    for v in sorted {
+        if out.last().is_none_or(|&prev| (v - prev).abs() >= min_step) {
+            out.push(v);
+        }
+    }
+    out
+}
+
+/// Merged orthogonal rules extracted from a `Figure`.
+struct FigureRules<'a> {
+    h_lines: &'a [RuleLine],
+    v_lines: &'a [RuleLine],
+    non_ortho: usize,
+}
+
+/// Detects an axis-aligned ruled Cartesian grid table (at least 3 populated rows x 3 populated
+/// columns) drawn as pure orthogonal lines/rectangles inside a `Figure`.
+fn detect_ruled_grid(
+    fig_idx: usize,
+    page_num: u32,
+    fig_bounds: Bounds,
+    cells: &[Block],
+    total_chars: usize,
+    rules: FigureRules<'_>,
+) -> Option<FigureTable> {
+    let FigureRules {
+        h_lines,
+        v_lines,
+        non_ortho,
+    } = rules;
+    if non_ortho > 0 || h_lines.len() < 4 || v_lines.len() < 4 {
+        return None;
+    }
+    let max_w = h_lines.iter().map(|l| l.span()).fold(0.0_f64, f64::max);
+    let max_h = v_lines.iter().map(|l| l.span()).fold(0.0_f64, f64::max);
+    if max_w < 120.0 || max_h < 40.0 {
+        return None;
+    }
+    let wide_h: Vec<RuleLine> = h_lines
+        .iter()
+        .copied()
+        .filter(|l| l.span() >= 0.65 * max_w)
+        .collect();
+    let tall_v: Vec<RuleLine> = v_lines
+        .iter()
+        .copied()
+        .filter(|l| l.span() >= 0.65 * max_h)
+        .collect();
+    let mut ys: Vec<f64> = wide_h.iter().map(|l| l.coord).collect();
+    ys.sort_by(f64::total_cmp);
+    ys.reverse();
+    let ys = dedup_coords(ys, 8.0);
+    let mut xs: Vec<f64> = tall_v.iter().map(|l| l.coord).collect();
+    xs.sort_by(f64::total_cmp);
+    let xs = dedup_coords(xs, 16.0);
+    if ys.len() < ROWS + 1 || xs.len() < CELLS + 1 {
+        return None;
+    }
+    let n_rows = ys.len() - 1;
+    let n_cols = xs.len() - 1;
+    if n_rows > 200 || n_cols > 50 {
+        return None;
+    }
+    let mut populated = vec![false; n_rows * n_cols];
+    let mut alpha_cell = vec![false; n_rows * n_cols];
+    let mut numeric_cell = vec![false; n_rows * n_cols];
+    let mut chars_in_grid = 0usize;
+    let mut first_row_texts: Vec<Vec<&str>> = vec![Vec::new(); n_cols];
+    let mut first_pop_row: Option<usize> = None;
+
+    for cell in cells {
+        let cx = 0.5 * (cell.bounds.left + cell.bounds.right);
+        let cy = 0.5 * (cell.bounds.bottom + cell.bounds.top);
+        let Some(c) = (0..n_cols).find(|&c| cx >= xs[c] - 1.5 && cx <= xs[c + 1] + 1.5) else {
+            continue;
+        };
+        let Some(r) = (0..n_rows).find(|&r| cy <= ys[r] + 1.5 && cy >= ys[r + 1] - 1.5) else {
+            continue;
+        };
+        chars_in_grid += cell.characters;
+        let idx = r * n_cols + c;
+        populated[idx] = true;
+        if has_alpha_word(&cell.text) {
+            alpha_cell[idx] = true;
+        }
+        if is_number(cell) && trimmed(&cell.text).len() >= 3 {
+            numeric_cell[idx] = true;
+        }
+        if first_pop_row.is_none_or(|fr| r <= fr) {
+            if first_pop_row.is_some_and(|fr| r < fr) {
+                for v in &mut first_row_texts {
+                    v.clear();
+                }
+            }
+            first_pop_row = Some(r);
+            first_row_texts[c].push(trimmed(&cell.text));
+        }
+    }
+    if chars_in_grid * 4 < total_chars * 3 {
+        return None;
+    }
+    let pop_rows: Vec<usize> = (0..n_rows)
+        .filter(|&r| (0..n_cols).filter(|&c| populated[r * n_cols + c]).count() >= CELLS)
+        .collect();
+    let pop_cols: Vec<usize> = (0..n_cols)
+        .filter(|&c| (0..n_rows).filter(|&r| populated[r * n_cols + c]).count() >= ROWS)
+        .collect();
+    if pop_rows.len() < ROWS || pop_cols.len() < CELLS {
+        return None;
+    }
+    // Disconnected multi-panel diagrams leave empty whitespace strips between panels; a real ruled
+    // table has at least 3 contiguous populated columns and 3 contiguous populated rows sharing
+    // borders directly.
+    let longest_run = |indices: &[usize]| -> usize {
+        let (mut best, mut cur) = (0usize, 0usize);
+        for (i, &v) in indices.iter().enumerate() {
+            if i == 0 || v == indices[i - 1] + 1 {
+                cur += 1;
+            } else {
+                cur = 1;
+            }
+            best = best.max(cur);
+        }
+        best
+    };
+    if longest_run(&pop_cols) < CELLS || longest_run(&pop_rows) < ROWS {
+        return None;
+    }
+    let pop_ref = &populated;
+    let filled_in_subgrid = pop_rows
+        .iter()
+        .flat_map(|&r| pop_cols.iter().map(move |&c| pop_ref[r * n_cols + c]))
+        .filter(|&p| p)
+        .count();
+    if filled_in_subgrid * 5 < pop_rows.len() * pop_cols.len() * 3 {
+        return None;
+    }
+    // Require multi-row alphabetic text in at least two columns, or a label column alongside at
+    // least two multi-digit numeric columns, so calendar grids (1..31 under day headers) stay quiet.
+    let alpha_cols = pop_cols
+        .iter()
+        .filter(|&&c| {
+            pop_rows
+                .iter()
+                .filter(|&&r| alpha_cell[r * n_cols + c])
+                .count()
+                >= 2
+        })
+        .count();
+    let numeric_cols = pop_cols
+        .iter()
+        .filter(|&&c| {
+            pop_rows
+                .iter()
+                .filter(|&&r| numeric_cell[r * n_cols + c])
+                .count()
+                >= 2
+        })
+        .count();
+    if alpha_cols < 2 && !(alpha_cols >= 1 && numeric_cols >= 2) {
+        return None;
+    }
+    let bounds = Bounds::new(*xs.first()?, *ys.last()?, *xs.last()?, *ys.first()?);
+    // Reject charts/diagrams where a small legend or data table occupies only part of the Figure.
+    if bounds.height() < 0.55 * fig_bounds.height() || bounds.width() < 0.55 * fig_bounds.width() {
+        return None;
+    }
+    let first_row: Vec<String> = first_row_texts
+        .into_iter()
+        .filter(|v| !v.is_empty())
+        .map(|v| v.join(" "))
+        .collect();
+    let preview = first_row.join(" ");
+    let context = format!(
+        "{} rows and {} columns inside a Figure, the first row is {}",
+        pop_rows.len(),
+        pop_cols.len(),
+        quoted(&preview)
+    );
+    Some(FigureTable {
+        page: page_num,
+        element: fig_idx,
+        bounds,
+        context,
+    })
+}
+
+/// Detects a numeric data table (reusing `tables_of`) accompanied by horizontal rules inside a
+/// pure-vector `Figure`.
+fn detect_numeric_figure_table(
+    fig_idx: usize,
+    page_num: u32,
+    fig_bounds: Bounds,
+    cells: &[Block],
+    total_chars: usize,
+    h_lines: &[RuleLine],
+    non_ortho: usize,
+) -> Option<FigureTable> {
+    if non_ortho > 0 || h_lines.len() < 2 {
+        return None;
+    }
+    if cells.iter().filter(|cell| is_number(cell)).count() < NUMBERS * ROWS {
+        return None;
+    }
+    let cell_refs: Vec<&Block> = cells
+        .iter()
+        .filter(|cell| cell.text.contains(char::is_alphanumeric))
+        .collect();
+    let found = tables_of(cell_refs);
+    if found.is_empty() {
+        return None;
+    }
+    let combined_bounds = union_all(found.iter().map(|t| t.bounds))?;
+    // Reject charts whose embedded bottom data table occupies only a small fraction of the Figure.
+    if combined_bounds.height() < 0.55 * fig_bounds.height()
+        || combined_bounds.width() < 0.55 * fig_bounds.width()
+    {
+        return None;
+    }
+    let total_rows: usize = found.iter().map(|t| t.rows).sum();
+    let max_numbers: usize = found.iter().map(|t| t.numbers).max().unwrap_or(0);
+    let top_row = &found
+        .iter()
+        .max_by(|a, b| a.bounds.top.total_cmp(&b.bounds.top))?
+        .first_row;
+    let wide_rules = h_lines
+        .iter()
+        .filter(|l| {
+            l.span() >= 0.5 * combined_bounds.width()
+                && l.coord >= combined_bounds.bottom - 12.0
+                && l.coord <= combined_bounds.top + 36.0
+        })
+        .count();
+    if wide_rules < 2 {
+        return None;
+    }
+    let in_table_chars: usize = cells
+        .iter()
+        .filter(|c| intersects(&combined_bounds, &c.bounds))
+        .map(|c| c.characters)
+        .sum();
+    if in_table_chars * 4 < total_chars * 3 {
+        return None;
+    }
+    // Reject calendar grids whose numeric entries are only plain day numbers (1..=31) without
+    // multi-row alphabetic row labels.
+    let top_y = cells
+        .iter()
+        .filter(|c| intersects(&combined_bounds, &c.bounds))
+        .map(|c| c.bounds.top)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let body_cells: Vec<&Block> = cells
+        .iter()
+        .filter(|c| intersects(&combined_bounds, &c.bounds) && c.bounds.top < top_y - 6.0)
+        .collect();
+    let has_non_day_number = body_cells.iter().any(|c| {
+        if !is_number(c) {
+            return false;
+        }
+        trimmed(&c.text)
+            .parse::<u32>()
+            .ok()
+            .is_none_or(|v| !(1..=31).contains(&v))
+    });
+    let has_body_alpha = body_cells
+        .iter()
+        .filter(|c| has_alpha_word(&c.text))
+        .count()
+        >= 2;
+    if !has_non_day_number && !has_body_alpha {
+        return None;
+    }
+    let context = format!(
+        "{total_rows} rows have {max_numbers} columns of numbers inside a Figure, the first row is {}",
+        quoted(top_row)
+    );
+    Some(FigureTable {
+        page: page_num,
+        element: fig_idx,
+        bounds: combined_bounds,
+        context,
+    })
+}
+
+/// Finds data tables wrapped inside `Figure` elements (zero raster images/shadings, pure
+/// orthogonal grid/rules, upright single page, no overlapping form fields).
+fn figure_tables(model: &StructureModel, pages: &[PageContent]) -> Vec<FigureTable> {
+    if !model.elements.iter().any(|e| e.mapped == "Figure") {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let mut stack: Vec<usize> = Vec::new();
+    let mut leaf_indices: Vec<usize> = Vec::new();
+    let mut seen_leaves: FastSet<usize> = FastSet::default();
+
+    for (fig_idx, elem) in model.elements.iter().enumerate() {
+        if elem.mapped != "Figure" {
+            continue;
+        }
+        // Skip Figures already inside a Table or nested inside another Figure.
+        let nested = std::iter::successors(elem.parent, |&p| model.elements[p].parent)
+            .any(|p| matches!(model.elements[p].mapped.as_str(), "Table" | "Figure"));
+        if nested {
+            continue;
+        }
+        stack.clear();
+        stack.push(fig_idx);
+        leaf_indices.clear();
+        seen_leaves.clear();
+        let mut fig_page: Option<u32> = None;
+        let mut multi_page = false;
+        while let Some(idx) = stack.pop() {
+            let cur = &model.elements[idx];
+            for content in &cur.content {
+                let ContentRef::Mcid {
+                    page: Some(pg),
+                    stream,
+                    mcid,
+                    ..
+                } = content
+                else {
+                    continue;
+                };
+                match fig_page {
+                    None => fig_page = Some(*pg),
+                    Some(first) if first != *pg => {
+                        multi_page = true;
+                        break;
+                    }
+                    _ => {}
+                }
+                if let Some(page) = page_by_number(pages, *pg) {
+                    if let Some(seq) = page.sequence_leaves(*stream, *mcid) {
+                        for &leaf_i in seq {
+                            if seen_leaves.insert(leaf_i) {
+                                leaf_indices.push(leaf_i);
+                            }
+                        }
+                    }
+                }
+            }
+            if multi_page {
+                break;
+            }
+            for &child in cur.children.iter().rev() {
+                stack.push(child);
+            }
+        }
+        if multi_page || leaf_indices.is_empty() {
+            continue;
+        }
+        let Some(page_num) = fig_page else {
+            continue;
+        };
+        let Some(page) = page_by_number(pages, page_num) else {
+            continue;
+        };
+        if page.rotation % 360 != 0 {
+            continue;
+        }
+        let mut has_raster = false;
+        let mut cells: Vec<Block> = Vec::new();
+        let mut total_chars = 0usize;
+        let mut h_segs: Vec<(f64, f64, f64)> = Vec::new();
+        let mut v_segs: Vec<(f64, f64, f64)> = Vec::new();
+        let mut non_ortho = 0usize;
+        let mut fig_bounds: Option<Bounds> = None;
+
+        for &leaf_i in &leaf_indices {
+            let Some(leaf) = page.leaves.get(leaf_i) else {
+                continue;
+            };
+            if !is_shown(leaf) {
+                continue;
+            }
+            match leaf.kind {
+                LeafKind::Image | LeafKind::Shading => {
+                    if !leaf.artifact {
+                        has_raster = true;
+                        break;
+                    }
+                }
+                LeafKind::Text => {
+                    if leaf.artifact || leaf.invisible {
+                        continue;
+                    }
+                    for s in 0..leaf.string_count() {
+                        let Some(bounds) = leaf.bounds(s).map(Bounds::in_order) else {
+                            continue;
+                        };
+                        let mut piece = String::new();
+                        let mut chars = 0usize;
+                        for part in text(leaf, s) {
+                            let non_ws = part.chars().filter(|c| !c.is_whitespace()).count();
+                            if non_ws > 0 || !piece.is_empty() {
+                                piece.push_str(part);
+                            }
+                            chars += non_ws;
+                        }
+                        if chars == 0 {
+                            continue;
+                        }
+                        fig_bounds = union(fig_bounds, bounds);
+                        total_chars += chars;
+                        let merged = cells.last_mut().and_then(|last| {
+                            let same_line = bounds.bottom < last.last.top + bounds.height();
+                            same_line
+                                .then(|| neighbours(&last.last, &bounds))
+                                .flatten()
+                                .map(|space| (space, last))
+                        });
+                        if let Some((space, last)) = merged {
+                            if space {
+                                last.text.push(' ');
+                            }
+                            last.text.push_str(&piece);
+                            last.bounds = union(Some(last.bounds), bounds).unwrap_or(bounds);
+                            last.last = bounds;
+                            last.characters += chars;
+                        } else {
+                            cells.push(Block::cell(fig_idx, page_num, bounds, piece, chars));
+                        }
+                    }
+                }
+                LeafKind::Path => {
+                    if let Some(b) = leaf.union().map(Bounds::in_order) {
+                        fig_bounds = union(fig_bounds, b);
+                    }
+                    extract_figure_rules(leaf, &mut h_segs, &mut v_segs, &mut non_ortho);
+                }
+                LeafKind::Form => {}
+            }
+        }
+        if has_raster || cells.len() < ROWS * CELLS {
+            continue;
+        }
+        let Some(bounds) = fig_bounds else {
+            continue;
+        };
+        if page
+            .fields
+            .iter()
+            .any(|field| intersects(&bounds, &field.in_order()))
+        {
+            continue;
+        }
+        let h_lines = merge_rules(h_segs, 2.5, 3.5);
+        let v_lines = merge_rules(v_segs, 2.5, 3.5);
+        if let Some(hit) = detect_numeric_figure_table(
+            fig_idx,
+            page_num,
+            bounds,
+            &cells,
+            total_chars,
+            &h_lines,
+            non_ortho,
+        )
+        .or_else(|| {
+            detect_ruled_grid(
+                fig_idx,
+                page_num,
+                bounds,
+                &cells,
+                total_chars,
+                FigureRules {
+                    h_lines: &h_lines,
+                    v_lines: &v_lines,
+                    non_ortho,
+                },
+            )
+        }) {
+            found.push(hit);
+        }
+    }
+    found
+}
+
+pub(crate) fn check_table_tagging(
+    model: &StructureModel,
+    pages: &[PageContent],
+    texts: &Texts,
+    collector: &mut IssueCollector,
+) {
     for table in &texts.tables {
         let place = Occurrence::at(Some(table.page), Some(table.bounds)).in_element(table.element);
         let context = format!(
@@ -312,6 +1014,16 @@ pub(crate) fn check_table_tagging(texts: &Texts, collector: &mut IssueCollector)
             "warning",
             &["quality"],
             place.about(context),
+        );
+    }
+    for table in figure_tables(model, pages) {
+        let place = Occurrence::at(Some(table.page), Some(table.bounds)).in_element(table.element);
+        collector.add_issue(
+            "table-tagging/in-figure",
+            "Table is tagged as a Figure",
+            "warning",
+            &["quality"],
+            place.about(table.context),
         );
     }
 }

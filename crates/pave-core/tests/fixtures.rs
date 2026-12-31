@@ -2410,6 +2410,26 @@ fn a_table_has_its_tags() {
     let second = "4 rows have 3 columns of numbers, the first row is \"2005 310 9\"";
     let first = format!("10 rows have 3 columns of numbers, the first row is {first}");
     assert_eq!(found, [first.as_str(), second]);
+    let in_fig = contexts("table-tagging/in-figure", "table-tagging-in-figure");
+    assert_eq!(
+        in_fig,
+        [
+            (
+                1,
+                "4 rows and 4 columns inside a Figure, the first row is \"Service Source Target Protocol\""
+                    .to_string(),
+            ),
+            (
+                2,
+                "5 rows have 3 columns of numbers inside a Figure, the first row is \"Street 2024 2025 2026\""
+                    .to_string(),
+            ),
+        ]
+    );
+    assert_eq!(
+        findings_of("table-tagging", "table-tagging-in-figure-controls"),
+        []
+    );
 }
 
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE

@@ -174,3 +174,219 @@ pub fn beside() -> Vec<u8> {
     }
     d.finish()
 }
+
+/// Two data tables wrapped inside `Figure` elements instead of tagged as `Table`: a ruled 4x4 text
+/// matrix on page 1, and a horizontally-ruled numeric budget table on page 2.
+pub fn in_figure() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 740.0, 18.0, "Network Ports");
+
+    let fig1 = d.elem(None, "Figure");
+    let mcid1 = d.mcid(fig1, 0);
+    let mut ops = format!("/Figure <</MCID {mcid1}>> BDC q 0.7 w 0 0 0 RG ");
+    let xs = [50.0_f32, 170.0, 290.0, 410.0, 530.0];
+    let ys = [680.0_f32, 650.0, 620.0, 590.0, 560.0];
+    for &y in &ys {
+        ops.push_str(&format!("50 {y} m 530 {y} l S "));
+    }
+    for &x in &xs {
+        ops.push_str(&format!("{x} 560 m {x} 680 l S "));
+    }
+    let grid = [
+        ["Service", "Source", "Target", "Protocol"],
+        ["Registry", "Engine", "Server", "HTTPS"],
+        ["Audit Logs", "Collector", "Archive", "HTTPS"],
+        ["Admin Portal", "Browser", "Gateway", "LDAPS"],
+    ];
+    for (r, cells) in grid.iter().enumerate() {
+        let y = ys[r] - 19.0;
+        for (c, cell) in cells.iter().enumerate() {
+            let x = xs[c] + 8.0;
+            ops.push_str(&format!("BT /F1 10 Tf {x} {y} Td {} Tj ET ", pdf_str(cell)));
+        }
+    }
+    ops.push_str("Q EMC");
+    d.draw(0, &ops);
+
+    let p2 = d.add_page();
+    let h2 = d.elem(None, "H1");
+    d.text(h2, p2, 72.0, 740.0, 18.0, "Street Tree Budget");
+
+    let fig2 = d.elem(None, "Figure");
+    let mcid2 = d.mcid(fig2, p2);
+    let mut ops2 = format!("/Figure <</MCID {mcid2}>> BDC q 0.7 w 0 0 0 RG ");
+    for y in [688.0_f32, 662.0, 574.0] {
+        ops2.push_str(&format!("66 {y} m 460 {y} l S "));
+    }
+    let cols = [72.0_f32, 220.0, 300.0, 380.0];
+    for (r, texts) in TREES.iter().enumerate() {
+        let y = 670.0 - 22.0 * r as f32;
+        for (c, text) in texts.iter().enumerate() {
+            let x = cols[c];
+            ops2.push_str(&format!("BT /F1 10 Tf {x} {y} Td {} Tj ET ", pdf_str(text)));
+        }
+    }
+    ops2.push_str("Q EMC");
+    d.draw(p2, &ops2);
+
+    d.finish()
+}
+
+/// Valid look-alikes wrapped inside `Figure` elements that must not trigger `table-tagging`:
+/// a disconnected three-panel mapping diagram with empty gutters, a bar chart with a small
+/// embedded data table at the bottom, a calendar grid, and a diagram with diagonal arrows.
+pub fn in_figure_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+
+    // Page 1: disconnected 3-panel diagram with empty white gutters between panels.
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 740.0, 18.0, "Architecture Mapping");
+    let fig1 = d.elem(None, "Figure");
+    let mcid1 = d.mcid(fig1, 0);
+    let mut ops1 = format!("/Figure <</MCID {mcid1}>> BDC q 0.7 w 0 0 0 RG ");
+    let panels = [(50.0_f32, 180.0_f32), (220.0, 350.0), (390.0, 520.0)];
+    let ys = [680.0_f32, 650.0, 620.0, 590.0, 560.0];
+    for &(l, r) in &panels {
+        ops1.push_str(&format!("{l} 560 m {l} 680 l S {r} 560 m {r} 680 l S "));
+    }
+    for &y in &ys {
+        ops1.push_str(&format!("50 {y} m 520 {y} l S "));
+    }
+    let labels = [
+        ["Input Layer", "Processing", "Output"],
+        ["Assurance", "Assurance", "Verified"],
+        ["Credentials", "Credentials", "Login"],
+        ["Enrolment", "Enrolment", "Registry"],
+    ];
+    for (r, row_labels) in labels.iter().enumerate() {
+        let y = ys[r] - 19.0;
+        for (c, label) in row_labels.iter().enumerate() {
+            let x = panels[c].0 + 10.0;
+            ops1.push_str(&format!(
+                "BT /F1 10 Tf {x} {y} Td {} Tj ET ",
+                pdf_str(label)
+            ));
+        }
+    }
+    ops1.push_str("Q EMC");
+    d.draw(0, &ops1);
+
+    // Page 2: tall bar chart occupying upper 70% of Figure with a small data table at the bottom.
+    let p2 = d.add_page();
+    let h2 = d.elem(None, "H1");
+    d.text(h2, p2, 72.0, 740.0, 18.0, "Sector Growth Chart");
+    let fig2 = d.elem(None, "Figure");
+    let mcid2 = d.mcid(fig2, p2);
+    let mut ops2 = format!("/Figure <</MCID {mcid2}>> BDC q 0.7 w 0 0 0 RG ");
+    // Chart axes and tall vertical bars (y = 480..700).
+    ops2.push_str("120 480 m 120 700 l S 120 480 m 460 480 l S ");
+    for (i, bh) in [180.0_f32, 120.0, 160.0].iter().enumerate() {
+        let bx = 180.0 + 90.0 * i as f32;
+        ops2.push_str(&format!("{bx} 480 28 {bh} re S "));
+    }
+    // Small embedded table below chart (y = 400..472).
+    for y in [472.0_f32, 454.0, 436.0, 418.0, 400.0] {
+        ops2.push_str(&format!("120 {y} m 460 {y} l S "));
+    }
+    for x in [120.0_f32, 220.0, 300.0, 380.0, 460.0] {
+        ops2.push_str(&format!("{x} 400 m {x} 472 l S "));
+    }
+    let chart_rows = [
+        ["Sector", "2024", "2025", "2026"],
+        ["Grain", "7.6", "3.6", "4.2"],
+        ["Dairy", "2.5", "2.2", "2.3"],
+        ["Timber", "1.0", "0.8", "0.9"],
+    ];
+    let cxs = [126.0_f32, 232.0, 312.0, 392.0];
+    for (r, crow) in chart_rows.iter().enumerate() {
+        let y = 459.0 - 18.0 * r as f32;
+        for (c, val) in crow.iter().enumerate() {
+            ops2.push_str(&format!(
+                "BT /F1 9 Tf {} {y} Td {} Tj ET ",
+                cxs[c],
+                pdf_str(val)
+            ));
+        }
+    }
+    ops2.push_str("Q EMC");
+    d.draw(p2, &ops2);
+
+    // Page 3: calendar grid (day abbreviations + 1..28 counting numbers).
+    let p3 = d.add_page();
+    let h3 = d.elem(None, "H1");
+    d.text(h3, p3, 72.0, 740.0, 18.0, "Monthly Schedule");
+    let fig3 = d.elem(None, "Figure");
+    let mcid3 = d.mcid(fig3, p3);
+    let mut ops3 = format!("/Figure <</MCID {mcid3}>> BDC q 0.7 w 0 0 0 RG ");
+    let cal_xs = [60.0_f32, 120.0, 180.0, 240.0, 300.0, 360.0, 420.0, 480.0];
+    let cal_ys = [680.0_f32, 650.0, 620.0, 590.0, 560.0, 530.0];
+    for &y in &cal_ys {
+        ops3.push_str(&format!("60 {y} m 480 {y} l S "));
+    }
+    for &x in &cal_xs {
+        ops3.push_str(&format!("{x} 530 m {x} 680 l S "));
+    }
+    for (c, day) in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        .iter()
+        .enumerate()
+    {
+        ops3.push_str(&format!(
+            "BT /F1 10 Tf {} 661 Td {} Tj ET ",
+            cal_xs[c] + 12.0,
+            pdf_str(day)
+        ));
+    }
+    for r in 0..4 {
+        let y = cal_ys[r + 1] - 19.0;
+        for (c, &x) in cal_xs.iter().enumerate().take(7) {
+            let num = (r * 7 + c + 1).to_string();
+            ops3.push_str(&format!(
+                "BT /F1 10 Tf {} {y} Td {} Tj ET ",
+                x + 18.0,
+                pdf_str(&num)
+            ));
+        }
+    }
+    ops3.push_str("Q EMC");
+    d.draw(p3, &ops3);
+
+    // Page 4: grid-like diagram with diagonal connecting lines.
+    let p4 = d.add_page();
+    let h4 = d.elem(None, "H1");
+    d.text(h4, p4, 72.0, 740.0, 18.0, "Flow Diagram");
+    let fig4 = d.elem(None, "Figure");
+    let mcid4 = d.mcid(fig4, p4);
+    let mut ops4 = format!("/Figure <</MCID {mcid4}>> BDC q 0.7 w 0 0 0 RG ");
+    let dxs = [50.0_f32, 170.0, 290.0, 410.0, 530.0];
+    let dys = [680.0_f32, 650.0, 620.0, 590.0, 560.0];
+    for &y in &dys {
+        ops4.push_str(&format!("50 {y} m 530 {y} l S "));
+    }
+    for &x in &dxs {
+        ops4.push_str(&format!("{x} 560 m {x} 680 l S "));
+    }
+    ops4.push_str("170 650 m 290 590 l S 290 620 m 410 560 l S ");
+    for (r, cells) in [
+        ["Step One", "Route A", "Check", "Done"],
+        ["Step Two", "Route B", "Verify", "Pass"],
+        ["Step Three", "Route C", "Store", "Ready"],
+        ["Step Four", "Route D", "Audit", "Closed"],
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = dys[r] - 19.0;
+        for (c, cell) in cells.iter().enumerate() {
+            ops4.push_str(&format!(
+                "BT /F1 10 Tf {} {y} Td {} Tj ET ",
+                dxs[c] + 8.0,
+                pdf_str(cell)
+            ));
+        }
+    }
+    ops4.push_str("Q EMC");
+    d.draw(p4, &ops4);
+
+    d.finish()
+}

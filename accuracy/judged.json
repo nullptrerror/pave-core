@@ -7735,6 +7735,104 @@
         "is": "right"
       }
     ],
+    "table-tagging/in-figure": [
+      {
+        "file": "pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf",
+        "page": 5,
+        "bounds": [
+          42,
+          439,
+          570,
+          589
+        ],
+        "element": "Document/Article/Figure[3]",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf",
+        "page": 10,
+        "bounds": [
+          90,
+          121,
+          538,
+          644
+        ],
+        "element": "Document/Part[2]/Part/Figure[6]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf",
+        "page": 42,
+        "bounds": [
+          72,
+          234,
+          533,
+          689
+        ],
+        "element": "Part/Figure[3]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf",
+        "page": 43,
+        "bounds": [
+          100,
+          150,
+          539,
+          702
+        ],
+        "element": "Part/Figure[4]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf",
+        "page": 44,
+        "bounds": [
+          91,
+          279,
+          539,
+          702
+        ],
+        "element": "Part/Figure[5]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Kiribati/Budget/Initial/2022/AS APPROVED DB2022_30.11.21.pdf",
+        "page": 35,
+        "bounds": [
+          73,
+          70,
+          801,
+          522
+        ],
+        "element": "Document/Figure[29]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Kiribati/Budget/Initial/2022/AS APPROVED DB2022_30.11.21.pdf",
+        "page": 49,
+        "bounds": [
+          73,
+          145,
+          810,
+          509
+        ],
+        "element": "Document/Figure[43]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Kiribati/Budget/Initial/2022/AS APPROVED DB2022_30.11.21.pdf",
+        "page": 59,
+        "bounds": [
+          73,
+          126,
+          525,
+          769
+        ],
+        "element": "Document/Figure[51]",
+        "is": "right"
+      }
+    ],
     "table-tagging/paragraphs": [
       {
         "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/495712.pdf",

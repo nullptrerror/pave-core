@@ -301,6 +301,7 @@
       {"id":"table-shape/split-rows","caption":"Wrapped lines of table cells appear to be tagged as separate table rows","example":"struct-table-split-rows","statuses":["warning"],"standards":["quality"],"fix":"Merge the wrapped continuation lines into the table cells of the row above so each logical entry is one TR instead of multiple rows."}
     ]},
     {"rule": "table-tagging", "title": "Table without its tags", "why": "With the tags, a screen reader says the row and the column of each number, and people can go up and down in the table. Without them, they hear only one number after the other.", "references": ["ISO 14289-1:2014, 7.5","Matterhorn 01-006","WCAG 2.2, 1.3.1 (A)"], "findings": [
+      {"id":"table-tagging/in-figure","caption":"Table is tagged as a Figure","example":"table-tagging-in-figure","statuses":["warning"],"standards":["quality"],"fix":"Tag the table as Table with TR, TH and TD instead of wrapping it in a Figure."},
       {"id":"table-tagging/paragraphs","caption":"Table is not tagged as one","example":"reading-order-across-three-controls","statuses":["warning"],"standards":["quality"],"fix":"Make the table with the table function of your program, not with tabs or blanks. In the PDF, tag it as Table with TR, TH and TD."}
     ]}
   ]},

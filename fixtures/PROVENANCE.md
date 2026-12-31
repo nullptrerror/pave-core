@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **694**
+Total fixtures: **696**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -566,6 +566,8 @@ Total fixtures: **694**
 | `pdfs/struct-wrong-parent-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph in a Div with /Lang, whose /P names a heading without it, in a document without a default language |
 | `pdfs/struct-wrong-parent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph whose /P names the heading instead of the Document element |
 | `pdfs/table-tagging-beside.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two tables without their tags, one with a chart beside it and one with a paragraph |
+| `pdfs/table-tagging-in-figure-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes wrapped inside Figure elements: a disconnected three-panel diagram with empty gutters, a bar chart with a small bottom data table, a calendar grid, and a diagram with diagonal arrows |
+| `pdfs/table-tagging-in-figure.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two data tables wrapped inside Figure elements: a ruled text matrix on page 1 and a horizontally-ruled numeric budget table on page 2 |
 | `pdfs/table-tagging-others.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | numbers beside each other that are no table without tags: the lines of a form, two rows, one column of numbers, a matrix, numbers with commas, and a table with its tags |
 | `pdfs/table-tagging-paragraphs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three tables without their tags: one with a paragraph for each row, one with a paragraph for each cell beside a text, and one in a single paragraph |
 | `pdfs/tags-block-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 13 types inside a paragraph |

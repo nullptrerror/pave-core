@@ -436,6 +436,33 @@ impl Usual {
 }
 
 impl Block {
+    /// Constructs a minimal text cell block for table detection outside normal paragraph sequences.
+    pub(super) fn cell(
+        element: usize,
+        page: u32,
+        bounds: Bounds,
+        text: String,
+        characters: usize,
+    ) -> Self {
+        Self {
+            element,
+            page,
+            bounds,
+            last: bounds,
+            lines: 1,
+            text,
+            characters,
+            end: ['\0'; ENDING],
+            size: bounds.height(),
+            is_bold: false,
+            bold_after_prefix: false,
+            color: None,
+            color_mixed: false,
+            is_part: false,
+            has_gap: false,
+        }
+    }
+
     /// The last characters without spaces, after a few of `\0` if there are not enough.
     pub(super) fn end(&self) -> &[char] {
         &self.end

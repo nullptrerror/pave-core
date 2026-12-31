@@ -120,6 +120,7 @@
     "table-cells": "Tag header cells as TH and the others as TD. If the table only arranges things on the page, do not tag it as a table.",
     "table-shape/split-rows": "Merge the wrapped continuation lines into the table cells of the row above so each logical entry is one TR instead of multiple rows.",
     "table-shape": "Give each row the same number of columns. Cells over several columns or rows need `/ColSpan` or `/RowSpan`.",
+    "table-tagging/in-figure": "Tag the table as Table with TR, TH and TD instead of wrapping it in a Figure.",
     "table-tagging/paragraphs": "Make the table with the table function of your program, not with tabs or blanks. In the PDF, tag it as Table with TR, TH and TD."
   },
   "Figures, formulas and media": {
