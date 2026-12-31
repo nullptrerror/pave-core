@@ -3611,6 +3611,56 @@
         "why": "Unordered sub-list uses Courier New 'o' hollow-circle bullets but declares ListNumbering=LowerAlpha."
       }
     ],
+    "list-tagging/flattened-sublist": [
+      {
+        "file": "canada-ca/PCTF-CCP/Version1_1/PSP-PCTF-V1.1-Consultation-Draft-FR.pdf",
+        "page": 89,
+        "bounds": [
+          126,
+          498,
+          497,
+          511
+        ],
+        "element": "Document/L[41]/LI[6]",
+        "is": "right"
+      },
+      {
+        "file": "CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf",
+        "page": 7,
+        "bounds": [
+          97,
+          170,
+          562,
+          182
+        ],
+        "element": "Document/Sect/L[12]/LI[7]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf",
+        "page": 13,
+        "bounds": [
+          74,
+          480,
+          415,
+          494
+        ],
+        "element": "Document/Textbox[1]/L/LI[5]",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Tanzania/Budget/Initial/2022/en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf",
+        "page": 14,
+        "bounds": [
+          64,
+          567,
+          524,
+          581
+        ],
+        "element": "Document/Textbox[2]/L[3]/LI[2]",
+        "is": "right"
+      }
+    ],
     "list-tagging/in-paragraph": [
       {
         "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-5809-509329.pdf",

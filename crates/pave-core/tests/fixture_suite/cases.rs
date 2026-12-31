@@ -2633,6 +2633,66 @@ fixtures! { structure;
         d.text(body3, 0, 92.0, 500.0, 12.0, "Fruits");
         d.finish()
     };
+    "list-tagging-flattened-sublist" => "flat L elements whose indented sub-list items are tagged as direct sibling LI elements instead of nested L elements", || {
+        let mut d = basic();
+        let l1 = d.elem(None, "L");
+        d.set(l1, "A", list_numbering("Decimal"));
+        for (x, y, text) in [
+            (72.0, 660.0, "1. The Income Tax Act"),
+            (104.0, 642.0, "i. Reduce minimum rate from 9 percent to 8 percent;"),
+            (104.0, 624.0, "ii. Exempt interest income derived from bonds;"),
+            (72.0, 604.0, "2. The Excise Management Act"),
+            (104.0, 586.0, "i. Reduce excise duty on locally grown barley;"),
+            (104.0, 568.0, "ii. Introduce excise duty on imported fibres;"),
+        ] {
+            let li = d.elem(Some(l1), "LI");
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, x, y, 12.0, text);
+        }
+        d.para(None, 0, 540.0, "Separate section with lettered outer items.");
+        let l2 = d.elem(None, "L");
+        d.set(l2, "A", list_numbering("LowerAlpha"));
+        for (x, y, text) in [
+            (72.0, 512.0, "a. Provide security literacy training:"),
+            (96.0, 494.0, "1. As part of initial onboarding for new staff;"),
+            (96.0, 476.0, "2. When required by system architecture changes;"),
+            (72.0, 456.0, "b. Update training materials annually."),
+        ] {
+            let li = d.elem(Some(l2), "LI");
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, x, y, 12.0, text);
+        }
+        d.finish()
+    };
+    "list-tagging-flattened-sublist-controls" => "valid lists that must not trigger list-tagging/flattened-sublist: single-level shifted labels and single indented continuation note", || {
+        let mut d = basic();
+        let l1 = d.elem(None, "L");
+        d.set(l1, "A", list_numbering("Decimal"));
+        for (x, y, text) in [
+            (72.0, 660.0, "8. Eighth item in a single-level list."),
+            (72.0, 642.0, "9. Ninth item in a single-level list."),
+            (66.0, 624.0, "10. Tenth item slightly shifted left for two digits."),
+            (66.0, 606.0, "11. Eleventh item slightly shifted left for two digits."),
+        ] {
+            let li = d.elem(Some(l1), "LI");
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, x, y, 12.0, text);
+        }
+        d.para(None, 0, 578.0, "List with a single indented note.");
+        let l2 = d.elem(None, "L");
+        d.set(l2, "A", list_numbering("Decimal"));
+        for (x, y, text) in [
+            (72.0, 550.0, "1. Submit the signed application before Friday."),
+            (104.0, 532.0, "i. Single indented remark is not a multi-item list."),
+            (72.0, 512.0, "2. Keep a copy for your own records."),
+            (72.0, 494.0, "3. Wait for confirmation by email."),
+        ] {
+            let li = d.elem(Some(l2), "LI");
+            let body = d.elem(Some(li), "LBody");
+            d.text(body, 0, x, y, 12.0, text);
+        }
+        d.finish()
+    };
     "list-tagging-split" => "a list with the labels 1. and 2. and right after it a list with the labels 3. and 4.", || {
         let mut d = basic(); for (y, labels) in [(620.0, ["1.", "2."]), (580.0, ["3.", "4."])] { let l = labelled_list(&mut d, None, y, &labels); d.set(l, "A", list_numbering("Decimal")); } d.finish()
     };

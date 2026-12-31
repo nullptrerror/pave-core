@@ -737,6 +737,8 @@ Clauses: ISO 32000-1:2008, 14.9.4; WCAG 2.2, 1.3.2 (A)
 
 - `list-tagging/continuation` is a warning: Paragraph may belong to the preceding list item.
   **Fix:** Check whether the highlighted paragraph continues the item above it. If it does, put both paragraphs in that item’s LBody and keep the items together in one L. Leave independent text outside the list.
+- `list-tagging/flattened-sublist` is a warning: Indented sub-list items are tagged as siblings of the outer list instead of a nested list.
+  **Fix:** Move the indented sub-list items into a nested L element inside their parent item's LI and LBody elements instead of tagging them as direct siblings in the outer list.
 - `list-tagging/in-paragraph` is a warning: Paragraph contains a bulleted list that is not tagged as one.
   **Fix:** Split the bulleted lines into a proper L list with one LI, Lbl, and LBody per item instead of keeping them inside one paragraph.
 - `list-tagging/nested-list` is a warning: List is nested directly inside another list without a parent list item.

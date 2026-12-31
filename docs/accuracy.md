@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**674 of 693 judged places are right (97.3 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**678 of 697 judged places are right (97.3 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -185,6 +185,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `list-label/in-body` | 91 | 945 | 20 | 0 | 0 | 0 | 0 | 0 |
 | `list-numbering/other-bullet` | 1 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| `list-tagging/flattened-sublist` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/in-paragraph` | 5 | 8 | 6 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/nested-list` | 19 | 55 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/paragraphs` | 19 | 53 | 17 | 0 | 1 | 1 | 0 | 0 |
@@ -289,11 +290,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 120 of 144 mistakes on the 30 newest pages at their place (83.3 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 18. Pages checked by a person: 0.
+**PAVE finds 121 of 144 mistakes on the 30 newest pages at their place (84.0 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 17. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 120 (83.3 %) | 6 | 18 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 121 (84.0 %) | 6 | 17 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 81 (71.1 %) | 13 | 20 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 106 (78.5 %) | 9 | 20 |
@@ -308,8 +309,8 @@ On all these pages:
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | The tags do not say where the paragraphs are. | 16 | 11 | 0 | 5 |
 | A list has no list tags. | 7 | 2 | 0 | 5 |
-| A list has several list tags, or a list in it is not in its item. | 7 | 2 | 0 | 5 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 27 | 0 | 4 |
+| A list has several list tags, or a list in it is not in its item. | 7 | 3 | 0 | 4 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 9 | 0 | 3 |
 | A table has no table tags. | 5 | 2 | 0 | 3 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
@@ -472,14 +473,13 @@ This is the list for the next rules.
 | A list has no list tags. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The statements 1 to 4. (48 513 504 630) |
 | A list has no list tags. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The four steps. (263 435 422 577) |
 | A list has no list tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The numbers 1 to 4. (104 161 548 372) |
+| Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
+| Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
+| Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 10 | The inner lists are next to the items, not in them. (127 45 683 428) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The second item of the outer list is a list of its own. (47 656 549 727) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | The numbers of the rows are eleven lists with one item. (42 212 106 899) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The inner list is not in the item that it belongs to. (108 500 403 614) |
-| A list has several list tags, or a list in it is not in its item. | 1 | [en-1646133327-The Citizens Budget for the Financial year 2021_21 FINAL.pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Tanzania/Budget/Initial/2022/en-1646133327-The%20Citizens%20Budget%20for%20the%20Financial%20year%202021_21%20FINAL.pdf), p. 13 | The items of the inner lists are items of the outer one. (30 84 577 673) |
-| Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
-| Header cells are tagged as data, or do not say what they belong to. | 1 | [with_xfa_fields.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_xfa_fields.pdf), p. 1 | The headers of three columns are not in the table. (253 517 547 525) |
-| Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 1 | [Budget in Brief 2020-21 (1).pdf](https://github.com/worldbank/budget-and-expenditure-documents/blob/5ce0a8966d6ab4ec3d2cfa933060d8a6922ed6b1/Malawi/Budget/Initial/2021/Budget%20in%20Brief%202020-21%20(1).pdf), p. 1 | The only heading is empty. (90 715 93 729) |
 | A table has no table tags. | 1 | [RA_CI.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/RA_CI.pdf), p. 5 | The table is one figure. (42 438 570 590) |
@@ -523,7 +523,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | warn when a document with no headings hides its sole title as a top-margin artifact | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 674 of 674 | 19 of 70 | 120 of 144 | 278 of 364 |
+| 2026-12-31 | warn when indented sub-list items are tagged as direct siblings of an outer list | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 678 of 678 | 19 of 70 | 121 of 144 | 278 of 364 |
+| 2026-12-31 | [warn when a document with no headings hides its sole title as a top-margin artifact](https://github.com/nullptrerror/pave-core/commit/f23ce44) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 674 of 674 | 19 of 70 | 120 of 144 | 278 of 364 |
 | 2026-12-31 | [warn when a table cell visually covers multiple rows above empty placeholder cells without /RowSpan](https://github.com/nullptrerror/pave-core/commit/4c436b2) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 672 of 672 | 19 of 70 | 119 of 144 | 278 of 364 |
 | 2026-12-31 | [point heading-start/not-h1 at the first visible non-H1 heading after a leading blank heading](https://github.com/nullptrerror/pave-core/commit/ffcf96b) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 668 of 668 | 19 of 70 | 118 of 144 | 278 of 364 |
 | 2026-12-31 | [warn when left-margin line numbers are tagged inside body prose](https://github.com/nullptrerror/pave-core/commit/06727b8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 668 of 668 | 19 of 70 | 118 of 144 | 277 of 364 |

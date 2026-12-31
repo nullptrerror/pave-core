@@ -1106,6 +1106,7 @@ pub(crate) fn check_list_tagging(
     }
     check_inline_bullet_lists(model, pages, texts, collector);
     check_nested_lists(model, readable, collector);
+    check_flattened_sublists(model, pages, readable, collector);
 }
 
 /// Checks whether a non-blank `L` element sits directly inside another `L` element with no
@@ -1160,6 +1161,260 @@ fn check_nested_lists(model: &StructureModel, readable: &Readable, collector: &m
                 QUALITY,
                 place,
             );
+        }
+    }
+}
+
+enum FlatMark {
+    Numbered(Label),
+    Bullet(char),
+    Other,
+}
+
+struct FlatItem {
+    element: usize,
+    page: u32,
+    bounds: Bounds,
+    mark: FlatMark,
+}
+
+fn flat_item_mark(model: &StructureModel, li: usize, pages: &[PageContent]) -> FlatMark {
+    let lbl = model
+        .kid_elements(li)
+        .find(|&k| model.elements[k].mapped == "Lbl" && is_non_blank_label(model, k, pages));
+    if let Some(lbl) = lbl {
+        let raw = opening_text_with_actual(model, lbl, pages, false);
+        let text = trimmed(&raw);
+        if let Some(label) = Label::tagged(text) {
+            return FlatMark::Numbered(label);
+        }
+        if let Some(ch) = text.chars().next() {
+            if is_bullet(ch) || ch == 'o' {
+                return FlatMark::Bullet(ch);
+            }
+        }
+        return FlatMark::Other;
+    }
+    let raw = opening_text_with_actual(model, li, pages, true);
+    let text = trimmed(&raw);
+    if let Some(label) = Label::untagged(text) {
+        if label.has_punctuation() {
+            if let Some(rest) = text.strip_prefix(&label.text) {
+                if !trimmed(rest).is_empty() {
+                    return FlatMark::Numbered(label);
+                }
+            }
+        }
+    }
+    if let Some(ch) = body_bullet(text) {
+        return FlatMark::Bullet(ch);
+    }
+    FlatMark::Other
+}
+
+/// Checks whether a flat `L` element contains indented sub-list items as direct `LI` siblings
+/// instead of nesting them in an inner `L` element (ISO 32000-1, 14.8.4.3.3; Matterhorn 16-003).
+fn check_flattened_sublists(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    let page_rotated: FastMap<u32, bool> = pages
+        .iter()
+        .map(|p| (p.page_number, p.rotation != 0))
+        .collect();
+    let mut items: Vec<FlatItem> = Vec::new();
+    for (list_idx, element) in model.elements.iter().enumerate() {
+        if element.mapped != "L" {
+            continue;
+        }
+        items.clear();
+        for &kid in &element.kids {
+            let Kid::Element(li) = kid else {
+                continue;
+            };
+            if model.elements[li].mapped != "LI" || readable.is_blank(li) {
+                continue;
+            }
+            let loc = model.location(li);
+            let (Some(page), Some(bounds)) = (loc.page_number, loc.bounds) else {
+                continue;
+            };
+            if page_rotated.get(&page).copied().unwrap_or(true) {
+                continue;
+            }
+            let bounds = bounds.in_order();
+            let mark = flat_item_mark(model, li, pages);
+            items.push(FlatItem {
+                element: li,
+                page,
+                bounds,
+                mark,
+            });
+        }
+        if items.len() < 4 {
+            continue;
+        }
+
+        // Partition items into outer items and contiguous indented sub-runs (>= 12 pt right of the
+        // preceding outer item within its horizontal span on the same page).
+        let mut outer_indices: Vec<usize> = Vec::new();
+        let mut sub_runs: Vec<(usize, usize, usize)> = Vec::new(); // (outer_idx, start, end)
+        let mut i = 0usize;
+        while i < items.len() {
+            let Some(&outer_idx) = outer_indices.last() else {
+                outer_indices.push(i);
+                i += 1;
+                continue;
+            };
+            let outer = &items[outer_idx];
+            let is_indented = |cand: &FlatItem| {
+                cand.page == outer.page
+                    && cand.bounds.left >= outer.bounds.left + 12.0
+                    && cand.bounds.left < outer.bounds.right - 20.0
+                    && cand.bounds.top <= outer.bounds.top + 2.0
+            };
+            if is_indented(&items[i]) {
+                let start = i;
+                while i < items.len() && is_indented(&items[i]) {
+                    i += 1;
+                }
+                if i - start >= 2 {
+                    sub_runs.push((outer_idx, start, i));
+                } else {
+                    // Single indented item is not a sub-run; keep scanning.
+                }
+            } else {
+                outer_indices.push(i);
+                i += 1;
+            }
+        }
+        if outer_indices.len() < 2 || sub_runs.is_empty() {
+            continue;
+        }
+
+        // Determine whether the outer items form a coherent numbered or bulleted list.
+        let mut outer_style: Option<Style> = None;
+        for style in Style::ALL {
+            let mut asc_pairs = 0usize;
+            let mut prev_val: Option<u32> = None;
+            for &oi in &outer_indices {
+                let val = match &items[oi].mark {
+                    FlatMark::Numbered(l) => style.value(l.number()),
+                    _ => None,
+                };
+                if let (Some(p), Some(v)) = (prev_val, val) {
+                    if v == p + 1 {
+                        asc_pairs += 1;
+                    }
+                }
+                if val.is_some() {
+                    prev_val = val;
+                }
+            }
+            if asc_pairs >= 1 {
+                outer_style = Some(style);
+                break;
+            }
+        }
+        let outer_bullet = if outer_style.is_none() {
+            let mut counts: FastMap<char, usize> = Default::default();
+            for &oi in &outer_indices {
+                if let FlatMark::Bullet(c) = items[oi].mark {
+                    *counts.entry(c).or_insert(0) += 1;
+                }
+            }
+            counts.into_iter().find_map(|(c, n)| (n >= 2).then_some(c))
+        } else {
+            None
+        };
+        if outer_style.is_none() && outer_bullet.is_none() {
+            continue;
+        }
+
+        // Check whether any indented sub-run forms an aligned nested list of a distinct style.
+        let mut found: Option<(usize, String)> = None;
+        for &(_outer_idx, start, end) in &sub_runs {
+            let run = &items[start..end];
+            let min_x = run
+                .iter()
+                .map(|it| it.bounds.left)
+                .fold(f64::INFINITY, f64::min);
+            let max_x = run
+                .iter()
+                .map(|it| it.bounds.left)
+                .fold(f64::NEG_INFINITY, f64::max);
+            if max_x - min_x > 10.0 {
+                continue;
+            }
+            // Case A: numbered sub-run starting at 1 in a style distinct from outer_style.
+            let mut inner_numbered = None;
+            for style in Style::ALL {
+                if outer_style == Some(style) {
+                    continue;
+                }
+                let mut ok = true;
+                for (k, it) in run.iter().enumerate() {
+                    let expected = (k as u32) + 1;
+                    let matches = match &it.mark {
+                        FlatMark::Numbered(l) => style.value(l.number()) == Some(expected),
+                        _ => false,
+                    };
+                    if !matches {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    inner_numbered = Some(style);
+                    break;
+                }
+            }
+            if let Some(inner_style) = inner_numbered {
+                found = Some((
+                    run[0].element,
+                    format!(
+                        "{} indented {} sub-items are direct siblings inside the outer list",
+                        run.len(),
+                        inner_style.name()
+                    ),
+                ));
+                break;
+            }
+            // Case B: bulleted sub-run inside a numbered outer list.
+            if outer_style.is_some() {
+                if let FlatMark::Bullet(first_ch) = run[0].mark {
+                    if run
+                        .iter()
+                        .all(|it| matches!(it.mark, FlatMark::Bullet(c) if c == first_ch))
+                    {
+                        found = Some((
+                            run[0].element,
+                            format!(
+                                "{} indented bulleted sub-items are direct siblings inside the outer list",
+                                run.len()
+                            ),
+                        ));
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some((first_li, context)) = found {
+            let place = Occurrence {
+                context: Some(context),
+                ..model.location(first_li)
+            };
+            let place = model.named(first_li, place);
+            collector.add_issue(
+                "list-tagging/flattened-sublist",
+                "Indented sub-list items are tagged as siblings of the outer list instead of a nested list",
+                "warning",
+                QUALITY,
+                place,
+            );
+            let _ = list_idx;
         }
     }
 }

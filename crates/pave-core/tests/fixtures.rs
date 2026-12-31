@@ -3799,6 +3799,28 @@ fn lists_that_are_not_tagged_as_one_are_found() {
             "Nested list appears directly inside L before any LI element",
         ]
     );
+    let flat_report = Scanner::scan_bytes(
+        &build("list-tagging-flattened-sublist"),
+        "list-tagging-flattened-sublist",
+        None,
+    )
+    .expect("scan");
+    let flat_contexts: Vec<&str> = flat_report
+        .issues
+        .iter()
+        .find(|i| i.id == "list-tagging/flattened-sublist")
+        .expect("flattened-sublist issue")
+        .occurrences
+        .iter()
+        .filter_map(|o| o.context.as_deref())
+        .collect();
+    assert_eq!(
+        flat_contexts,
+        vec![
+            "2 indented LowerRoman sub-items are direct siblings inside the outer list",
+            "2 indented Decimal sub-items are direct siblings inside the outer list",
+        ]
+    );
     for name in [
         "struct-list-ok",
         "list-numbering-ok",
@@ -3806,6 +3828,7 @@ fn lists_that_are_not_tagged_as_one_are_found() {
         "list-tagging-other-bullets",
         "list-tagging-in-paragraph-controls",
         "list-tagging-nested-list-controls",
+        "list-tagging-flattened-sublist-controls",
     ] {
         assert_eq!(findings_of("list-tagging", name), [], "{name}");
     }
