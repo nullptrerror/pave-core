@@ -2152,6 +2152,11 @@ fn a_title_is_tagged_as_a_heading() {
             vec!["\"MOTION TO DISMISS APPLICATION\" is bold"],
         ),
         ("heading-text-out-of-order-controls", vec![]),
+        (
+            "heading-text-underlined",
+            vec!["\"Trade Agreements\" is underlined"],
+        ),
+        ("heading-text-underlined-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();

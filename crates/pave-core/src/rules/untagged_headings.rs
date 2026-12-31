@@ -7,10 +7,15 @@
 //! from heading to heading and miss the others.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{union, PageContent};
+use crate::content_model::{union, union_all, LeafKind, PageContent};
+use crate::context::ValidationContext;
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::rules::artifacted::{body, intersects};
+use crate::rules::link_color::link_areas;
 use crate::rules::lists::{start_of_text, trimmed};
+use crate::rules::readable::is_shown;
+use crate::rules::text::page_by_number;
 use crate::rules::texts::{Block, Texts, Usual, LONGEST, PLAIN, SMALLER};
 use crate::structure_model::{ContentRef, StructureModel};
 
@@ -361,11 +366,185 @@ fn has_multiple_rows(model: &StructureModel, table: usize) -> bool {
     false
 }
 
+/// Lazily caches thin horizontal path boxes and link annotation boxes per upright page to detect
+/// standalone underlined subsection headings without scanning paths on pages that have no
+/// candidates.
+struct UnderlineCache<'a> {
+    ctx: &'a ValidationContext<'a>,
+    pages: &'a [PageContent],
+    lines: FastMap<u32, Option<Vec<Bounds>>>,
+    links: FastMap<u32, Vec<Bounds>>,
+}
+
+impl<'a> UnderlineCache<'a> {
+    fn new(ctx: &'a ValidationContext<'a>, pages: &'a [PageContent]) -> Self {
+        Self {
+            ctx,
+            pages,
+            lines: FastMap::default(),
+            links: FastMap::default(),
+        }
+    }
+
+    fn has_link_relation(model: &StructureModel, element: usize) -> bool {
+        if std::iter::once(element)
+            .chain(model.ancestors(element))
+            .any(|idx| model.elements[idx].mapped == "Link")
+        {
+            return true;
+        }
+        let mut stack = vec![element];
+        let mut seen = 0usize;
+        while let Some(idx) = stack.pop() {
+            seen += 1;
+            if seen > 64 {
+                return true;
+            }
+            if model.elements[idx].mapped == "Link" {
+                return true;
+            }
+            stack.extend(model.kid_elements(idx));
+        }
+        false
+    }
+
+    fn page_lines(&mut self, page_num: u32) -> Option<&[Bounds]> {
+        let entry = self.lines.entry(page_num).or_insert_with(|| {
+            let page = page_by_number(self.pages, page_num)?;
+            if page.rotation % 360 != 0 {
+                return None;
+            }
+            let mut rules = Vec::new();
+            for leaf in page.painted() {
+                if leaf.kind != LeafKind::Path || !is_shown(leaf) {
+                    continue;
+                }
+                let before = rules.len();
+                for key in ["subpaths", "strokeSubpaths"] {
+                    let Some(paths) = leaf.raw.view(key).and_then(|v| v.packed_subpaths()) else {
+                        continue;
+                    };
+                    for pts in paths {
+                        let pts = pts.map(|[x, y]| Bounds::new(x, y, x, y));
+                        if let Some(area) = union_all(pts) {
+                            let b = area.in_order();
+                            if b.height() <= 3.0 && b.width() >= 12.0 {
+                                rules.push(b);
+                            }
+                        }
+                    }
+                }
+                if rules.len() == before {
+                    if let Some(area) = leaf.union() {
+                        let b = area.in_order();
+                        if b.height() <= 3.0 && b.width() >= 12.0 {
+                            rules.push(b);
+                        }
+                    }
+                }
+            }
+            Some(rules)
+        });
+        entry.as_deref()
+    }
+
+    fn overlaps_link(&mut self, page_num: u32, bounds: &Bounds) -> bool {
+        let links = self.links.entry(page_num).or_insert_with(|| {
+            page_by_number(self.pages, page_num)
+                .map(|page| link_areas(self.ctx, page))
+                .unwrap_or_default()
+        });
+        links.iter().any(|l| {
+            let l = l.in_order();
+            l.left < bounds.right
+                && bounds.left < l.right
+                && l.bottom < bounds.top
+                && bounds.bottom < l.top
+        })
+    }
+
+    fn is_in_margin(&self, page_num: u32, bounds: &Bounds) -> bool {
+        let Some(page) = page_by_number(self.pages, page_num) else {
+            return false;
+        };
+        let Some(area) = page.crop_box.or(page.media_box).map(Bounds::in_order) else {
+            return false;
+        };
+        !intersects(bounds, &body(&area))
+    }
+
+    /// Whether `block` is a standalone single-line underlined subsection heading directly above
+    /// multi-line regular body prose `below`.
+    fn is_underlined_heading(
+        &mut self,
+        model: &StructureModel,
+        block: &Block,
+        below: &Block,
+        usual: &Usual,
+        repeated: &FastSet<&str>,
+    ) -> bool {
+        if block.lines != 1 || block.is_part || usual.is_unlike(block) || !block.is_title() {
+            return false;
+        }
+        if block.size < SMALLER * usual.size
+            || usual.is_unlike(below)
+            || below.lines < 2
+            || below.characters < LEAST_BELOW * below.lines
+            || block.bounds.bottom < below.bounds.top
+            || (block.bounds.left - below.bounds.left).abs() > 2.0 * block.size
+        {
+            return false;
+        }
+        let text = trimmed(&block.text);
+        if (repeated.contains(text) && self.is_in_margin(block.page, &block.bounds))
+            || text.ends_with(':')
+            || !text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+            || text.chars().filter(|c| c.is_alphabetic()).count() < 4
+            || text.contains("://")
+            || text.contains('@')
+            || text.to_ascii_lowercase().contains("www.")
+            || Self::has_link_relation(model, block.element)
+        {
+            return false;
+        }
+        if self.overlaps_link(block.page, &block.bounds) {
+            return false;
+        }
+        let Some(rules) = self.page_lines(block.page) else {
+            return false;
+        };
+        let max_h = (0.25 * block.size).clamp(0.5, 2.5);
+        let x_tol = 0.6 * block.size;
+        let y_tol = 0.35 * block.size;
+        let has_underline = rules.iter().any(|r| {
+            r.height() <= max_h
+                && r.bottom >= block.bounds.bottom - y_tol
+                && r.top <= block.bounds.bottom + y_tol
+                && (r.left - block.bounds.left).abs() <= x_tol
+                && (r.right - block.bounds.right).abs() <= x_tol
+        });
+        if !has_underline {
+            return false;
+        }
+        // Reject when the body paragraph underneath also carries underline/ruled lines.
+        let body_underlined = rules.iter().any(|r| {
+            r.height() <= max_h
+                && r.top >= below.bounds.bottom - y_tol
+                && r.bottom <= below.bounds.top + y_tol
+                && r.right > below.bounds.left
+                && r.left < below.bounds.right
+        });
+        !body_underlined
+    }
+}
+
 /// Those of `paragraphs`, which are sorted, whose text starts a part of the document, each with how
 /// it differs from the rest of the text. For those that look like the tagged headings (`is_alike`),
 /// a line below them is enough. The others can also be a line of a title page or a box of a chart.
 pub(super) fn starts_of_parts(
+    ctx: &ValidationContext,
     model: &StructureModel,
+    pages: &[PageContent],
     Texts { blocks, usual, .. }: &Texts,
     paragraphs: &[usize],
     is_alike: impl Fn(usize) -> bool,
@@ -466,6 +645,17 @@ pub(super) fn starts_of_parts(
         });
         !has_row_peer && page_tables.iter().any(|table| block.is_above(table, 0.0))
     };
+    let mut underline_cache = UnderlineCache::new(ctx, pages);
+    let mut underlined_starts: Vec<(usize, &'static str)> = Vec::new();
+    for (at, block) in blocks.iter().enumerate() {
+        if paragraphs.binary_search(&block.element).is_ok() {
+            if let Some(below) = text_below(blocks, at, usual) {
+                if underline_cache.is_underlined_heading(model, block, below, usual, &repeated) {
+                    underlined_starts.push((block.element, "is underlined"));
+                }
+            }
+        }
+    }
     let starts = blocks.iter().enumerate().filter(|(at, block)| {
         let text = trimmed(&block.text);
         let is_paragraph = |below: &Block| {
@@ -495,6 +685,7 @@ pub(super) fn starts_of_parts(
     let starts = larger.into_iter().chain(bold.map(|(block, _)| block));
     let mut starts: Vec<_> = starts
         .map(|block| (block.element, how(block, usual)))
+        .chain(underlined_starts)
         .collect();
     starts.sort_unstable();
     starts.dedup_by_key(|&mut (element, _)| element);
@@ -747,6 +938,7 @@ pub(super) fn check_list_headings(
 }
 
 pub(super) fn check_untagged_headings(
+    ctx: &ValidationContext,
     model: &StructureModel,
     pages: &[PageContent],
     texts: &Texts,
@@ -773,6 +965,7 @@ pub(super) fn check_untagged_headings(
     };
     let title = title(blocks, usual);
     let repeated = repeated(blocks);
+    let mut underline_cache = UnderlineCache::new(ctx, pages);
     for (at, block) in blocks.iter().enumerate() {
         let (id, caption, is_list_item, is_nested_section) =
             if is(block.element, "P") && !block.is_part {
@@ -799,8 +992,16 @@ pub(super) fn check_untagged_headings(
             } else {
                 continue;
             };
-        let heading_styled =
-            usual.is_unlike(block) || is_nested_section && usual.is_less_bold_after_prefix(block);
+        let below_block = text_below(blocks, at, usual);
+        let is_underlined = !is_list_item
+            && !is_nested_section
+            && !texts.entries.contains(&block.element)
+            && below_block.is_some_and(|below| {
+                underline_cache.is_underlined_heading(model, block, below, usual, &repeated)
+            });
+        let heading_styled = usual.is_unlike(block)
+            || is_underlined
+            || is_nested_section && usual.is_less_bold_after_prefix(block);
         let visual_below = || {
             if is_list_item || is_nested_section {
                 return false;
@@ -842,14 +1043,19 @@ pub(super) fn check_untagged_headings(
             || texts.entries.contains(&block.element)
             || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
             || !is_nested_section
-                && text_below(blocks, at, usual).is_none()
+                && !is_underlined
+                && below_block.is_none()
                 && !has_table(block, is_list_item)
                 && title != Some(at)
                 && !visual_below()
         {
             continue;
         }
-        let how = how(block, usual);
+        let how = if is_underlined {
+            "is underlined"
+        } else {
+            how(block, usual)
+        };
         let place = Occurrence::at(Some(block.page), Some(block.bounds)).in_element(block.element);
         let context = format!("{} {how}", quoted(trimmed(&block.text)));
         collector.add_issue(id, caption, "warning", &["quality"], place.about(context));

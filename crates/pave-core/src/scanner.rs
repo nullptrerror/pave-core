@@ -249,7 +249,7 @@ impl Scanner {
             run!(c, check_contents_tagging(texts));
             run!(c, check_table_tagging(texts));
             run!(c, check_list_tagging(model, content, readable, texts));
-            run!(c, check_heading_text(model, content, texts));
+            run!(c, check_heading_text(ctx, model, content, texts));
             run!(c, check_type_names(model, content, ctx.part));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
             run!(c, check_notes(ctx, model, readable));
@@ -289,7 +289,7 @@ impl Scanner {
             run!(c, check_contents_tagging(texts));
             run!(c, check_table_tagging(texts));
             run!(c, check_list_tagging(model, content, readable, texts));
-            run!(c, check_heading_text(model, content, texts));
+            run!(c, check_heading_text(ctx, model, content, texts));
             run!(c, check_type_names(model, content, ctx.part));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
             run!(c, check_notes(ctx, model, readable));

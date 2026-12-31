@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, LeafKind, PageContent};
+use crate::context::ValidationContext;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::rules::artifacted::text as leaf_text;
 use crate::rules::lists::{start_of_text, trimmed};
@@ -440,6 +441,7 @@ fn is_title_name(role: &str) -> bool {
 /// The paragraphs that are set like headings of the document, or as its title, each with what it
 /// looks like, plus top-level single-item list elements that may act as untagged headings.
 fn untagged_headings(
+    ctx: &ValidationContext,
     model: &StructureModel,
     pages: &[PageContent],
     texts: &Texts,
@@ -520,7 +522,7 @@ fn untagged_headings(
     let is_larger = |tenths: i64| tenths as f64 / 10.0 >= LARGER * usual;
     // Bold letters in the size of the text can also be a name or a term, so there has to be more.
     let is_alike = |index: usize| titles.binary_search_by_key(&index, |title| title.0).is_ok();
-    let starts = starts_of_parts(model, texts, &paragraphs, is_alike);
+    let starts = starts_of_parts(ctx, model, pages, texts, &paragraphs, is_alike);
     let mut found: BTreeMap<usize, String> = (starts
         .into_iter()
         .map(|(index, how)| (index, how.to_string())))
@@ -593,6 +595,7 @@ fn is_same_word(a: &str, b: &str) -> bool {
 }
 
 pub(crate) fn check_heading_text(
+    ctx: &ValidationContext,
     model: &StructureModel,
     pages: &[PageContent],
     texts: &Texts,
@@ -627,10 +630,10 @@ pub(crate) fn check_heading_text(
     // A heading without a text helps nobody.
     let has_text = |index: usize| !trimmed(&start_of_text(model, index, pages, 40)).is_empty();
     if !(0..model.elements.len()).any(|i| is_heading(i) && has_text(i)) {
-        check_untagged_headings(model, pages, texts, collector);
+        check_untagged_headings(ctx, model, pages, texts, collector);
         return;
     }
-    let (paragraphs, list_items) = untagged_headings(model, pages, texts, is_heading);
+    let (paragraphs, list_items) = untagged_headings(ctx, model, pages, texts, is_heading);
     for (index, context) in paragraphs {
         report(
             index,

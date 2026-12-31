@@ -1843,3 +1843,96 @@ pub fn bold_over_labels_controls() -> Vec<u8> {
     );
     d.finish()
 }
+
+/// Draws a thin filled horizontal underline rectangle directly under a line of text.
+fn draw_underline(d: &mut Doc, owner: Option<lopdf::ObjectId>, x: f32, y: f32, w: f32) {
+    let rect = format!("q 0 g {x:.2} {y:.2} {w:.2} 0.60 re f Q");
+    if let Some(el) = owner {
+        let id = d.mcid(el, 0);
+        d.draw(0, &format!("/P <</MCID {id}>> BDC {rect} EMC"));
+    } else {
+        d.draw(0, &format!("/Artifact BMC {rect} EMC"));
+    }
+}
+
+/// Regular-weight same-size standalone underlined subsection headings directly above multi-line
+/// body paragraphs (both in a headed document and in a document without headings).
+pub fn underlined() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 18.0, &pdf_str("Annual Report"));
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 712.0, 12.0, LONG);
+    d.text(intro, 0, 72.0, 696.0, 12.0, END);
+
+    // Underlined subsection heading matching text width tightly (PaveBox advance = 0.6 * size).
+    let sub = d.elem(None, "P");
+    let sub_text = "Trade Agreements";
+    d.text(sub, 0, 72.0, 664.0, 12.0, sub_text);
+    draw_underline(&mut d, Some(sub), 72.0, 661.5, sub_text.len() as f32 * 7.2);
+    let body = d.elem(None, "P");
+    d.text(body, 0, 72.0, 642.0, 12.0, LONG);
+    d.text(body, 0, 72.0, 626.0, 12.0, END);
+    d.finish()
+}
+
+/// Valid look-alikes with underlines that must not trigger `heading-text/in-paragraph`:
+/// - an underlined `Link` element above body prose;
+/// - an underlined URL above body prose;
+/// - a short line above a full-width horizontal divider rule;
+/// - an underlined standalone line above a single-line short label;
+/// - an underlined line above body prose that itself contains an underline.
+pub fn underlined_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 18.0, &pdf_str("Annual Report"));
+    let intro = d.elem(None, "P");
+    d.text(intro, 0, 72.0, 712.0, 12.0, LONG);
+    d.text(intro, 0, 72.0, 696.0, 12.0, END);
+
+    // 1. Underlined Link element above a paragraph.
+    let link_p = d.elem(None, "P");
+    let link = d.elem(Some(link_p), "Link");
+    let link_text = "Reference Document";
+    d.text(link, 0, 72.0, 664.0, 12.0, link_text);
+    draw_underline(&mut d, None, 72.0, 661.5, link_text.len() as f32 * 7.2);
+    let b1 = d.elem(None, "P");
+    d.text(b1, 0, 72.0, 642.0, 12.0, LONG);
+    d.text(b1, 0, 72.0, 626.0, 12.0, END);
+
+    // 2. Underlined URL text above a paragraph.
+    let url_p = d.elem(None, "P");
+    let url_text = "https://example.org/guide";
+    d.text(url_p, 0, 72.0, 594.0, 12.0, url_text);
+    draw_underline(&mut d, None, 72.0, 591.5, url_text.len() as f32 * 7.2);
+    let b2 = d.elem(None, "P");
+    d.text(b2, 0, 72.0, 572.0, 12.0, LONG);
+    d.text(b2, 0, 72.0, 556.0, 12.0, END);
+
+    // 3. Short line above a full-width horizontal divider rule (rule far wider than text).
+    let rule_p = d.elem(None, "P");
+    d.text(rule_p, 0, 72.0, 524.0, 12.0, "Summary");
+    draw_underline(&mut d, None, 72.0, 521.5, 450.0);
+    let b3 = d.elem(None, "P");
+    d.text(b3, 0, 72.0, 502.0, 12.0, LONG);
+    d.text(b3, 0, 72.0, 486.0, 12.0, END);
+
+    // 4. Underlined text above a single-line short label.
+    let lbl_h = d.elem(None, "P");
+    let lbl_text = "Contact Office";
+    d.text(lbl_h, 0, 72.0, 454.0, 12.0, lbl_text);
+    draw_underline(&mut d, None, 72.0, 451.5, lbl_text.len() as f32 * 7.2);
+    let lbl_v = d.elem(None, "P");
+    d.text(lbl_v, 0, 72.0, 434.0, 12.0, "Room 204, Main Hall");
+
+    // 5. Underlined line above body prose that itself has an underline.
+    let u_h = d.elem(None, "P");
+    let notice_text = "Important Notice";
+    d.text(u_h, 0, 72.0, 394.0, 12.0, notice_text);
+    draw_underline(&mut d, None, 72.0, 391.5, notice_text.len() as f32 * 7.2);
+    let b5 = d.elem(None, "P");
+    d.text(b5, 0, 72.0, 372.0, 12.0, LONG);
+    draw_underline(&mut d, None, 72.0, 369.5, LONG.len() as f32 * 7.2);
+    d.text(b5, 0, 72.0, 356.0, 12.0, END);
+    d.finish()
+}
