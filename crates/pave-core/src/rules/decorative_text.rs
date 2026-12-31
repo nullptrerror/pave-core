@@ -9,6 +9,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{union, LeafKind, Mark, PageContent};
 use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
+use crate::packed::PageKeySlots;
 use crate::rules::artifacted::text;
 use crate::rules::fonts::invisible;
 use crate::rules::readable::is_shown;
@@ -197,6 +198,48 @@ impl Baseline {
     }
 }
 
+/// Inline buffer for short single-letter runs (e.g. `"a"`, `"I"`) to avoid heap allocations on
+/// every paragraph; spills to a heap `Vec` only when a run exceeds 8 consecutive single letters.
+#[derive(Default)]
+struct SmallChars {
+    inline: [char; 8],
+    len: usize,
+    spill: Vec<char>,
+}
+
+impl SmallChars {
+    #[inline]
+    fn push(&mut self, c: char) {
+        if self.len < 8 {
+            self.inline[self.len] = c;
+        } else {
+            if self.len == 8 {
+                self.spill.clear();
+                self.spill.extend_from_slice(&self.inline);
+            }
+            self.spill.push(c);
+        }
+        self.len += 1;
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[char] {
+        if self.len <= 8 {
+            &self.inline[..self.len]
+        } else {
+            &self.spill
+        }
+    }
+
+    #[inline]
+    fn clear(&mut self) {
+        if self.len > 8 {
+            self.spill.clear();
+        }
+        self.len = 0;
+    }
+}
+
 #[derive(Default)]
 struct BlockState {
     bounds: Option<Bounds>,
@@ -213,7 +256,7 @@ struct BlockState {
     tok_len: usize,
     tok_char: char,
     tok_is_letter: bool,
-    single_run: Vec<char>,
+    single_run: SmallChars,
     best_single_run: Vec<char>,
     single_run_bounds: Option<Bounds>,
     best_single_bounds: Option<Bounds>,
@@ -239,11 +282,13 @@ impl BlockState {
 
     #[inline(never)]
     fn flush_single_run(&mut self) {
-        if is_spaced_word_run(&self.single_run)
-            && self.single_run.len() > self.best_single_run.len()
+        let run = self.single_run.as_slice();
+        if run.len() >= MIN_SPACED_LETTERS
+            && run.len() > self.best_single_run.len()
+            && is_spaced_word_run(run)
         {
             self.best_single_run.clear();
-            self.best_single_run.extend_from_slice(&self.single_run);
+            self.best_single_run.extend_from_slice(run);
             self.best_single_bounds = self.single_run_bounds;
         }
         self.single_run.clear();
@@ -271,6 +316,64 @@ impl BlockState {
             }
             self.last_line_rect = Some(r);
             self.last_baseline = baseline;
+        }
+    }
+
+    fn push_str(&mut self, s: &str) {
+        if !s.is_ascii() {
+            for c in s.chars() {
+                self.push(c);
+            }
+            return;
+        }
+        for &b in s.as_bytes() {
+            if b == b'\n' || b == b'\r' {
+                self.underscore_run = 0;
+                self.dot_run = 0;
+                self.spaces_since_dot = 0;
+                self.flush_token();
+                continue;
+            }
+            if b.is_ascii_whitespace() || b == 0 {
+                self.underscore_run = 0;
+                self.flush_token();
+                if self.dot_run > 0 {
+                    self.spaces_since_dot += 1;
+                    if self.spaces_since_dot > MAX_DOT_SPACES {
+                        self.dot_run = 0;
+                    }
+                }
+                continue;
+            }
+            self.tok_len += 1;
+            if self.tok_len == 1 {
+                self.tok_char = b as char;
+                // ASCII letters are always Latin (non-syllabic script).
+                self.tok_is_letter = b.is_ascii_alphabetic();
+            } else {
+                self.tok_is_letter = false;
+            }
+            self.non_ws += 1;
+            let c = b as char;
+            match self.only_char {
+                None => self.only_char = Some(matches!(b, b'_' | b'-').then_some(c)),
+                Some(Some(prev)) if prev == c => {}
+                _ => self.only_char = Some(None),
+            }
+            if b == b'_' {
+                self.underscore_run += 1;
+                self.max_underscore_run = self.max_underscore_run.max(self.underscore_run);
+            } else {
+                self.underscore_run = 0;
+            }
+            if b == b'.' {
+                self.dot_run += 1;
+                self.spaces_since_dot = 0;
+                self.max_dot_run = self.max_dot_run.max(self.dot_run);
+            } else {
+                self.dot_run = 0;
+                self.spaces_since_dot = 0;
+            }
         }
     }
 
@@ -368,10 +471,15 @@ pub fn check_decorative_text(
         return;
     }
     let blocks = element_blocks(model);
+    let mut states: FastMap<usize, BlockState> = Default::default();
+    let mut order: Vec<usize> = Vec::new();
+    let mut mat_slots = PageKeySlots::new(&["ctm", "textMatrix"]);
     for page in pages {
-        let mut states: FastMap<usize, BlockState> = Default::default();
-        let mut order: Vec<usize> = Vec::new();
+        states.clear();
+        order.clear();
         let mut last_marks: Option<(*const [Arc<Mark>], Option<usize>)> = None;
+        let mut last_ctm: Option<(*const u8, [f64; 6])> = None;
+        let mut last_tm: Option<(*const u8, [f64; 6])> = None;
 
         for leaf in &page.leaves {
             if leaf.kind != LeafKind::Text
@@ -379,6 +487,7 @@ pub fn check_decorative_text(
                 || !is_shown(leaf)
                 || invisible(leaf)
                 || leaf.marks.is_empty()
+                || leaf.string_count() == 0
             {
                 continue;
             }
@@ -406,21 +515,44 @@ pub fn check_decorative_text(
                 BlockState::default()
             });
             const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-            let baseline = Baseline::of(
-                leaf.raw.get_mat("ctm").unwrap_or(IDENTITY),
-                leaf.raw.get_mat("textMatrix").unwrap_or(IDENTITY),
-            );
+            let ctm = match mat_slots.encoded(&leaf.raw, 0) {
+                Some(enc) => {
+                    let p = enc.as_ptr();
+                    match last_ctm {
+                        Some((prev_p, m)) if prev_p == p => m,
+                        _ => {
+                            let m = mat_slots.get_mat(&leaf.raw, 0).unwrap_or(IDENTITY);
+                            last_ctm = Some((p, m));
+                            m
+                        }
+                    }
+                }
+                None => mat_slots.get_mat(&leaf.raw, 0).unwrap_or(IDENTITY),
+            };
+            let tm = match mat_slots.encoded(&leaf.raw, 1) {
+                Some(enc) => {
+                    let p = enc.as_ptr();
+                    match last_tm {
+                        Some((prev_p, m)) if prev_p == p => m,
+                        _ => {
+                            let m = mat_slots.get_mat(&leaf.raw, 1).unwrap_or(IDENTITY);
+                            last_tm = Some((p, m));
+                            m
+                        }
+                    }
+                }
+                None => mat_slots.get_mat(&leaf.raw, 1).unwrap_or(IDENTITY),
+            };
+            let baseline = Baseline::of(ctm, tm);
             for i in 0..leaf.string_count() {
                 state.start_string(leaf.bounds(i).map(Bounds::in_order), baseline);
                 for chunk in text(leaf, i) {
-                    for c in chunk.chars() {
-                        state.push(c);
-                    }
+                    state.push_str(chunk);
                 }
             }
         }
 
-        for block_idx in order {
+        for &block_idx in &order {
             let Some(state) = states.get_mut(&block_idx) else {
                 continue;
             };

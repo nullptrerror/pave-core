@@ -370,9 +370,16 @@ pub(super) fn starts_of_parts(
     paragraphs: &[usize],
     is_alike: impl Fn(usize) -> bool,
 ) -> Vec<(usize, &'static str)> {
-    let tables: Vec<usize> = (0..model.elements.len())
-        .filter(|&i| model.elements[i].mapped == "Table" && has_multiple_rows(model, i))
-        .collect();
+    let mut tables_by_page: FastMap<u32, Vec<Bounds>> = FastMap::default();
+    for i in 0..model.elements.len() {
+        if model.elements[i].mapped == "Table" && has_multiple_rows(model, i) {
+            for &(pg, bounds) in model.pages(i).iter() {
+                if let Some(b) = bounds {
+                    tables_by_page.entry(pg).or_default().push(b);
+                }
+            }
+        }
+    }
     let repeated = repeated(blocks);
     let mut headed_pages: FastSet<u32> = FastSet::default();
     for (idx, elem) in model.elements.iter().enumerate() {
@@ -386,9 +393,11 @@ pub(super) fn starts_of_parts(
             }
         }
     }
+    let mut blocks_by_page: FastMap<u32, Vec<usize>> = FastMap::default();
     let mut page_y_range: FastMap<u32, (f64, f64)> = FastMap::default();
     let mut page_body_top: FastMap<u32, f64> = FastMap::default();
-    for b in blocks {
+    for (idx, b) in blocks.iter().enumerate() {
+        blocks_by_page.entry(b.page).or_default().push(idx);
         page_y_range
             .entry(b.page)
             .and_modify(|(min_b, max_t)| {
@@ -427,33 +436,35 @@ pub(super) fn starts_of_parts(
         if block.bounds.bottom < (min_b + max_t) / 2.0 || body_top >= block.bounds.bottom {
             return false;
         }
-        !blocks.iter().enumerate().any(|(idx, other)| {
+        let page_blocks = blocks_by_page
+            .get(&block.page)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        !page_blocks.iter().any(|&idx| {
+            let other = &blocks[idx];
             idx != at
-                && other.page == block.page
                 && on_same_row(&block.bounds, &other.bounds)
                 && (other.size - block.size).abs() <= 0.25 * block.size
                 && !is_side_badge(block, other)
         })
     };
     let above_table = |at: usize, block: &Block| {
-        if tables.is_empty()
-            || !usual.is_smaller_than(block)
-            || repeated.contains(trimmed(&block.text))
-        {
+        let Some(page_tables) = tables_by_page.get(&block.page) else {
+            return false;
+        };
+        if !usual.is_smaller_than(block) || repeated.contains(trimmed(&block.text)) {
             return false;
         }
         // Reject side-by-side column header rows placed outside a table.
-        let has_row_peer = blocks.iter().enumerate().any(|(idx, other)| {
-            idx != at
-                && other.page == block.page
-                && on_same_row(&block.bounds, &other.bounds)
-                && !is_side_badge(block, other)
+        let page_blocks = blocks_by_page
+            .get(&block.page)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let has_row_peer = page_blocks.iter().any(|&idx| {
+            let other = &blocks[idx];
+            idx != at && on_same_row(&block.bounds, &other.bounds) && !is_side_badge(block, other)
         });
-        !has_row_peer
-            && tables
-                .iter()
-                .filter_map(|&t| model.pages(t).bounds_on(block.page))
-                .any(|table| block.is_above(&table, 0.0))
+        !has_row_peer && page_tables.iter().any(|table| block.is_above(table, 0.0))
     };
     let starts = blocks.iter().enumerate().filter(|(at, block)| {
         let text = trimmed(&block.text);

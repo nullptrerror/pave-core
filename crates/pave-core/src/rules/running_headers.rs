@@ -331,24 +331,84 @@ fn check_margin_line_numbers(
     }
     let margin_limit = area.left + MAX_LEFT_MARGIN_FRAC * area.width();
 
+    // Fast zero-allocation pre-check: a page cannot form a chain of MIN_CHAIN left-margin
+    // integer line numbers unless at least MIN_CHAIN eligible left-margin digit strings exist.
+    let mut digit_hits = 0usize;
+    let mut pre_mark: Option<(*const std::sync::Arc<Mark>, bool)> = None;
+    'pre: for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || leaf.artifact || !is_shown(leaf) || invisible(leaf) {
+            continue;
+        }
+        let marks = leaf.marks.as_ptr();
+        let eligible = match pre_mark {
+            Some((known, ok)) if known == marks => ok,
+            _ => {
+                let ok = leaf
+                    .mcid_mark()
+                    .and_then(|mark| mark.owner.as_deref())
+                    .and_then(|owner| model.index_of(owner))
+                    .is_some_and(|el| can_be_line_number(model, el));
+                pre_mark = Some((marks, ok));
+                ok
+            }
+        };
+        if !eligible {
+            continue;
+        }
+        for i in 0..leaf.string_count() {
+            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            if rect.right > margin_limit {
+                continue;
+            }
+            let mut has_digit = false;
+            let mut all_digit_or_ws = true;
+            for part in text(leaf, i) {
+                for b in part.bytes() {
+                    if b.is_ascii_digit() {
+                        has_digit = true;
+                    } else if !b.is_ascii_whitespace() {
+                        all_digit_or_ws = false;
+                        break;
+                    }
+                }
+                if !all_digit_or_ws {
+                    break;
+                }
+            }
+            if has_digit && all_digit_or_ws {
+                digit_hits += 1;
+                if digit_hits >= MIN_CHAIN {
+                    break 'pre;
+                }
+            }
+        }
+    }
+    if digit_hits < MIN_CHAIN {
+        return;
+    }
+
     // Collect non-artifact visible text tokens, merging adjacent glyphs/strings on the same row.
     let mut pieces: Vec<LinePiece> = Vec::new();
-    let mut last_mark: Option<(*const std::sync::Arc<Mark>, usize)> = None;
+    let mut last_mark: Option<(*const std::sync::Arc<Mark>, usize, Option<usize>)> = None;
+    let mut buf = String::new();
     let mut order = 0usize;
     for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text || leaf.artifact || !is_shown(leaf) || invisible(leaf) {
             continue;
         }
         let marks = leaf.marks.as_ptr();
-        let element = match last_mark {
-            Some((known, element)) if known == marks => element,
+        let (element, container) = match last_mark {
+            Some((known, element, container)) if known == marks => (element, container),
             _ => {
                 let owner = leaf.mcid_mark().and_then(|mark| mark.owner.as_deref());
                 let Some(element) = owner.and_then(|owner| model.index_of(owner)) else {
                     continue;
                 };
-                last_mark = Some((marks, element));
-                element
+                let container = prose_container(model, element);
+                last_mark = Some((marks, element, container));
+                (element, container)
             }
         };
         let points = effective_font_size_pt(leaf);
@@ -356,11 +416,11 @@ fn check_margin_line_numbers(
             continue;
         }
         for i in 0..leaf.string_count() {
-            let mut s = String::new();
+            buf.clear();
             for part in text(leaf, i) {
-                s.push_str(part);
+                buf.push_str(part);
             }
-            let trimmed = s.trim();
+            let trimmed = buf.trim();
             if trimmed.is_empty() {
                 continue;
             }
@@ -368,7 +428,6 @@ fn check_margin_line_numbers(
                 continue;
             };
             order += 1;
-            let container = prose_container(model, element);
             if let Some(prev) = pieces.last_mut() {
                 let gap = rect.left - prev.bounds.right;
                 if prev.element == element

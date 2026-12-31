@@ -115,6 +115,11 @@ impl Places {
         self.0[at].1
     }
 
+    /// Iterates `(page_number, bounds)` entries for every page the element appears on.
+    pub fn iter(&self) -> std::slice::Iter<'_, (u32, Option<Bounds>)> {
+        self.0.iter()
+    }
+
     /// Adds `page`, and `bounds` to those on it.
     fn add(&mut self, page: u32, bounds: Option<Bounds>) {
         let at = self.0.binary_search_by_key(&page, |p| p.0);
