@@ -3935,6 +3935,13 @@ fn lists_that_are_not_tagged_as_one_are_found() {
         table_split_contexts,
         vec!["4 consecutive rows in one column each wrap a single-item list (starting with 1. and 2.)"]
     );
+    assert_eq!(
+        contexts("list-tagging/paragraphs", "list-tagging-div-numbered"),
+        vec![(
+            1,
+            "The first of 4 paragraphs start with 1. and 2.".to_string()
+        )]
+    );
     for name in [
         "struct-list-ok",
         "list-numbering-ok",
@@ -3944,6 +3951,7 @@ fn lists_that_are_not_tagged_as_one_are_found() {
         "list-tagging-nested-list-controls",
         "list-tagging-flattened-sublist-controls",
         "list-tagging-table-split-controls",
+        "list-tagging-div-numbered-controls",
     ] {
         assert_eq!(findings_of("list-tagging", name), [], "{name}");
     }

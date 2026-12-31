@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**693 of 712 judged places are right (97.3 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
+**694 of 713 judged places are right (97.3 %).** Unclear: 24. Not judged yet: 0. No longer reported: 51 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -189,7 +189,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `list-tagging/flattened-sublist` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/in-paragraph` | 5 | 8 | 6 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/nested-list` | 19 | 55 | 10 | 0 | 0 | 0 | 0 | 0 |
-| `list-tagging/paragraphs` | 19 | 53 | 17 | 0 | 1 | 1 | 0 | 0 |
+| `list-tagging/paragraphs` | 20 | 54 | 18 | 0 | 1 | 1 | 0 | 0 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/table-split` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
@@ -295,11 +295,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 124 of 144 mistakes on the 30 newest pages at their place (86.1 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 14. Pages checked by a person: 0.
+**PAVE finds 125 of 144 mistakes on the 30 newest pages at their place (86.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 6 others, it only says that the document has such a mistake. It misses 13. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 124 (86.1 %) | 6 | 14 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 125 (86.8 %) | 6 | 13 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 82 (71.9 %) | 13 | 19 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 91 (79.1 %) | 5 | 19 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 109 (80.7 %) | 9 | 17 |
@@ -313,7 +313,7 @@ On all these pages:
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | The text is read in another order than a person would. | 20 | 15 | 0 | 5 |
 | The tags do not say where the paragraphs are. | 16 | 11 | 0 | 5 |
-| A list has no list tags. | 7 | 2 | 0 | 5 |
+| A list has no list tags. | 7 | 3 | 0 | 4 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 28 | 0 | 3 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 9 | 0 | 3 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 4 | 0 | 3 |
@@ -359,9 +359,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 133 of 144 | 31 of 144 |
+| The newest pages: any finding | 134 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 456 of 508 | 131 of 508 |
+| All pages: any finding | 457 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -396,7 +396,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | The tags do not say where the paragraphs are. | 16 | 0 | 13 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 9 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
-| A list has no list tags. | 7 | 0 | 3 | 0 |
+| A list has no list tags. | 7 | 0 | 4 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 6 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
 | A table has no table tags. | 5 | 0 | 2 | 0 |
@@ -472,7 +472,6 @@ This is the list for the next rules.
 | The tags do not say where the paragraphs are. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The heading, the sentence after it and “1.” are one paragraph. (104 320 523 416) |
 | A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
 | A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
-| A list has no list tags. | 1 | [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1 | The statements 1 to 4. (48 513 504 630) |
 | A list has no list tags. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The four steps. (263 435 422 577) |
 | A list has no list tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The numbers 1 to 4. (104 161 548 372) |
 | Header cells are tagged as data, or do not say what they belong to. | 2 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The names of the three groups of rows are data. (13 509 55 520)<br>The names of the loans are data. (12 175 100 498) |
@@ -521,7 +520,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | flag blank spacer paragraphs containing only invisible white background fills | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 693 of 693 | 19 of 70 | 124 of 144 | 282 of 364 |
+| 2026-12-31 | detect Div-wrapped and form-interleaved numbered lists as untagged lists | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 694 of 694 | 19 of 70 | 125 of 144 | 282 of 364 |
+| 2026-12-31 | [flag blank spacer paragraphs containing only invisible white background fills](https://github.com/nullptrerror/pave-core/commit/7f12119) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 693 of 693 | 19 of 70 | 124 of 144 | 282 of 364 |
 | 2026-12-31 | [warn when column header paragraphs sit directly above blank TH cells](https://github.com/nullptrerror/pave-core/commit/883f20a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 693 of 693 | 19 of 70 | 123 of 144 | 282 of 364 |
 | 2026-12-31 | [Locate untagged interior-page bold display chapter banner headings](https://github.com/nullptrerror/pave-core/commit/1798f76) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 692 of 692 | 19 of 70 | 123 of 144 | 281 of 364 |
 | 2026-12-31 | [warn when consecutive table rows wrap sequential numbering in separate single-item lists](https://github.com/nullptrerror/pave-core/commit/b6ae9de) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 692 of 692 | 19 of 70 | 122 of 144 | 281 of 364 |

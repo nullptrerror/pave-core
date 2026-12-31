@@ -2778,6 +2778,51 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "list-tagging-div-numbered" => "four Div-wrapped sequentially numbered form statements (1. through 4.) interleaved with inline same-row option labels", || {
+        let mut d = basic();
+        let sect = d.elem(None, "Sect");
+        for (x, y, text) in [
+            (48.0, 620.0, "1. I am a party to the referenced proceeding."),
+            (140.0, 588.0, "applicant"),
+            (220.0, 588.0, "guardian"),
+            (48.0, 588.0, "2. I am the"),
+            (48.0, 556.0, "3. The hearing has not yet occurred."),
+            (48.0, 524.0, "4. I request dismissal for the stated reasons."),
+        ] {
+            let div = d.elem(Some(sect), "Div");
+            let p = d.elem(Some(div), "P");
+            d.text(p, 0, x, y, 12.0, text);
+        }
+        d.finish()
+    };
+    "list-tagging-div-numbered-controls" => "valid Div-wrapped numbered blocks that must not trigger list-tagging/paragraphs: numbered sections separated by body prose and two-item sequences", || {
+        let mut d = basic();
+        // Control 1: numbered section titles separated by body paragraphs in the vertical gap.
+        let s1 = d.elem(None, "Sect");
+        for (y, title, body) in [
+            (660.0, "1. General background", "This section introduces the overall context."),
+            (610.0, "2. Statutory authority", "This section summarizes the governing rules."),
+            (560.0, "3. Filing procedure", "This section outlines how forms are submitted."),
+        ] {
+            let d1 = d.elem(Some(s1), "Div");
+            let p1 = d.elem(Some(d1), "P");
+            d.text(p1, 0, 72.0, y, 12.0, title);
+            let d2 = d.elem(Some(s1), "Div");
+            let p2 = d.elem(Some(d2), "P");
+            d.text(p2, 0, 72.0, y - 22.0, 11.0, body);
+        }
+        // Control 2: only two Div-wrapped numbered paragraphs (below 3-item threshold).
+        let s2 = d.elem(None, "Sect");
+        for (y, text) in [
+            (460.0, "1. First short confirmation statement."),
+            (435.0, "2. Second short confirmation statement."),
+        ] {
+            let div = d.elem(Some(s2), "Div");
+            let p = d.elem(Some(div), "P");
+            d.text(p, 0, 72.0, y, 12.0, text);
+        }
+        d.finish()
+    };
     "list-tagging-continuation" => "two indented continuations outside the bodies of consecutively numbered list items", || {
         let mut d = basic();
         for (i, y) in [(1, 620.0), (2, 572.0), (3, 524.0)] {

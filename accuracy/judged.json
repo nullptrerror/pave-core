@@ -4112,6 +4112,13 @@
         ],
         "element": "Document/Article/Story[17]/Normal[7]",
         "is": "right"
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf",
+        "page": 1,
+        "bounds": [48, 513, 398, 630],
+        "element": "Document/Page/Sect[3]/Sect/Div[6]/P",
+        "is": "right"
       }
     ],
     "list-tagging/split": [

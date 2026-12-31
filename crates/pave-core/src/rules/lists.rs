@@ -1050,12 +1050,14 @@ pub(crate) fn check_list_tagging(
     texts: &Texts,
     collector: &mut IssueCollector,
 ) {
-    let report = |run: Option<Run>, collector: &mut IssueCollector| {
+    let mut reported_firsts: FastSet<usize> = Default::default();
+    let mut report = |run: Option<Run>, collector: &mut IssueCollector| {
         // The parts of a document have numbers in its table of contents.
         let run = run.filter(|run| !texts.entries.contains(&run.first));
         let Some((run, finding)) = run.and_then(|r| r.finding().map(|f| (r, f))) else {
             return;
         };
+        reported_firsts.insert(run.first);
         let (id, caption, context) = finding;
         let place = Occurrence {
             context: Some(context),
@@ -1106,6 +1108,257 @@ pub(crate) fn check_list_tagging(
     check_nested_lists(model, readable, collector);
     check_flattened_sublists(model, pages, readable, collector);
     check_table_split_lists(model, pages, readable, collector);
+    check_wrapped_numbered_lists(model, pages, readable, texts, &reported_firsts, collector);
+}
+
+/// Checks whether a container's `Div`-wrapped (or inline-form-interleaved) paragraphs form a
+/// single-page, left-aligned sequentially numbered list (`1.`, `2.`, `3.`, ...) that is not
+/// tagged as an `L` element (Matterhorn 16-003; WCAG 2.2, 1.3.1).
+fn check_wrapped_numbered_lists(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    texts: &Texts,
+    reported_firsts: &FastSet<usize>,
+    collector: &mut IssueCollector,
+) {
+    struct Item {
+        kid_pos: usize,
+        p: usize,
+        wrapped: bool,
+        page: u32,
+        bounds: Bounds,
+        turned: Bounds,
+        value: u32,
+        label: String,
+    }
+
+    let unwrap_single_p = |kid: usize| -> Option<(usize, bool)> {
+        match model.elements[kid].mapped.as_str() {
+            "P" => Some((kid, false)),
+            "Div" => {
+                let mut found = None;
+                for &child in &model.elements[kid].children {
+                    if readable.is_blank(child) {
+                        continue;
+                    }
+                    let role = model.elements[child].mapped.as_str();
+                    if role == "P" && found.is_none() {
+                        found = Some(child);
+                    } else if role != "Form" {
+                        return None;
+                    }
+                }
+                found.map(|p| (p, true))
+            }
+            _ => None,
+        }
+    };
+
+    let page_rot =
+        |page_num: u32| -> i64 { page_by_number(pages, page_num).map_or(0, |p| p.rotation) };
+
+    let has_only_form_or_blank = |kid: usize| -> bool {
+        if readable.is_blank(kid) {
+            return true;
+        }
+        let role = model.elements[kid].mapped.as_str();
+        if role == "Form" {
+            return true;
+        }
+        role == "Div"
+            && model.elements[kid]
+                .children
+                .iter()
+                .all(|&c| readable.is_blank(c) || model.elements[c].mapped == "Form")
+    };
+
+    let is_inline_sibling = |kid: usize, a: &Item, b: &Item| -> bool {
+        if has_only_form_or_blank(kid) {
+            return true;
+        }
+        let loc = model.location(kid);
+        if loc.page_number != Some(a.page) {
+            return false;
+        }
+        let Some(raw_bounds) = loc.bounds else {
+            return true;
+        };
+        let rot = page_rot(a.page);
+        let tb = turned(&raw_bounds, rot);
+        let on_row = |item: &Item| {
+            let h = item.turned.height().max(8.0);
+            let overlap = tb.top.min(item.turned.top) - tb.bottom.max(item.turned.bottom);
+            overlap >= 0.35 * tb.height().min(h) && tb.left >= item.turned.left + 12.0
+        };
+        on_row(a) || on_row(b)
+    };
+
+    for (parent_idx, parent) in model.elements.iter().enumerate() {
+        let mut inside_excluded = false;
+        for anc in std::iter::once(parent_idx).chain(model.ancestors(parent_idx)) {
+            if matches!(
+                model.elements[anc].mapped.as_str(),
+                "L" | "Table" | "TOC" | "TOCI" | "Index"
+            ) {
+                inside_excluded = true;
+                break;
+            }
+        }
+        if inside_excluded {
+            continue;
+        }
+
+        let elem_kids: Vec<usize> = parent
+            .kids
+            .iter()
+            .filter_map(|k| match *k {
+                Kid::Element(idx) if !readable.is_blank(idx) => Some(idx),
+                _ => None,
+            })
+            .collect();
+        if elem_kids.len() < FEWEST_NUMBERED {
+            continue;
+        }
+
+        let mut candidates: Vec<Item> = Vec::new();
+        for (kid_pos, &kid) in elem_kids.iter().enumerate() {
+            let Some((p, wrapped)) = unwrap_single_p(kid) else {
+                continue;
+            };
+            if texts.entries.contains(&p) || model.pages(p).len() != 1 {
+                continue;
+            }
+            let text = opening_text(model, p, pages);
+            let text = trimmed(&text);
+            let Some(label) = Label::untagged(text) else {
+                continue;
+            };
+            if !label.has_punctuation() {
+                continue;
+            }
+            let Some(value) = Style::Decimal.value(label.number()) else {
+                continue;
+            };
+            let after = trimmed(&text[label.text.len()..]);
+            let letters = after.chars().filter(|c| c.is_alphabetic()).count();
+            let words = after.split_whitespace().count();
+            if letters < 5 || words < 2 {
+                continue;
+            }
+            let loc = model.location(p);
+            let (Some(page), Some(bounds)) = (loc.page_number, loc.bounds) else {
+                continue;
+            };
+            let tb = turned(&bounds, page_rot(page));
+            if tb.height() <= 0.0 {
+                continue;
+            }
+            candidates.push(Item {
+                kid_pos,
+                p,
+                wrapped,
+                page,
+                bounds,
+                turned: tb,
+                value,
+                label: label.text,
+            });
+        }
+
+        if candidates.len() < FEWEST_NUMBERED {
+            continue;
+        }
+
+        let mut i = 0usize;
+        while i < candidates.len() {
+            if candidates[i].value != 1 {
+                i += 1;
+                continue;
+            }
+            let mut run = vec![&candidates[i]];
+            let mut j = i + 1;
+            while j < candidates.len() {
+                let prev = *run.last().unwrap();
+                let next = &candidates[j];
+                if next.page != prev.page || next.value != prev.value + 1 {
+                    break;
+                }
+                let h = prev.turned.height().min(next.turned.height()).max(8.0);
+                let left_diff = (next.turned.left - run[0].turned.left).abs();
+                let gap = prev.turned.bottom - next.turned.top;
+                if left_diff > 4.0 || gap < -0.5 * h || gap > 5.0 * h {
+                    break;
+                }
+                // Check every sibling in the parent between prev and next.
+                let between = &elem_kids[prev.kid_pos + 1..next.kid_pos];
+                if !between.iter().all(|&k| is_inline_sibling(k, prev, next)) {
+                    break;
+                }
+                // Also ensure no other non-inline sibling anywhere in the parent sits visually
+                // in the vertical gap strictly between prev and next overlapping this column.
+                let blocked_in_gap = elem_kids.iter().any(|&k| {
+                    if k == elem_kids[prev.kid_pos]
+                        || k == elem_kids[next.kid_pos]
+                        || has_only_form_or_blank(k)
+                    {
+                        return false;
+                    }
+                    let loc = model.location(k);
+                    if loc.page_number != Some(prev.page) {
+                        return false;
+                    }
+                    let Some(rb) = loc.bounds else {
+                        return false;
+                    };
+                    let tb = turned(&rb, page_rot(prev.page));
+                    tb.top < prev.turned.bottom + 1.0
+                        && tb.bottom > next.turned.top - 1.0
+                        && tb.left < run[0].turned.left + 80.0
+                });
+                if blocked_in_gap {
+                    break;
+                }
+                run.push(next);
+                j += 1;
+            }
+
+            if run.len() >= FEWEST_NUMBERED {
+                // Skip runs already reported by check_list_tagging, or pure direct-P runs with
+                // no Div wrappers and no intervening non-blank inline siblings.
+                let has_wrapper_or_gap = run.iter().any(|item| item.wrapped)
+                    || run.windows(2).any(|w| w[1].kid_pos > w[0].kid_pos + 1);
+                if has_wrapper_or_gap && !reported_firsts.contains(&run[0].p) {
+                    let first = run[0];
+                    let mut combined = Some(first.bounds);
+                    for item in &run[1..] {
+                        combined = union(combined, item.bounds);
+                    }
+                    let place = Occurrence {
+                        page_number: Some(first.page),
+                        bounds: combined,
+                        context: Some(format!(
+                            "The first of {} paragraphs start with {} and {}",
+                            run.len(),
+                            first.label,
+                            run[1].label
+                        )),
+                        ..model.location(first.p)
+                    };
+                    collector.add_issue(
+                        "list-tagging/paragraphs",
+                        "Paragraphs look like a list but are not tagged as one",
+                        "warning",
+                        QUALITY,
+                        model.named(first.p, place),
+                    );
+                }
+                i = j;
+            } else {
+                i += 1;
+            }
+        }
+    }
 }
 
 /// Checks whether consecutive rows in a single table column each wrap a sequentially numbered
