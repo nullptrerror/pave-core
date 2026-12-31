@@ -634,11 +634,12 @@ Clauses: Matterhorn 01-006; WCAG 2.2, 1.3.1 (A); WCAG 2.2, 2.4.6 (AA)
 
 **The first heading is not on level 1.** The level says how the parts belong together. A document that starts on level 3 sounds as if something is missing before it.
 
+- `heading-start/empty` is a warning: Document's only heading elements are empty.
+  **Fix:** Remove the empty heading element and tag the document's real titles and section headings as H1 to H6.
 - `heading-start/not-h1` fails PDF/UA: Document does not start with a level 1 heading.
+  **Fix:** Make the first heading an H1.
 
-**Fix:** Make the first heading an H1.
-
-Clauses: ISO 14289-1:2014, 7.4.2; Matterhorn 14-002
+Clauses: ISO 14289-1:2014, 7.4.2; Matterhorn 14-002; WCAG 2.2, 1.3.1 (A)
 
 ### heading-levels
 

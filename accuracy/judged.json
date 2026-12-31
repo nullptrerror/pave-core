@@ -1413,6 +1413,50 @@
         "is": "right"
       }
     ],
+    "heading-start/empty": [
+      {
+        "file": "etalab/site-aic-v2/site/static/img/les-entrepreneurs-d-intérêt-général-recrutent-un.e-data-scientist-pour-le-projet-datarh.pdf",
+        "page": 1,
+        "bounds": [
+          28,
+          729,
+          31,
+          743
+        ],
+        "element": "Document/H1",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Malawi/Budget/Initial/2021/Budget in Brief 2020-21 (1).pdf",
+        "page": 1,
+        "bounds": [
+          90,
+          715,
+          93,
+          729
+        ],
+        "element": "Part/H1",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Madagascar/Budget/Revised/revised 2021/TOME 1 LFR2021.pdf",
+        "page": 1,
+        "element": "Document[1]/Sect[1]/H1[1]",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf",
+        "page": 1,
+        "bounds": [
+          72,
+          746,
+          75,
+          759
+        ],
+        "element": "Document/Part[1]/Part/H1",
+        "is": "right"
+      }
+    ],
     "heading-text/in-list": [
       {
         "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/176446.pdf",

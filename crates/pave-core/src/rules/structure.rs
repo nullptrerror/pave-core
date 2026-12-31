@@ -129,15 +129,10 @@ fn check_text_with_alt(
     }
 }
 
-/// Whether a heading element has no visible text, replacement text, or embedded figure/object.
+/// Whether a heading element has no visible glyphs (including unmapped font glyphs), replacement
+/// text, embedded figure/object, or unread page content.
 fn is_blank_heading(model: &StructureModel, index: usize, pages: &[PageContent]) -> bool {
     if model.has_visible_text(index, b"Alt") || model.has_visible_text(index, b"ActualText") {
-        return false;
-    }
-    if !crate::rules::text::element_text(model, index, pages)
-        .chars()
-        .all(char::is_whitespace)
-    {
         return false;
     }
     let mut stack = vec![index];
@@ -150,6 +145,40 @@ fn is_blank_heading(model: &StructureModel, index: usize, pages: &[PageContent])
                 .any(|c| matches!(c, ContentRef::Objr { .. }))
         {
             return false;
+        }
+        for content in &el.content {
+            let ContentRef::Mcid {
+                page: Some(pg),
+                stream,
+                mcid,
+                ..
+            } = *content
+            else {
+                continue;
+            };
+            let Some(page) = crate::rules::text::page_by_number(pages, pg) else {
+                continue;
+            };
+            if !page.unread.is_empty() {
+                return false;
+            }
+            let Some(leaves) = page.sequence_leaves(stream, mcid) else {
+                continue;
+            };
+            for &li in leaves {
+                let leaf = &page.leaves[li];
+                match leaf.kind {
+                    crate::content_model::LeafKind::Text => {
+                        if !leaf.strings.items().all(crate::text::Glyph::is_blank) {
+                            return false;
+                        }
+                    }
+                    crate::content_model::LeafKind::Image
+                    | crate::content_model::LeafKind::Path
+                    | crate::content_model::LeafKind::Shading
+                    | crate::content_model::LeafKind::Form => return false,
+                }
+            }
         }
         stack.extend(model.kid_elements(elem));
     }
@@ -175,10 +204,22 @@ pub fn check_structure_tree(
     }
 
     let mut previous_heading: Option<u32> = None;
+    let mut first_heading_idx: Option<usize> = None;
+    let mut any_visible_heading = false;
+    let mut reported_not_h1 = false;
     let (mut plain_heading, mut numbered_heading, mut mixed_at) = (false, false, None);
     let mut repeated_plain: FastMap<usize, bool> = FastMap::default();
     for index in 0..model.elements.len() {
         let element = &model.elements[index];
+
+        if element.mapped == "H" || element.heading_level.is_some() {
+            if first_heading_idx.is_none() {
+                first_heading_idx = Some(index);
+            }
+            if !any_visible_heading && !is_blank_heading(model, index, pages) {
+                any_visible_heading = true;
+            }
+        }
 
         if !(plain_heading && numbered_heading) {
             if element.mapped == "H" {
@@ -245,6 +286,7 @@ pub fn check_structure_tree(
                         &["pdfua"],
                         format!("First heading found is H{target_level}"),
                     );
+                    reported_not_h1 = true;
                 }
                 Some(before) if level - 1 > before => collector.add_element_issue_with(
                     model,
@@ -271,6 +313,18 @@ pub fn check_structure_tree(
             UA,
         ),
         None => collector.record_pass(UA),
+    }
+
+    if let Some(first_idx) = first_heading_idx.filter(|_| !any_visible_heading && !reported_not_h1)
+    {
+        collector.add_element_issue(
+            model,
+            first_idx,
+            "heading-start/empty",
+            "Document's only heading elements are empty",
+            "warning",
+            &["quality"],
+        );
     }
 
     if !model.elements.iter().any(|e| {

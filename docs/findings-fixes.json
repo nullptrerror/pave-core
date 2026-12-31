@@ -81,6 +81,7 @@
     "heading-text/paragraph": "Tag the text as P. Only the title of a section is a heading.",
     "heading-text/split": "Put the whole heading into one element.",
     "heading-text/title-level": "Keep H1 for the title, and move each other heading one level down: H1 to H2, H2 to H3. In a document for PDF/UA-2, you can also tag the title as Title and leave the headings as they are.",
+    "heading-start/empty": "Remove the empty heading element and tag the document's real titles and section headings as H1 to H6.",
     "heading-start": "Make the first heading an H1.",
     "heading-levels": "Do not leave out a level: H2 comes after H1, and H3 after H2. Choose the level by the meaning of the heading, not by its size.",
     "heading-style": "Use only H1 to H6 in the whole document, and no H.",

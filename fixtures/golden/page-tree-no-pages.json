@@ -101,13 +101,37 @@
       "status": "not-checked",
       "counts": {
         "passed": 4,
-        "warned": 0,
+        "warned": 1,
         "failed": 0,
         "notChecked": 1
       }
     }
   },
   "issues": [
+    {
+      "id": "heading-start/empty",
+      "caption": "Document's only heading elements are empty",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.4.2",
+        "Matterhorn 14-002",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {
+          "context": "Structure element Document/H1",
+          "element": {
+            "path": "Document/H1",
+            "objectNumber": 8
+          }
+        }
+      ]
+    },
     {
       "id": "page-tree/no-pages",
       "caption": "Document has no page that can be found",

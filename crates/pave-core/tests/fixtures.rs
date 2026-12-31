@@ -2113,6 +2113,14 @@ fn a_title_has_a_level_of_its_own() {
     assert_eq!(before_h1.len(), 1);
     assert_eq!(before_h1[0]["context"], "First heading found is H2");
     assert_eq!(before_h1[0]["element"]["path"], "Document/H2");
+    // When every heading in the document is blank, heading-start/empty warns on the first one.
+    let empty_only = listed("heading-start/empty", "heading-start-empty-only");
+    assert_eq!(empty_only.len(), 1);
+    assert_eq!(empty_only[0]["element"]["path"], "Document/H1");
+    assert!(listed("heading-start/empty", "heading-start-empty-controls").is_empty());
+    assert!(listed("heading-start/empty", "heading-start-figure-heading").is_empty());
+    assert!(listed("heading-start/empty", "heading-start-after-empty").is_empty());
+    assert!(listed("heading-start/empty", "heading-start-empty-before-h1").is_empty());
 }
 
 /// A paragraph that looks like the headings of a document, or that starts a part in larger or bold

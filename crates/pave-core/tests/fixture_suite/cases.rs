@@ -2523,6 +2523,33 @@ fixtures! { structure;
         d.para(None, 0, 672.0, "Annual water usage summary for the northern basin.");
         d.finish()
     };
+    "heading-start-empty-only" => "a document whose sole heading element is an empty whitespace H1 above body prose", || {
+        let mut d = Doc::new();
+        let blank = d.elem(None, "H1");
+        d.text(blank, 0, 90.0, 715.0, 12.0, " ");
+        d.para(None, 0, 680.0, "Annual summary of regional water storage across all districts.");
+        d.finish()
+    };
+    "heading-start-empty-controls" => "an empty H1 followed by a visible H2 heading does not trigger heading-start/empty", || {
+        let mut d = Doc::new();
+        let blank = d.elem(None, "H1");
+        d.text(blank, 0, 90.0, 735.0, 12.0, " ");
+        let h2 = d.elem(None, "H2");
+        d.text(h2, 0, 72.0, 700.0, 16.0, "Water Storage Overview");
+        d.para(None, 0, 672.0, "Annual summary of regional water storage across all districts.");
+        d.finish()
+    };
+    "heading-start-figure-heading" => "a sole H1 holding a Figure with alternative text is not empty and stays quiet for heading-start/empty", || {
+        let mut d = Doc::new();
+        let h1 = d.elem(None, "H1");
+        let fig = d.elem(Some(h1), "Figure");
+        d.set(fig, "Alt", text_string("Regional Water Plan"));
+        d.set(fig, "A", dictionary! { "O" => "Layout", "BBox" => rect([72.0, 700.0, 260.0, 732.0]) });
+        let mcid = d.mcid(fig, 0);
+        d.draw(0, &format!("/Figure <</MCID {mcid}>> BDC q 0.1 g 72 700 188 32 re f Q EMC"));
+        d.para(None, 0, 660.0, "Annual summary of regional water storage across all districts.");
+        d.finish()
+    };
     "heading-text-title" => "a title in large type and three headings of its parts in smaller type, all of level 1", || {
         let mut d = basic();
         for (text, y) in [("First part", 620.0), ("Second part", 560.0), ("Third part", 500.0)] { let e = d.elem(None, "H1"); d.text(e, 0, 72.0, y, 16.0, text); d.para(None, 0, y - 20.0, "This is the text of a part."); }

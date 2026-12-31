@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when every tagged heading element in a document is empty (`heading-start/empty`), pointing at the first heading while ignoring headings that carry visible or unmapped glyphs, `/Alt`, `/ActualText`, figures, paths, forms, or unread page content.
 - PAVE no longer flags standalone large paragraphs whose bounding box is covered (`>= 80%`) by a `Link` annotation as untagged headings (`heading-text/in-paragraph`), while still flagging unlinked and partially linked heading-styled paragraphs.
 - PAVE no longer flags XML namespace URIs introduced in prose (such as `namespace of http://...`, `namespace URI: http://...`, or `xmlns "http://..."`) as unlinked web addresses (`url-text/no-link`), while still flagging navigable URLs mentioned alongside the word `namespace`.
 - PAVE reduces four false-positive edge cases across form fields, headings, body artifacts, and reading order: choice/text fields whose `/TU` matches the visible adjacent label (`field-name-quality/placeholder`), stacked headings above a multi-column header row (`heading-text/split`), overprinted near-zero-advance artifact logo fonts (`artifact-text/in-body`), and vector diagram pages whose tagged blocks are all short underscore identifiers (`reading-order/upwards`).
