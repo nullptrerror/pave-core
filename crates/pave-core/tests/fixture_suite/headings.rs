@@ -1936,3 +1936,124 @@ pub fn underlined_controls() -> Vec<u8> {
     d.text(b5, 0, 72.0, 356.0, 12.0, END);
     d.finish()
 }
+
+/// An unheaded form where a two-line bold section heading (with a slightly smaller parenthetical
+/// subtitle) sits centered inside a wide gray shaded banner directly above left-aligned inline
+/// form text that does not horizontally overlap the centered title text.
+pub fn shaded_banner() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // Establish usual body text size (12pt regular).
+    d.para(None, 0, 720.0, LONG);
+    d.para(None, 0, 704.0, END);
+
+    // Wide gray shaded banner bar enclosing centered 11pt/10pt bold title + subtitle.
+    d.draw(0, "/Artifact BMC q 0.78 g 36 200 540 36 re f Q EMC");
+    let banner_h = d.elem(None, "P");
+    d.text_in(
+        banner_h,
+        0,
+        "B",
+        250.0,
+        220.0,
+        11.0,
+        &pdf_str("ORDER OF THE COURT"),
+    );
+    d.text_in(
+        banner_h,
+        0,
+        "B",
+        260.0,
+        206.0,
+        10.0,
+        &pdf_str("(for court use only)"),
+    );
+
+    // Inline form text directly below the banner, starting left of the centered title.
+    let row_a = d.elem(None, "P");
+    d.text(row_a, 0, 48.0, 176.0, 12.0, "After hearing, the motion is");
+    let row_b = d.elem(None, "P");
+    d.text(row_b, 0, 270.0, 176.0, 12.0, "allowed");
+    let row_c = d.elem(None, "P");
+    d.text(row_c, 0, 340.0, 176.0, 12.0, "denied");
+    d.finish()
+}
+
+/// Valid look-alikes for shaded-banner untagged headings:
+/// - a white filled rectangle (not shaded) enclosing centered bold text;
+/// - a stroked empty border box (not filled) enclosing centered bold text;
+/// - two side-by-side bold headers sharing the same gray shaded bar;
+/// - a tall shaded panel rather than a heading bar;
+/// - a gray shaded banner with no body text below it.
+pub fn shaded_banner_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    d.para(None, 0, 740.0, LONG);
+    d.para(None, 0, 724.0, END);
+
+    // 1. White filled rectangle around centered 10pt bold text (below SMALLER * 12pt).
+    d.draw(0, "/Artifact BMC q 1 g 36 620 540 24 re f Q EMC");
+    let white_h = d.elem(None, "P");
+    d.text_in(
+        white_h,
+        0,
+        "B",
+        260.0,
+        628.0,
+        10.0,
+        &pdf_str("White Box Label"),
+    );
+    let p1 = d.elem(None, "P");
+    d.text(p1, 0, 48.0, 598.0, 12.0, "After hearing, the motion is");
+
+    // 2. Stroked border rectangle (unfilled).
+    d.draw(0, "/Artifact BMC q 0 G 36 530 540 24 re S Q EMC");
+    let stroke_h = d.elem(None, "P");
+    d.text_in(
+        stroke_h,
+        0,
+        "B",
+        260.0,
+        538.0,
+        10.0,
+        &pdf_str("Stroked Box Label"),
+    );
+    let p2 = d.elem(None, "P");
+    d.text(p2, 0, 48.0, 508.0, 12.0, "After hearing, the motion is");
+
+    // 3. Two side-by-side bold labels inside the same gray bar (table header row look-alike).
+    d.draw(0, "/Artifact BMC q 0.80 g 36 440 540 24 re f Q EMC");
+    let col_l = d.elem(None, "P");
+    d.text_in(col_l, 0, "B", 60.0, 448.0, 10.0, &pdf_str("First Column"));
+    let col_r = d.elem(None, "P");
+    d.text_in(col_r, 0, "B", 340.0, 448.0, 10.0, &pdf_str("Second Column"));
+    let p3 = d.elem(None, "P");
+    d.text(p3, 0, 48.0, 418.0, 12.0, "After hearing, the motion is");
+
+    // 4. Tall shaded box (> heading banner height).
+    d.draw(0, "/Artifact BMC q 0.85 g 36 260 540 100 re f Q EMC");
+    let tall_h = d.elem(None, "P");
+    d.text_in(
+        tall_h,
+        0,
+        "B",
+        260.0,
+        304.0,
+        10.0,
+        &pdf_str("Tall Panel Label"),
+    );
+    let p4 = d.elem(None, "P");
+    d.text(p4, 0, 48.0, 238.0, 12.0, "After hearing, the motion is");
+
+    // 5. Shaded banner at bottom with no text below it.
+    d.draw(0, "/Artifact BMC q 0.78 g 36 120 540 24 re f Q EMC");
+    let end_h = d.elem(None, "P");
+    d.text_in(
+        end_h,
+        0,
+        "B",
+        260.0,
+        128.0,
+        10.0,
+        &pdf_str("Footer Banner Bar"),
+    );
+    d.finish()
+}

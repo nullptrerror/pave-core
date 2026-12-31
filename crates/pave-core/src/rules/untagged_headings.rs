@@ -538,6 +538,164 @@ impl<'a> UnderlineCache<'a> {
     }
 }
 
+/// Lazily caches non-white filled horizontal banner rectangles per upright page to locate
+/// standalone bold headings centered or placed inside shaded section header bars.
+struct BannerCache<'a> {
+    pages: &'a [PageContent],
+    banners: FastMap<u32, Option<Vec<Bounds>>>,
+}
+
+impl<'a> BannerCache<'a> {
+    fn new(pages: &'a [PageContent]) -> Self {
+        Self {
+            pages,
+            banners: FastMap::default(),
+        }
+    }
+
+    fn page_banners(&mut self, page_num: u32) -> Option<&[Bounds]> {
+        let entry = self.banners.entry(page_num).or_insert_with(|| {
+            let page = page_by_number(self.pages, page_num)?;
+            if page.rotation % 360 != 0 {
+                return None;
+            }
+            let mut rects = Vec::new();
+            for leaf in page.painted() {
+                if leaf.kind != LeafKind::Path || !is_shown(leaf) {
+                    continue;
+                }
+                let filled = leaf
+                    .operator
+                    .as_deref()
+                    .is_some_and(|op| matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*"));
+                if !filled || leaf.raw.get_f64("fillAlpha").unwrap_or(1.0) < 0.1 {
+                    continue;
+                }
+                let Some([r, g, b]) = leaf.raw.get_rgb("fillColor") else {
+                    continue;
+                };
+                if r >= 0.94 && g >= 0.94 && b >= 0.94 {
+                    continue;
+                }
+                let before = rects.len();
+                if let Some(paths) = leaf.raw.view("subpaths").and_then(|v| v.packed_subpaths()) {
+                    for pts in paths {
+                        let pts = pts.map(|[x, y]| Bounds::new(x, y, x, y));
+                        if let Some(area) = union_all(pts) {
+                            let b = area.in_order();
+                            if b.width() >= 200.0 && (10.0..=60.0).contains(&b.height()) {
+                                rects.push(b);
+                            }
+                        }
+                    }
+                }
+                if rects.len() == before {
+                    if let Some(area) = leaf.union() {
+                        let b = area.in_order();
+                        if b.width() >= 200.0 && (10.0..=60.0).contains(&b.height()) {
+                            rects.push(b);
+                        }
+                    }
+                }
+            }
+            Some(rects)
+        });
+        entry.as_deref()
+    }
+
+    /// Whether `blocks[at]` is a standalone bold section heading sitting alone inside a wide
+    /// non-white shaded banner rectangle directly above regular-weight body or form prose.
+    fn is_shaded_banner_heading(
+        &mut self,
+        blocks: &[Block],
+        at: usize,
+        usual: &Usual,
+        repeated: &FastSet<&str>,
+    ) -> bool {
+        let block = &blocks[at];
+        if block.is_part
+            || !block.is_bold
+            || block.lines > 2
+            || !block.is_title()
+            || block.size < 0.75 * usual.size
+        {
+            return false;
+        }
+        let text = trimmed(&block.text);
+        if text.ends_with(':')
+            || !text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+            || text.split_whitespace().count() < 2
+            || text.chars().filter(|c| c.is_alphabetic()).count() < 8
+            || repeated.contains(text)
+        {
+            return false;
+        }
+        let Some(banners) = self.page_banners(block.page) else {
+            return false;
+        };
+        let mut enclosing: Option<Bounds> = None;
+        for &banner in banners {
+            let contains = banner.left <= block.bounds.left + 2.0
+                && banner.right >= block.bounds.right - 2.0
+                && banner.bottom <= block.bounds.bottom + 2.0
+                && banner.top >= block.bounds.top - 2.0;
+            if !contains
+                || banner.width() < 1.5 * block.bounds.width()
+                || banner.height() > block.bounds.height() + 2.5 * block.size
+            {
+                continue;
+            }
+            let has_other_text = blocks.iter().enumerate().any(|(j, other)| {
+                j != at
+                    && other.page == block.page
+                    && other.bounds.right > banner.left + 1.0
+                    && other.bounds.left < banner.right - 1.0
+                    && other.bounds.top > banner.bottom + 1.0
+                    && other.bounds.bottom < banner.top - 1.0
+            });
+            if !has_other_text {
+                enclosing = Some(banner);
+                break;
+            }
+        }
+        let Some(banner) = enclosing else {
+            return false;
+        };
+        let closest = blocks
+            .iter()
+            .enumerate()
+            .filter(|&(j, other)| {
+                j != at
+                    && other.page == block.page
+                    && other.bounds.top <= banner.bottom + 0.5 * block.last.height()
+                    && overlaps_x(&banner, &other.bounds)
+            })
+            .max_by(|(_, a), (_, b)| a.bounds.top.total_cmp(&b.bounds.top));
+        let Some((_, below)) = closest else {
+            return false;
+        };
+        let gap = banner.bottom - below.bounds.top;
+        let row_chars: usize = blocks
+            .iter()
+            .enumerate()
+            .filter(|&(j, other)| {
+                j != at
+                    && other.page == block.page
+                    && !usual.is_unlike(other)
+                    && on_same_row(&below.bounds, &other.bounds)
+                    && overlaps_x(&banner, &other.bounds)
+            })
+            .map(|(_, other)| other.characters)
+            .sum();
+        !usual.is_unlike(below)
+            && row_chars >= LEAST_BELOW
+            && gap >= -0.5 * block.last.height()
+            && gap <= FURTHEST * block.last.height().max(below.last.height())
+            && below.size >= SMALLER * usual.size
+            && (row_chars > LONGEST || !is_entry(&below.text))
+    }
+}
+
 /// Those of `paragraphs`, which are sorted, whose text starts a part of the document, each with how
 /// it differs from the rest of the text. For those that look like the tagged headings (`is_alike`),
 /// a line below them is enough. The others can also be a line of a title page or a box of a chart.
@@ -966,6 +1124,7 @@ pub(super) fn check_untagged_headings(
     let title = title(blocks, usual);
     let repeated = repeated(blocks);
     let mut underline_cache = UnderlineCache::new(ctx, pages);
+    let mut banner_cache = BannerCache::new(pages);
     for (at, block) in blocks.iter().enumerate() {
         let (id, caption, is_list_item, is_nested_section) =
             if is(block.element, "P") && !block.is_part {
@@ -999,8 +1158,13 @@ pub(super) fn check_untagged_headings(
             && below_block.is_some_and(|below| {
                 underline_cache.is_underlined_heading(model, block, below, usual, &repeated)
             });
+        let shaded_banner = !is_list_item
+            && !is_nested_section
+            && !texts.entries.contains(&block.element)
+            && banner_cache.is_shaded_banner_heading(blocks, at, usual, &repeated);
         let heading_styled = usual.is_unlike(block)
             || is_underlined
+            || shaded_banner
             || is_nested_section && usual.is_less_bold_after_prefix(block);
         let visual_below = || {
             if is_list_item || is_nested_section {
@@ -1044,6 +1208,7 @@ pub(super) fn check_untagged_headings(
             || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
             || !is_nested_section
                 && !is_underlined
+                && !shaded_banner
                 && below_block.is_none()
                 && !has_table(block, is_list_item)
                 && title != Some(at)

@@ -2157,6 +2157,11 @@ fn a_title_is_tagged_as_a_heading() {
             vec!["\"Trade Agreements\" is underlined"],
         ),
         ("heading-text-underlined-controls", vec![]),
+        (
+            "heading-text-shaded-banner",
+            vec!["\"ORDER OF THE COURT (for court use only)\" is bold"],
+        ),
+        ("heading-text-shaded-banner-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();
