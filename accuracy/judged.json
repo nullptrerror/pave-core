@@ -1341,7 +1341,12 @@
       {
         "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",
         "page": 1,
-        "bounds": [253, 517, 547, 525],
+        "bounds": [
+          253,
+          517,
+          547,
+          525
+        ],
         "element": "Document/Page[1]/Sect/Sect[7]/Table",
         "is": "right"
       }
@@ -4166,7 +4171,12 @@
       {
         "file": "SuffolkLITLab/massaccess/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf",
         "page": 1,
-        "bounds": [48, 513, 398, 630],
+        "bounds": [
+          48,
+          513,
+          398,
+          630
+        ],
         "element": "Document/Page/Sect[3]/Sect/Div[6]/P",
         "is": "right"
       }
@@ -5807,7 +5817,12 @@
       {
         "file": "pdfcpu/pdfcpu/pkg/testdata/RA_CI.pdf",
         "page": 5,
-        "bounds": [42, 438, 570, 590],
+        "bounds": [
+          42,
+          438,
+          570,
+          590
+        ],
         "element": "Document/Article/Figure[3]",
         "is": "right"
       }
@@ -6606,6 +6621,18 @@
           49
         ],
         "element": "Part/Sect/P",
+        "is": "right"
+      },
+      {
+        "file": "jsvine/pdfplumber/tests/pdfs/scotus-transcript-p1.pdf",
+        "page": 1,
+        "bounds": [
+          320,
+          55,
+          328,
+          69
+        ],
+        "element": "Div[1]/P[7]",
         "is": "right"
       }
     ],

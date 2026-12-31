@@ -2810,6 +2810,7 @@ fn what_only_a_person_can_judge_is_a_warning() {
         "notice-first-lines",
         "notice-form-copies",
         "notice-page-number-controls",
+        "notice-page-number-above-footer-controls",
         "notice-running-headers-controls",
         "notice-line-numbers-controls",
     ] {
@@ -2851,6 +2852,13 @@ fn what_only_a_person_can_judge_is_a_warning() {
     );
     assert_eq!(
         contexts("running-header/page-number", "notice-page-number-bare"),
+        [(1, "\"1\"".to_string())]
+    );
+    assert_eq!(
+        contexts(
+            "running-header/page-number",
+            "notice-page-number-above-footer"
+        ),
         [(1, "\"1\"".to_string())]
     );
     assert_eq!(

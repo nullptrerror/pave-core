@@ -170,9 +170,24 @@ pub fn check_running_headers(
             let is_outermost = !others.iter().any(|other| {
                 !std::ptr::eq(text, *other) && text.is_inside_of(&turned(&other.bounds, turn))
             });
-            if !is_outermost {
+            let below_footer = if is_outermost {
+                None
+            } else if times == 0
+                && !check_repeated
+                && text.edge == Edge::Bottom
+                && text.element.is_some()
+                && bare_page_number(&text.text, text.page)
+            {
+                let mut below = others.iter().copied().filter(|other| {
+                    !std::ptr::eq(text, *other) && text.is_inside_of(&other.bounds)
+                });
+                match (below.next(), below.next()) {
+                    (Some(footer), None) => Some(footer),
+                    _ => continue,
+                }
+            } else {
                 continue;
-            }
+            };
             if times > 0 {
                 if text.element.is_some_and(|e| !can_be_running(model, e)) {
                     continue;
@@ -222,7 +237,8 @@ pub fn check_running_headers(
             if text.is_title(*largest) {
                 continue;
             }
-            let is_page_number = explicit_page_label(&text.text, text.page, total_pages)
+            let is_page_number = (below_footer.is_none()
+                && explicit_page_label(&text.text, text.page, total_pages))
                 || (!check_repeated
                     && text.edge == Edge::Bottom
                     && bare_page_number(&text.text, text.page)
@@ -233,6 +249,7 @@ pub fn check_running_headers(
                         element,
                         *largest,
                         &body_chars,
+                        below_footer,
                     ));
             if is_page_number {
                 collector.add_issue(
@@ -1067,8 +1084,9 @@ fn body_alnum_chars(page: &PageContent) -> usize {
 }
 
 /// Guards bare bottom-margin page numbers on short (1-2 page) documents: tight bottom margin
-/// (lowest 8% of page), normal/small font size, substantial body prose, and no other text on the
-/// same horizontal band (such as a footnote number followed by note text).
+/// (lowest 8% of page, or lowest 10% when centered directly above a single short centered footer
+/// line with a clear gap above), normal/small font size, substantial body prose, and no other text
+/// on the same horizontal band (such as a footnote number followed by note text).
 fn is_isolated_bottom_page_number(
     model: &StructureModel,
     pages: &[PageContent],
@@ -1076,8 +1094,10 @@ fn is_isolated_bottom_page_number(
     element: usize,
     largest_body: f64,
     body_chars: &OnceCell<usize>,
+    below_footer: Option<&Text>,
 ) -> bool {
     const BOTTOM_BAND: f64 = 0.08;
+    const BOTTOM_BAND_ABOVE_FOOTER: f64 = 0.10;
     const MIN_BODY_CHARS: usize = 200;
     const MAX_FONT_PT: f64 = 14.0;
     if found.points <= 0.0
@@ -1095,13 +1115,51 @@ fn is_isolated_bottom_page_number(
     let Some(area) = page.crop_box.or(page.media_box).map(Bounds::in_order) else {
         return false;
     };
-    if found.bounds.top > area.bottom + BOTTOM_BAND * area.height() {
+    let band = if below_footer.is_some() {
+        BOTTOM_BAND_ABOVE_FOOTER
+    } else {
+        BOTTOM_BAND
+    };
+    if found.bounds.top > area.bottom + band * area.height() {
         return false;
+    }
+    if let Some(footer) = below_footer {
+        let page_w = area.width();
+        let page_cx = 0.5 * (area.left + area.right);
+        let found_cx = 0.5 * (found.bounds.left + found.bounds.right);
+        let footer_cx = 0.5 * (footer.bounds.left + footer.bounds.right);
+        let footer_text = footer.text.trim();
+        let gap_below = found.bounds.bottom - footer.bounds.top;
+        let footer_ok = page_w > 0.0
+            && (found_cx - page_cx).abs() <= 0.08 * page_w
+            && (footer_cx - page_cx).abs() <= 0.08 * page_w
+            && (found_cx - footer_cx).abs() <= 0.06 * page_w
+            && !footer_text.is_empty()
+            && footer_text.len() <= 60
+            && footer_text.split_whitespace().count() <= 8
+            && footer_text.chars().any(char::is_alphabetic)
+            && !footer_text.ends_with(['.', '?', '!', ':', ';'])
+            && !footer_text.contains("___")
+            && footer.points > 0.0
+            && footer.points <= MAX_FONT_PT
+            && (largest_body == 0.0 || footer.points <= largest_body * 1.1)
+            && footer.bounds.height() <= 1.8 * footer.points.max(1.0)
+            && footer.element.is_some_and(|e| can_be_page_number(model, e))
+            && (-1.0..=3.0 * found.points).contains(&gap_below);
+        if !footer_ok {
+            return false;
+        }
     }
     if *body_chars.get_or_init(|| body_alnum_chars(page)) < MIN_BODY_CHARS {
         return false;
     }
-    // Reject if any other non-blank text leaf occupies the same horizontal band.
+    // Reject if any other non-blank text leaf occupies the same horizontal band (or sits too close
+    // above when relying on the slightly taller above-footer band).
+    let min_above_gap = if below_footer.is_some() {
+        1.5 * found.points
+    } else {
+        0.0
+    };
     for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text {
             continue;
@@ -1122,7 +1180,7 @@ fn is_isolated_bottom_page_number(
             let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
                 continue;
             };
-            if rect.bottom < found.bounds.top && rect.top > found.bounds.bottom {
+            if rect.bottom < found.bounds.top + min_above_gap && rect.top > found.bounds.bottom {
                 return false;
             }
         }

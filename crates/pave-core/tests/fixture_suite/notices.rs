@@ -161,6 +161,70 @@ pub fn single_page_bare_number() -> Vec<u8> {
     d.finish()
 }
 
+/// A one-page prose document with a centered tagged bare page number in the bottom 10% margin
+/// sitting directly above a single short centered footer line.
+pub fn single_page_number_above_footer() -> Vec<u8> {
+    let mut d = basic();
+    for (i, line) in [
+        "Local agencies reviewed the regional housing figures across twelve counties this spring.",
+        "The working group gathered responses from public libraries, transit offices, and clinics.",
+        "Updated records will be published next quarter once all participating offices confirm.",
+        "Summary tables and contact details remain available through the municipal clerk office.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 72.0, 620.0 - 24.0 * i as f32, 12.0, line);
+    }
+    let number = d.elem(None, "P");
+    d.text(number, 0, 302.0, 55.0, 12.0, "1");
+    let footer = d.elem(None, "P");
+    d.text(footer, 0, 228.0, 36.0, 10.0, "Municipal Reporting Office");
+    d.finish()
+}
+
+/// Valid look-alike controls for bare page numbers above another bottom-margin element:
+/// - page 1: centered bare digit above a sentence ending with a period;
+/// - page 2: left-aligned bare digit above a left-aligned office label.
+pub fn page_number_above_footer_controls() -> Vec<u8> {
+    let mut d = basic();
+    for page in 0..2 {
+        if page > 0 {
+            d.add_page();
+        }
+        for (i, line) in [
+            "Regional transport committees met throughout the autumn to plan bridge repairs.",
+            "Engineers inspected concrete abutments, drainage channels, and guardrails along each route.",
+            "Public comment periods remain open for residents living adjacent to the river corridor.",
+            "Schedules may adjust slightly depending on seasonal rainfall and contractor availability.",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let p = d.elem(None, "P");
+            d.text(p, page, 72.0, 620.0 - 24.0 * i as f32, 12.0, line);
+        }
+    }
+    let n1 = d.elem(None, "P");
+    d.text(n1, 0, 302.0, 55.0, 12.0, "1");
+    let sentence = d.elem(None, "P");
+    d.text(
+        sentence,
+        0,
+        198.0,
+        36.0,
+        10.0,
+        "See section two for further details.",
+    );
+
+    let n2 = d.elem(None, "P");
+    d.text(n2, 1, 72.0, 55.0, 12.0, "2");
+    let left_footer = d.elem(None, "P");
+    d.text(left_footer, 1, 72.0, 36.0, 10.0, "Regional Clerk Office");
+    d.finish()
+}
+
 /// Valid look-alike controls for running-header and single-page pagination checks:
 /// - page 1: mismatched pagination text and bare digit in top margin, footnote number sharing its
 ///   baseline with note text at the bottom;

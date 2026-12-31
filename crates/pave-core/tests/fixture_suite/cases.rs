@@ -6877,6 +6877,8 @@ fixtures! { place;
     "notice-running-headers-shifted" => "six pages whose alternating top-margin running header names the page number and shifts slightly in position across pages", notices::running_headers_shifted;
     "notice-page-number-single" => "a one-page document whose bottom margin tags an explicit Page 1 of 1 footer label", notices::single_page_label;
     "notice-page-number-bare" => "a one-page prose document with an isolated tagged bare page number in the outermost bottom margin", notices::single_page_bare_number;
+    "notice-page-number-above-footer" => "a one-page prose document with a centered tagged bare page number directly above a short centered footer line", notices::single_page_number_above_footer;
+    "notice-page-number-above-footer-controls" => "two-page valid look-alikes for bare bottom page numbers above another line: a centered digit above a sentence and a left-aligned digit above a left-aligned footer", notices::page_number_above_footer_controls;
     "notice-page-number-controls" => "two-page valid look-alikes for single-page pagination: mismatched totals, top bare digits, slash dates, same-baseline footnote numbers, and a digit inside a Code element", notices::page_number_controls;
     "notice-line-numbers" => "a page whose left-margin line numbers are tagged inside body paragraphs and list items instead of marked as artifacts", notices::line_numbers;
     "notice-line-numbers-controls" => "five pages of valid look-alikes for margin line numbers: artifacted transcript numbers, separate numbered form lines, hanging-indent capitalized items, table row indices, and Code line numbers", notices::line_numbers_controls;
