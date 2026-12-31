@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **692**
+Total fixtures: **694**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -461,6 +461,8 @@ Total fixtures: **692**
 | `pdfs/reading-order-paired-columns.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages where stacked right-hand descriptions are tagged before their matching left-hand row labels: split Step 1-4 badges and numbered 1-3 checklist labels |
 | `pdfs/reading-order-row-blocks-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike horizontal block layouts: LTR row, pure monotonic RTL row, two-column wrapped rows, right infobox beside NonStruct runs in one P, and tall sidebar between stacked column paragraphs |
 | `pdfs/reading-order-row-blocks.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages with side-by-side non-table blocks tagged out of left-to-right order: four fee cards, a three-part banner, and three step blocks on a /Rotate 90 page |
+| `pdfs/reading-order-sidebar-box-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for floating side boxes: box read after the legend, note aligned with line two, and box at a large section break |
+| `pdfs/reading-order-sidebar-box.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a floating right-hand Sect callout box anchored mid-sequence between uniformly spaced single-line legend paragraphs |
 | `pdfs/reading-order-sidebar.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | margin text read between later paragraphs on pages 1 and 2, and six plausible orders or layouts including a break for a figure |
 | `pdfs/reading-order-table-cells.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages of tables whose rows tag cells out of left-to-right order: a last header tagged first, a last cell tagged after the first, a cell with a nested Span and border drawing, and a rotated table on a page with /Rotate 90 |
 | `pdfs/reading-order-table-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike tables: a standard LTR table with trailing spaces and an empty cell, a pure monotonic right-to-left table, a two-column table, a wrapped two-line TR, and a nested table |

@@ -74,6 +74,23 @@ pub fn check_reading_order(
                     &["quality"],
                     place.about(context),
                 );
+            } else if let Some((before, after)) = interrupting_side_box(model, &blocks, at) {
+                let a = start_of_text(model, before.element, pages, 32);
+                let b = start_of_text(model, after.element, pages, 32);
+                let context = format!(
+                    "The side box is read between consecutive lines {} and {}",
+                    quoted(a.trim()),
+                    quoted(b.trim())
+                );
+                let place = Occurrence::at(Some(page.page_number), Some(side.place))
+                    .in_element(side.element);
+                collector.add_issue(
+                    "reading-order/sidebar",
+                    "Text in the margin is read between later paragraphs",
+                    "warning",
+                    &["quality"],
+                    place.about(context),
+                );
             }
         }
         check_row_blocks_reading_order(model, page, pages, &blocks, standards, collector);
@@ -2138,6 +2155,98 @@ fn late_sidebar<'a>(model: &StructureModel, blocks: &'a [Block], at: usize) -> O
         below = earlier;
     }
     None
+}
+
+/// A floating side box (`Sect`/`Div`/`Aside` holding one multi-line `P`, optionally with a border
+/// `Figure`) anchored mid-sequence between uniformly spaced single-line sibling paragraphs in a
+/// horizontally disjoint column while extending vertically below the following line.
+fn interrupting_side_box<'a>(
+    model: &StructureModel,
+    blocks: &'a [Block],
+    at: usize,
+) -> Option<(&'a Block, &'a Block)> {
+    if at < 2 {
+        return None;
+    }
+    let before_prev = &blocks[at - 2];
+    let before = &blocks[at - 1];
+    let side = &blocks[at];
+    let after = blocks.get(at + 1)?;
+    if side.is_rtl || before_prev.is_rtl || before.is_rtl || after.is_rtl {
+        return None;
+    }
+    let item = &model.elements[side.element];
+    let group_idx = item.parent?;
+    let group = &model.elements[group_idx];
+    if item.mapped != "P" || !matches!(group.mapped.as_str(), "Sect" | "Div" | "Aside") {
+        return None;
+    }
+    let only_box_kids = group.kids.iter().all(|kid| match *kid {
+        Kid::Element(c) => {
+            c == side.element || matches!(model.elements[c].mapped.as_str(), "Figure" | "Span")
+        }
+        Kid::Content(_) => false,
+    });
+    if !only_box_kids {
+        return None;
+    }
+    let line = side.last_line.height();
+    if line <= 0.0 || side.bounds.height() < 2.5 * line {
+        return None;
+    }
+    let parent = group.parent;
+    let is_single_sibling = |b: &Block| {
+        let el = &model.elements[b.element];
+        let lh = b.last_line.height();
+        el.mapped == "P" && el.parent == parent && lh > 0.0 && b.bounds.height() <= 1.6 * lh
+    };
+    if !is_single_sibling(before_prev) || !is_single_sibling(before) || !is_single_sibling(after) {
+        return None;
+    }
+    let lh = before
+        .last_line
+        .height()
+        .max(after.last_line.height())
+        .max(before_prev.last_line.height());
+    let min_lh = before
+        .last_line
+        .height()
+        .min(after.last_line.height())
+        .min(before_prev.last_line.height());
+    if lh - min_lh > 0.35 * lh {
+        return None;
+    }
+    if (before_prev.bounds.left - before.bounds.left).abs() > lh
+        || (before.bounds.left - after.bounds.left).abs() > lh
+    {
+        return None;
+    }
+    let gap1 = before_prev.bounds.bottom - before.bounds.top;
+    let gap2 = before.bounds.bottom - after.bounds.top;
+    if gap1 < 0.0
+        || gap2 < 0.0
+        || gap1 > 2.5 * lh
+        || gap2 > 2.5 * lh
+        || (gap1 - gap2).abs() > 0.5 * lh
+    {
+        return None;
+    }
+    let gutter = 4.0 * line;
+    let all_left = [before_prev, before, after]
+        .iter()
+        .all(|b| side.bounds.left - b.bounds.right >= gutter);
+    let all_right = [before_prev, before, after]
+        .iter()
+        .all(|b| b.bounds.left - side.bounds.right >= gutter);
+    if !all_left && !all_right {
+        return None;
+    }
+    if side.bounds.top > before.bounds.bottom + 0.5 * line
+        || side.bounds.bottom >= after.bounds.bottom - 1.5 * line
+    {
+        return None;
+    }
+    Some((before, after))
 }
 
 /// Each block with the last one before it that it is above or below.

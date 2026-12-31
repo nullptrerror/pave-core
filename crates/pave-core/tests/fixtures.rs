@@ -2891,6 +2891,11 @@ fn margin_text_interrupting_later_paragraphs_needs_review() {
     assert_eq!(places[0]["bounds"]["left"], 40.0);
     assert_eq!(places[1]["bounds"]["left"], 390.0);
     assert!(listed(id, "reading-order-other").is_empty());
+    let box_places = listed(id, "reading-order-sidebar-box");
+    assert_eq!(box_places.len(), 1);
+    assert_eq!(box_places[0]["pageNumber"], 1);
+    assert_eq!(box_places[0]["bounds"]["left"], 380.0);
+    assert!(listed(id, "reading-order-sidebar-box-controls").is_empty());
 }
 
 /// Tags that lead up the page give a notice for the page (Matterhorn 09-001).

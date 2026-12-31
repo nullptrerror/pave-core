@@ -128,6 +128,137 @@ pub fn sidebars() -> Vec<u8> {
     d.finish()
 }
 
+/// A floating right-hand Sect callout box anchored mid-sequence between uniformly spaced
+/// single-line legend paragraphs while extending below the remaining legend line.
+pub fn sidebar_box() -> Vec<u8> {
+    let mut d = Doc::new();
+    let p1 = d.elem(None, "P");
+    d.text(
+        p1,
+        0,
+        36.0,
+        170.0,
+        10.0,
+        "W  whitespace required between tokens",
+    );
+    let p2 = d.elem(None, "P");
+    d.text(p2, 0, 36.0, 148.0, 10.0, "n/a  not allowed combination");
+    let sect = d.elem(None, "Sect");
+    let box_p = d.elem(Some(sect), "P");
+    for (n, line) in [
+        "This notice applies to the",
+        "entire matrix shown above and",
+        "summarizes funding sponsorship",
+        "approved for public release.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        d.text(box_p, 0, 380.0, 136.0 - n as f32 * 13.0, 10.0, line);
+    }
+    let p3 = d.elem(None, "P");
+    d.text(p3, 0, 36.0, 126.0, 10.0, "bold  reserved keyword in syntax");
+    d.finish()
+}
+
+/// Valid look-alikes for floating side boxes near single-line paragraphs:
+/// - page 1: side box read cleanly after all three legend lines;
+/// - page 2: side note starting beside line 2 without extending below line 3;
+/// - page 3: side box placed at a large section break between lines 2 and 3.
+pub fn sidebar_box_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    // Page 1: side box after the legend.
+    for (y, txt) in [
+        (170.0, "W  whitespace required between tokens"),
+        (148.0, "n/a  not allowed combination"),
+        (126.0, "bold  reserved keyword in syntax"),
+    ] {
+        let p = d.elem(None, "P");
+        d.text(p, 0, 36.0, y, 10.0, txt);
+    }
+    let s1 = d.elem(None, "Sect");
+    let b1 = d.elem(Some(s1), "P");
+    for (n, line) in [
+        "This notice applies to the",
+        "entire matrix shown above and",
+        "summarizes funding sponsorship",
+        "approved for public release.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        d.text(b1, 0, 380.0, 136.0 - n as f32 * 13.0, 10.0, line);
+    }
+
+    // Page 2: side note aligned with line 2, ending above line 3's bottom.
+    let pg2 = d.add_page();
+    let p2a = d.elem(None, "P");
+    d.text(
+        p2a,
+        pg2,
+        36.0,
+        170.0,
+        10.0,
+        "W  whitespace required between tokens",
+    );
+    let p2b = d.elem(None, "P");
+    d.text(p2b, pg2, 36.0, 148.0, 10.0, "n/a  not allowed combination");
+    let s2 = d.elem(None, "Sect");
+    let b2 = d.elem(Some(s2), "P");
+    for (n, line) in ["Note for line two", "stays beside it."]
+        .into_iter()
+        .enumerate()
+    {
+        d.text(b2, pg2, 380.0, 152.0 - n as f32 * 12.0, 10.0, line);
+    }
+    let p2c = d.elem(None, "P");
+    d.text(
+        p2c,
+        pg2,
+        36.0,
+        126.0,
+        10.0,
+        "bold  reserved keyword in syntax",
+    );
+
+    // Page 3: large vertical break between line 2 and line 3 (separate section).
+    let pg3 = d.add_page();
+    let p3a = d.elem(None, "P");
+    d.text(
+        p3a,
+        pg3,
+        36.0,
+        220.0,
+        10.0,
+        "W  whitespace required between tokens",
+    );
+    let p3b = d.elem(None, "P");
+    d.text(p3b, pg3, 36.0, 198.0, 10.0, "n/a  not allowed combination");
+    let s3 = d.elem(None, "Sect");
+    let b3 = d.elem(Some(s3), "P");
+    for (n, line) in [
+        "This notice applies to the",
+        "entire matrix shown above and",
+        "summarizes funding sponsorship",
+        "approved for public release.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        d.text(b3, pg3, 380.0, 180.0 - n as f32 * 13.0, 10.0, line);
+    }
+    let p3c = d.elem(None, "P");
+    d.text(
+        p3c,
+        pg3,
+        36.0,
+        120.0,
+        10.0,
+        "bold  reserved keyword in syntax",
+    );
+    d.finish()
+}
+
 /// The tags lead from the bottom to the top: of paragraphs, of the items of a list, and of
 /// paragraphs on a page that is turned.
 pub fn upwards() -> Vec<u8> {

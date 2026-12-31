@@ -6088,6 +6088,21 @@
         "why": "Second fee card \"Per purchase $0\" is tagged after the third fee card \"ATM withdrawal\" to its right."
       }
     ],
+    "reading-order/sidebar": [
+      {
+        "file": "pdf-association/safedocs/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf",
+        "page": 1,
+        "bounds": [
+          514,
+          88,
+          801,
+          144
+        ],
+        "element": "Document/Textbox/P",
+        "is": "right",
+        "why": "Floating DARPA funding callout box on the bottom right is read in the middle of the bottom-left legend between \"n/a\" and \"bold\"."
+      }
+    ],
     "reading-order/table-cells": [
       {
         "file": "jsvine/pdfplumber/examples/pdfs/ca-warn-report.pdf",

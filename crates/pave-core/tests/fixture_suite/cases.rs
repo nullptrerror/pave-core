@@ -6998,6 +6998,8 @@ fixtures! { place;
     "threads-other-order" => "two threads of articles, of which one goes back to a column that the tags have before", media::threads_in_another_order;
     "threads-in-order" => "three threads of articles that leave columns out, but follow the tags", media::threads_in_order;
     "reading-order-sidebar" => "margin text read between later paragraphs on pages 1 and 2, and six plausible orders or layouts including a break for a figure", reading_order::sidebars;
+    "reading-order-sidebar-box" => "a floating right-hand Sect callout box anchored mid-sequence between uniformly spaced single-line legend paragraphs", reading_order::sidebar_box;
+    "reading-order-sidebar-box-controls" => "valid look-alikes for floating side boxes: box read after the legend, note aligned with line two, and box at a large section break", reading_order::sidebar_box_controls;
     "reading-order-upwards" => "three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90", reading_order::upwards;
     "reading-order-upwards-prose" => "a Part container holding five aligned multi-word prose lines tagged from bottom to top", || {
         let mut d = basic();
