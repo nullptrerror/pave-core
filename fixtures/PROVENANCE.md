@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **638**
+Total fixtures: **646**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -64,6 +64,8 @@ Total fixtures: **638**
 | `pdfs/content-actualtext-paths-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText on a path alone, text alone, and a path beside text |
 | `pdfs/content-actualtext-shading-no-lang.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no /Lang anywhere; marked-content sequences with /ActualText: a clipped shading (sh) alone, and a shading beside text |
 | `pdfs/content-after-syntax-error.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content with a bracket that closes nothing and a number with two signs: the text after them is checked, and file-syntax/content-stream names the first error (ISO 32000-1, 7.8.2) |
+| `pdfs/content-artifact-header-title-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document whose top-margin masthead artifact sits above a larger tagged paragraph title, which must not trigger artifact-text/header-title |
+| `pdfs/content-artifact-header-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document with no tagged headings whose sole title sits in the top margin as a pagination header artifact |
 | `pdfs/content-artifact-in-tagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph nested inside an artifact |
 | `pdfs/content-artifact-only-sentence.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a one-page notice whose only instruction is marked as a layout artifact under the heading |
 | `pdfs/content-artifact-page-design.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages, each with the same artifacts: a line of text upwards in the left margin and a word across the middle |
@@ -267,6 +269,8 @@ Total fixtures: **638**
 | `pdfs/font-widths-differ.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths gives 550 for a letter that is 500 wide (ISO 14289-1, 7.21.5) |
 | `pdfs/font-widths-rounded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 1 font whose /Widths differ from the program by up to one thousandth |
 | `pdfs/font-zero-ascent-descent.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Type 1 font with /Widths and a zero-height FontDescriptor (/Ascent 0 /Descent 0 /FontBBox [0 0 0 0]) preserves horizontal text bounds along the baseline (ISO 32000-1, Table 122 and 9.4.4) |
+| `pdfs/heading-start-after-empty.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document starting with an empty whitespace H3 immediately followed by a visible H3 title |
+| `pdfs/heading-start-empty-before-h1.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a document starting with an empty whitespace H2 followed by a visible H1 title |
 | `pdfs/heading-text-above-table-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes above tables in a headed document: out-of-table column header row, single-row callout table, numbered table caption, same-size bold label, and repeated banner |
 | `pdfs/heading-text-above-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headed document with larger untagged section headings directly above multi-row tables |
 | `pdfs/heading-text-banner-in-part.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a single Part with a right-aligned bold header above a left-aligned heading, and a full-width paragraph separated by a vertical gap before a bold heading |
@@ -493,6 +497,8 @@ Total fixtures: **638**
 | `pdfs/struct-table-headers-ids.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cells all name their headers, with an unused corner header cell (ISO 14289-1, 7.5) |
 | `pdfs/struct-table-headers-unknown.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose data cell names a header that does not exist |
 | `pdfs/struct-table-irregular.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table whose second row has one cell fewer |
+| `pdfs/struct-table-missing-row-span-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid tables that must not trigger table-shape/missing-row-span: declared /RowSpan 2, unspanned cell above an empty cell, and a full-table background rect |
+| `pdfs/struct-table-missing-row-span.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table where a cell visually covers two rows above an empty placeholder cell without declaring /RowSpan |
 | `pdfs/struct-table-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a 2 x 2 table with a header row (TH /Scope /Column) |
 | `pdfs/struct-table-one-line.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | tables without header cells: with one cell, one row and one column, and with two rows and columns; with a header cell: one row and one column |
 | `pdfs/struct-table-one-row.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table of one row of data cells |
