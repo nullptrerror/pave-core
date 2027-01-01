@@ -9,10 +9,13 @@
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, PageContent};
+use crate::context::ValidationContext;
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, inherited_field_entry};
+use crate::rules::annotations::{is_type, shown_on_page};
 use crate::rules::artifacted::text;
-use crate::rules::contrast::effective_font_size_pt;
+use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
 use crate::rules::lists::starts_with_label;
 use crate::rules::reading_order::{can_stand_anywhere, each_sequence, is_in_a_line};
 use crate::script::Script;
@@ -111,6 +114,10 @@ struct Paragraph<'a> {
     question_run: Option<QuestionRun<'a>>,
     /// Second line of a 4+ stacked standalone question run on the current page
     question_second: Option<Line<'a>>,
+    /// Immediately preceding sentence-ending line (without a checkbox beside it) on a checkbox page
+    prev_sentence_line: Option<(usize, Bounds, bool)>,
+    /// Bold or outdented checkbox-option label line following a sentence line in the same paragraph
+    checkbox_second: Option<Line<'a>>,
     /// Whether this element needs bottom-to-top prose-run tracking (non-`P` top-level containers)
     track_upward: bool,
 }
@@ -254,8 +261,66 @@ impl<'a> Paragraph<'a> {
             upward_found: None,
             question_run: None,
             question_second: None,
+            prev_sentence_line: None,
+            checkbox_second: None,
             track_upward,
         }
+    }
+
+    /// Detects a sentence-ending paragraph/hint line combined in the same `P` element with a
+    /// following bold or outdented label line sitting immediately beside a `/Btn` checkbox/radio
+    /// widget (e.g. a field hint followed by a checkbox label in one `P`).
+    fn record_checkbox_last(&mut self, model: &StructureModel, page_checkboxes: &[Vec<Bounds>]) {
+        if model.elements[self.element].mapped != "P" {
+            self.prev_sentence_line = None;
+            return;
+        }
+        let line = self.last.as_ref().unwrap_or(&self.first);
+        let page = line.first.page;
+        let checkboxes = page_checkboxes.get(page).map_or(&[][..], Vec::as_slice);
+        if checkboxes.is_empty() || !line.first.direction.is_along_side() || line.has_columns {
+            self.prev_sentence_line = None;
+            return;
+        }
+        let b = line.bounds;
+        let h = line.first.height().max(1.0);
+        let has_left_checkbox = |bounds: Bounds| {
+            checkboxes.iter().any(|cb| {
+                cb.right <= bounds.left + 3.0
+                    && bounds.left - cb.right <= 2.2 * h
+                    && cb.top >= bounds.bottom - 2.0
+                    && cb.bottom <= bounds.top + 2.0
+            })
+        };
+        let cur_has_cb = has_left_checkbox(b);
+        let leaf = line.first.leaf;
+        let cur_bold =
+            is_bold_font(model.doc, leaf) || is_drawn_bold(leaf, effective_font_size_pt(leaf));
+        let txt = line.text();
+        if self.checkbox_second.is_none() {
+            if let Some((prev_page, prev_b, prev_bold)) = self.prev_sentence_line.take() {
+                let is_below = prev_page == page
+                    && b.top <= prev_b.bottom + 2.0
+                    && prev_b.bottom - b.bottom <= 3.0 * h;
+                let outdented = prev_b.left - b.left >= 1.5 * h;
+                let weight_jump = !prev_bold && cur_bold;
+                if is_below
+                    && cur_has_cb
+                    && (outdented || weight_jump)
+                    && line.first.starts_sentence()
+                    && txt.chars().count() <= 60
+                    && !ends_sentence(&txt)
+                {
+                    self.checkbox_second = Some(line.clone());
+                }
+            }
+        }
+        self.prev_sentence_line =
+            if !cur_has_cb && ends_sentence(&txt) && words(&txt).take(3).count() == 3 {
+                Some((page, b, cur_bold))
+            } else {
+                None
+            };
     }
 
     /// Tracks consecutive left-aligned single-line questions stacked inside one paragraph element
@@ -392,11 +457,18 @@ impl<'a> Paragraph<'a> {
     }
 
     /// Ends the last line, and starts `next`.
-    fn start_line(&mut self, mut next: Line<'a>, distance: Option<f64>) {
+    fn start_line(
+        &mut self,
+        mut next: Line<'a>,
+        distance: Option<f64>,
+        model: &StructureModel,
+        page_checkboxes: &[Vec<Bounds>],
+    ) {
         if self.last().first.page != next.first.page {
-            self.end_page();
+            self.end_page(model, page_checkboxes);
         } else {
             self.record_question_last();
+            self.record_checkbox_last(model, page_checkboxes);
         }
         let line = self.last();
         let height = next.first.height();
@@ -418,8 +490,9 @@ impl<'a> Paragraph<'a> {
 
     /// Looks for the first line of a second paragraph on the page that ends here. It is further
     /// below than the lines near to it are from each other.
-    fn end_page(&mut self) {
+    fn end_page(&mut self, model: &StructureModel, page_checkboxes: &[Vec<Bounds>]) {
         self.record_question_last();
+        self.record_checkbox_last(model, page_checkboxes);
         let is_second = |line: &&Line| {
             let Some(at) = line.starts_after.filter(|_| !line.has_columns) else {
                 return false;
@@ -452,7 +525,9 @@ impl<'a> Paragraph<'a> {
         let furthest = starts.reduce(|a, b| if distance(&b) > distance(&a) { b } else { a });
         let second = furthest.or(self.last.as_ref().filter(is_second));
         let question_second = self.question_second.take();
-        self.seconds.extend(second.cloned().or(question_second));
+        let checkbox_second = self.checkbox_second.take();
+        self.seconds
+            .extend(second.cloned().or(question_second).or(checkbox_second));
         if let Some(last) = &mut self.last {
             last.starts_after = None;
         }
@@ -460,18 +535,22 @@ impl<'a> Paragraph<'a> {
         self.starts.clear();
         self.least = f64::MAX;
         self.question_run = None;
+        self.prev_sentence_line = None;
     }
 
     fn last(&self) -> &Line<'a> {
         self.last.as_ref().unwrap_or(&self.first)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn add(
         &mut self,
         piece: Piece<'a>,
         is_from_right: bool,
         page: u32,
         pages: &[PageContent],
+        model: &StructureModel,
+        page_checkboxes: &[Vec<Bounds>],
         rows: Option<&mut Rows>,
     ) {
         self.has_several_strings = true;
@@ -517,7 +596,7 @@ impl<'a> Paragraph<'a> {
                 (Some(a), Some(b)) => Some(a.max(b)),
                 (a, b) => a.or(b),
             };
-            self.start_line(line, distance);
+            self.start_line(line, distance, model, page_checkboxes);
         }
         self.width = self.width.max(self.last().bounds.width());
     }
@@ -903,6 +982,7 @@ pub(super) fn is_from_right(text: &str) -> bool {
 fn feed_sequence<'a>(
     model: &StructureModel,
     pages: &'a [PageContent],
+    page_checkboxes: &[Vec<Bounds>],
     number: usize,
     leaves: &[usize],
     element: usize,
@@ -951,6 +1031,8 @@ fn feed_sequence<'a>(
                     is_from_right,
                     page.page_number,
                     pages,
+                    model,
+                    page_checkboxes,
                     rows.as_deref_mut(),
                 );
             }
@@ -965,19 +1047,72 @@ fn feed_sequence<'a>(
     }
 }
 
+/// Collects small non-push-button `/Btn` checkbox/radio widget boxes per page (in `pages` index
+/// order) on upright pages, returning empty vectors on pages without checkbox widgets.
+fn collect_page_checkboxes(ctx: &ValidationContext, pages: &[PageContent]) -> Vec<Vec<Bounds>> {
+    const PUSH_BUTTON: i64 = 1 << 16;
+    let doc = ctx.doc;
+    pages
+        .iter()
+        .map(|page| {
+            if page.rotation % 360 != 0 {
+                return Vec::new();
+            }
+            let Some(&page_id) = ctx.pages.get(&page.page_number) else {
+                return Vec::new();
+            };
+            let Some(page_dict) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o))
+            else {
+                return Vec::new();
+            };
+            let mut boxes = Vec::new();
+            for item in ctx.page_annotations(page_dict) {
+                let Some(annot) = get_dict(doc, item) else {
+                    continue;
+                };
+                if !is_type(doc, annot, b"Widget") || !shown_on_page(ctx, annot, page_id) {
+                    continue;
+                }
+                let ft = inherited_field_entry(doc, annot, b"FT").and_then(|o| o.as_name().ok());
+                if ft != Some(b"Btn") {
+                    continue;
+                }
+                let ff = inherited_field_entry(doc, annot, b"Ff")
+                    .and_then(|o| o.as_i64().ok())
+                    .unwrap_or(0);
+                if (ff & PUSH_BUTTON) != 0 {
+                    continue;
+                }
+                let Some(r) =
+                    get_dict_entry(doc, annot, b"Rect").and_then(|o| get_rect_resolved(doc, o))
+                else {
+                    continue;
+                };
+                let b = Bounds::new(r[0], r[1], r[2], r[3]).in_order();
+                if (4.0..=28.0).contains(&b.width()) && (4.0..=28.0).contains(&b.height()) {
+                    boxes.push(b);
+                }
+            }
+            boxes
+        })
+        .collect()
+}
+
 pub fn check_paragraphs<'a>(
+    ctx: &ValidationContext,
     model: &StructureModel,
     pages: &'a [PageContent],
     part: u32,
     collector: &mut IssueCollector,
 ) {
+    let page_checkboxes = collect_page_checkboxes(ctx, pages);
     let mut last: Option<Paragraph> = None;
     let mut open: Option<Paragraph> = None;
     let mut rows = Rows::default();
     let mut finish = |last: &mut Option<Paragraph<'a>>,
                       mut paragraph: Paragraph<'a>,
                       rows: Option<&mut Rows>| {
-        paragraph.end_page();
+        paragraph.end_page(model, &page_checkboxes);
         paragraph.record_upward_last(pages);
         if let Some(rows) = rows {
             rows.see(paragraph.last(), paragraph.element);
@@ -989,6 +1124,7 @@ pub fn check_paragraphs<'a>(
         feed_sequence(
             model,
             pages,
+            &page_checkboxes,
             number,
             leaves,
             element,
@@ -1084,7 +1220,7 @@ fn check_table_cell_paragraphs<'a>(
         let mut finish = |last: &mut Option<Paragraph<'a>>,
                           mut paragraph: Paragraph<'a>,
                           _: Option<&mut Rows>| {
-            paragraph.end_page();
+            paragraph.end_page(model, &[]);
             emit_several_paragraphs(pages, &paragraph, collector);
             emit_split_paragraph(model, last.as_ref(), &paragraph, collector, false);
             *last = Some(paragraph);
@@ -1133,6 +1269,7 @@ fn check_table_cell_paragraphs<'a>(
             feed_sequence(
                 model,
                 pages,
+                &[],
                 number,
                 leaves,
                 block,
