@@ -632,6 +632,8 @@ fn evaluate_page_contrast(
         signs: None,
         scene: None,
         slots: PageKeySlots::new(CONTRAST_KEYS),
+        last_paint: None,
+        paint_cache: FastMap::default(),
         bold_fonts: FastMap::default(),
         run_entries: Vec::new(),
         cell_entries: Vec::new(),
@@ -874,13 +876,32 @@ impl Run<'_> {
     /// The box around all sample points. Staying inside of it avoids the lines under a text and
     /// the borders of table cells.
     fn envelope(&self) -> Option<Bounds> {
-        let boxes = self.cells().map(|(samples, _)| samples);
-        boxes.reduce(|a, b| Bounds {
-            left: a.left.min(b.left),
-            bottom: a.bottom.min(b.bottom),
-            right: a.right.max(b.right),
-            top: a.top.max(b.top),
-        })
+        if self.glyphs.is_empty() || self.cells.is_empty() {
+            return cell_sample_box(self.visible);
+        }
+        let clip_box = self.clip_box;
+        let mut left = f64::INFINITY;
+        let mut bottom = f64::INFINITY;
+        let mut right = f64::NEG_INFINITY;
+        let mut top = f64::NEG_INFINITY;
+        let mut any = false;
+        for (glyph, cell) in self.glyphs.iter().zip(self.cells) {
+            if is_whitespace_glyph(glyph.text.as_deref(), glyph.nul) {
+                continue;
+            }
+            let Some(clipped) = intersect_box(*cell, clip_box) else {
+                continue;
+            };
+            let Some(samples) = cell_sample_box(clipped) else {
+                continue;
+            };
+            left = left.min(samples.left);
+            bottom = bottom.min(samples.bottom);
+            right = right.max(samples.right);
+            top = top.max(samples.top);
+            any = true;
+        }
+        any.then(|| Bounds::new(left, bottom, right, top))
     }
 }
 
@@ -953,6 +974,11 @@ enum Contrast {
     Unknown(&'static str),
 }
 
+type PaintCacheKey = (usize, u32, u32, u32);
+type PaintPair = Rc<[Option<Paint>; 2]>;
+type CachedPaint = (PaintPair, [f64; 4]);
+type LastPaint = (PaintCacheKey, PaintPair, [f64; 4]);
+
 /// The check of one page.
 struct PageCheck<'a> {
     doc: &'a Document,
@@ -968,6 +994,8 @@ struct PageCheck<'a> {
     /// Built when a text is the first to need it.
     scene: Option<BackdropScene<'a>>,
     slots: PageKeySlots,
+    last_paint: Option<LastPaint>,
+    paint_cache: FastMap<PaintCacheKey, CachedPaint>,
     bold_fonts: FastMap<usize, bool>,
     run_entries: Vec<u32>,
     cell_entries: Vec<u32>,
@@ -1003,13 +1031,38 @@ impl<'a> PageCheck<'a> {
         }
     }
 
+    fn paints_and_clip(&mut self, leaf: &Leaf) -> (PaintPair, [f64; 4]) {
+        if let Some((ptr, shape, start)) = leaf.raw.packed_identity() {
+            let key = (ptr, shape, start, leaf.text_clip);
+            if let Some((last_key, ref paints, clip_box)) = self.last_paint {
+                if last_key == key {
+                    return (Rc::clone(paints), clip_box);
+                }
+            }
+            if let Some((paints, clip_box)) = self.paint_cache.get(&key) {
+                let paints = Rc::clone(paints);
+                let clip_box = *clip_box;
+                self.last_paint = Some((key, Rc::clone(&paints), clip_box));
+                return (paints, clip_box);
+            }
+            let paints = Rc::new(Paint::all_of_slots(&mut self.slots, leaf));
+            let clip = self.slots.get_rect(&leaf.raw, S_CLIP_BOUNDS);
+            let clip_box = merged_clip_box(self.page_box, clip);
+            self.paint_cache.insert(key, (Rc::clone(&paints), clip_box));
+            self.last_paint = Some((key, Rc::clone(&paints), clip_box));
+            return (paints, clip_box);
+        }
+        let paints = Rc::new(Paint::all_of_slots(&mut self.slots, leaf));
+        let clip = self.slots.get_rect(&leaf.raw, S_CLIP_BOUNDS);
+        let clip_box = merged_clip_box(self.page_box, clip);
+        (paints, clip_box)
+    }
+
     fn check_text(&mut self, index: usize, leaf: &Leaf) {
-        let paints = Paint::all_of_slots(&mut self.slots, leaf);
+        let (paints, clip_box) = self.paints_and_clip(leaf);
         if paints[0].is_none() {
             return;
         }
-        let clip = self.slots.get_rect(&leaf.raw, S_CLIP_BOUNDS);
-        let clip_box = merged_clip_box(self.page_box, clip);
         // Most text has high contrast (>= 7.0:1, passing both AA and AAA regardless of size), so
         // defer font-size and bold lookups until a string actually falls below the AAA normal bar.
         let mut scale: Option<(f64, bool)> = None;

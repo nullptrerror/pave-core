@@ -8,11 +8,11 @@
 //! fonts) or byte by byte (simple fonts).
 
 use crate::cmap::{CMap, CMaps, CodespaceRange};
+use crate::fasthash::FastMap;
 use crate::pdf_utils::*;
 use crate::standard_fonts::ZAPF_DINGBATS_ENCODING;
 use crate::standard_tables::{lookup_dingbat_unicode, lookup_glyph_unicode};
 use lopdf::{Dictionary, Document, Object, ObjectId};
-use std::collections::HashMap;
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -291,6 +291,54 @@ impl Decoder {
 
     /// Decodes `bytes` and appends resulting glyphs into `glyphs`.
     pub fn decode_into(&self, bytes: &[u8], glyphs: &mut Vec<Glyph>) {
+        if !self.composite && self.to_unicode.is_none() {
+            glyphs.reserve(bytes.len());
+            if self.dingbats.is_empty() {
+                for &b in bytes {
+                    let idx = b as usize;
+                    let text = self.encoding.get(idx).cloned().flatten();
+                    let nul = self.unencoded.get(idx).copied().unwrap_or(true);
+                    glyphs.push(Glyph {
+                        code: b as u32,
+                        text,
+                        nul,
+                        is_dingbat: false,
+                    });
+                }
+            } else {
+                for &b in bytes {
+                    let idx = b as usize;
+                    let text = self.encoding.get(idx).cloned().flatten();
+                    let nul = self.unencoded.get(idx).copied().unwrap_or(true);
+                    let is_dingbat = self.dingbats.get(idx).is_some_and(|&is| is);
+                    glyphs.push(Glyph {
+                        code: b as u32,
+                        text,
+                        nul,
+                        is_dingbat,
+                    });
+                }
+            }
+            return;
+        }
+        if self.composite && self.two_byte_full {
+            glyphs.reserve(bytes.len() / 2);
+            if let (Some(cmap), None) = (self.to_unicode.as_deref(), self.collection.as_ref()) {
+                let to_unicode_stream = self.to_unicode_stream;
+                for chunk in bytes.as_chunks::<2>().0 {
+                    let code = ((chunk[0] as u32) << 8) | chunk[1] as u32;
+                    let text = cmap.unicode(code);
+                    let nul = text.is_none() && to_unicode_stream;
+                    glyphs.push(Glyph {
+                        code,
+                        text,
+                        nul,
+                        is_dingbat: false,
+                    });
+                }
+                return;
+            }
+        }
         glyphs.reserve(if self.two_byte_full {
             bytes.len() / 2
         } else {
@@ -652,31 +700,46 @@ fn simple_encoding(
 /// Decoders cached per font object, built on first use.
 #[derive(Default)]
 pub struct Decoders {
-    cache: HashMap<String, Option<Decoder>>,
+    cache: FastMap<String, usize>,
+    entries: Vec<Option<Decoder>>,
     cmaps: Arc<CMaps>,
 }
 
 impl Decoders {
     pub fn sharing(cmaps: Arc<CMaps>) -> Self {
         Self {
-            cache: HashMap::new(),
+            cache: FastMap::default(),
+            entries: Vec::new(),
             cmaps,
         }
     }
 
+    /// Stable index in `entries` for a font given as `"num:gen"`, for O(1) per-page lookup.
+    pub(crate) fn get_index(&mut self, doc: &Document, font_object: &str) -> usize {
+        if let Some(&idx) = self.cache.get(font_object) {
+            return idx;
+        }
+        let decoder = (|| {
+            let (n, g) = font_object.split_once(':')?;
+            let id: ObjectId = (n.parse().ok()?, g.parse().ok()?);
+            let font = doc.get_object(id).ok().and_then(|o| get_dict(doc, o))?;
+            Some(Decoder::sharing(doc, font, &self.cmaps))
+        })();
+        let idx = self.entries.len();
+        self.entries.push(decoder);
+        self.cache.insert(font_object.to_string(), idx);
+        idx
+    }
+
+    #[inline]
+    pub(crate) fn at(&self, idx: usize) -> Option<&Decoder> {
+        self.entries[idx].as_ref()
+    }
+
     /// Decoder for a font given as `"num:gen"`.
     pub fn get(&mut self, doc: &Document, font_object: Option<&str>) -> Option<&Decoder> {
-        let key = font_object?;
-        if !self.cache.contains_key(key) {
-            let decoder = (|| {
-                let (n, g) = key.split_once(':')?;
-                let id: ObjectId = (n.parse().ok()?, g.parse().ok()?);
-                let font = doc.get_object(id).ok().and_then(|o| get_dict(doc, o))?;
-                Some(Decoder::sharing(doc, font, &self.cmaps))
-            })();
-            self.cache.insert(key.to_string(), decoder);
-        }
-        self.cache.get(key)?.as_ref()
+        let idx = self.get_index(doc, font_object?);
+        self.at(idx)
     }
 
     /// Decoder for a direct font dictionary in `/Resources /Font`, cached under `key`.
@@ -686,10 +749,16 @@ impl Decoders {
         key: String,
         font: &Dictionary,
     ) -> Option<&Decoder> {
-        self.cache
-            .entry(key)
-            .or_insert_with(|| Some(Decoder::sharing(doc, font, &self.cmaps)))
-            .as_ref()
+        let idx = if let Some(&idx) = self.cache.get(&key) {
+            idx
+        } else {
+            let idx = self.entries.len();
+            self.entries
+                .push(Some(Decoder::sharing(doc, font, &self.cmaps)));
+            self.cache.insert(key, idx);
+            idx
+        };
+        self.at(idx)
     }
 }
 

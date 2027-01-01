@@ -172,6 +172,18 @@ impl Places {
                 }
             }
             Places::Many(v) => {
+                if let Some(last) = v.last_mut() {
+                    if last.0 == page {
+                        if let Some(b) = bounds {
+                            last.1 = union(last.1, b);
+                        }
+                        return;
+                    }
+                    if last.0 < page {
+                        v.push((page, bounds));
+                        return;
+                    }
+                }
                 let at = v.binary_search_by_key(&page, |p| p.0);
                 let at = at.unwrap_or_else(|at| {
                     v.insert(at, (page, None));

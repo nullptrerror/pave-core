@@ -31,9 +31,14 @@ impl RangeValue for [f64; 3] {
     }
 }
 
+/// Maximum code stored in a flat O(1) lookup table instead of a hash map.
+const DENSE_MAX_CODE: u32 = 511;
+
 #[derive(Clone)]
 pub(crate) enum ByCode<V: RangeValue> {
-    /// Almost every font: the value of each code.
+    /// Low-code fonts (most simple and subset composite fonts): direct array index by code.
+    Dense(Box<[Option<V::At>]>),
+    /// Sparse or higher-code fonts: hash map by code.
     Stored(FastMap<u32, V::At>),
     /// With large ranges: first code and value of each.
     Ranges(CodeRanges, Vec<(u32, V)>),
@@ -41,18 +46,41 @@ pub(crate) enum ByCode<V: RangeValue> {
 
 impl<V: RangeValue> Default for ByCode<V> {
     fn default() -> Self {
-        Self::Stored(FastMap::default())
+        Self::Dense(Box::new([]))
     }
 }
 
 impl<V: RangeValue> ByCode<V> {
     /// `entries` are first code, last code and value. A later one replaces those before it.
     pub fn new(entries: Vec<(u32, u32, V)>) -> Self {
-        let codes = |e: &(u32, u32, V)| u64::from(e.1.saturating_sub(e.0)) + 1;
+        let codes = |e: &(u32, u32, V)| {
+            if e.0 <= e.1 {
+                u64::from(e.1 - e.0) + 1
+            } else {
+                0
+            }
+        };
         if entries.iter().map(codes).sum::<u64>() <= STORED_CODES + 4 * entries.len() as u64 {
+            let max_code = entries.iter().filter(|e| e.0 <= e.1).map(|e| e.1).max();
+            let Some(max_code) = max_code else {
+                return Self::Dense(Box::new([]));
+            };
+            if max_code <= DENSE_MAX_CODE {
+                let mut table = vec![None; max_code as usize + 1];
+                for (first, last, value) in &entries {
+                    if first <= last {
+                        for code in *first..=*last {
+                            table[code as usize] = Some(value.at(code - first));
+                        }
+                    }
+                }
+                return Self::Dense(table.into_boxed_slice());
+            }
             let mut values = FastMap::default();
             for (first, last, value) in &entries {
-                values.extend((*first..=*last).map(|code| (code, value.at(code - first))));
+                if first <= last {
+                    values.extend((*first..=*last).map(|code| (code, value.at(code - first))));
+                }
             }
             return Self::Stored(values);
         }
@@ -61,8 +89,10 @@ impl<V: RangeValue> ByCode<V> {
         Self::Ranges(ranges, entries.into_iter().map(|e| (e.0, e.2)).collect())
     }
 
+    #[inline]
     pub fn get(&self, code: u32) -> Option<V::At> {
         match self {
+            Self::Dense(table) => table.get(code as usize).cloned().flatten(),
             Self::Stored(values) => values.get(&code).cloned(),
             Self::Ranges(ranges, values) => {
                 let (first, value) = &values[ranges.find(code.into())?];
@@ -171,9 +201,15 @@ mod tests {
             assert_eq!(widths.get(code), Some(width), "{code}");
         }
         let widths = ByCode::new(vec![(7, 9, 600.), (8, 8, 700.), (12, 11, 1.)]);
-        assert!(matches!(widths, ByCode::Stored(_)));
+        assert!(matches!(widths, ByCode::Dense(_)));
         assert_eq!(
             [7, 8, 11].map(|c| widths.get(c)),
+            [Some(600.), Some(700.), None]
+        );
+        let high = ByCode::new(vec![(1000, 1002, 600.), (1001, 1001, 700.)]);
+        assert!(matches!(high, ByCode::Stored(_)));
+        assert_eq!(
+            [1000, 1001, 1003].map(|c| high.get(c)),
             [Some(600.), Some(700.), None]
         );
     }
