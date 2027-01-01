@@ -30,7 +30,7 @@
     "link-text": {"is":"A link has no text.","findings":["link-description/*","link-name/*"],"veraPDF":["7.18.5/2"]},
     "annotation-tag": {"is":"A comment or an attached file has no tag.","findings":["annotation-tagging/*"],"veraPDF":["7.18.1/1"]},
     "formula": {"is":"A formula has no Formula tag.","findings":["formula-alt/*","math-tagging/*"],"veraPDF":["7.7/1"]},
-    "looks-only": {"is":"Only the look of a text says something that matters.","findings":[]}
+    "looks-only": {"is":"Only the look of a text says something that matters.","findings":["struck-text/*"]}
   },
   "sets": [
    {"drawn":"2026-12-26T05:55Z","pages":[

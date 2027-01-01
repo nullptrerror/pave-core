@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **754**
+Total fixtures: **756**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -538,6 +538,8 @@ Total fixtures: **754**
 | `pdfs/split-contents-literal-string.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page /Contents array splitting a literal string across streams concatenates without injecting spurious LF bytes inside string payloads (ISO 32000-1, 7.7.3.3) |
 | `pdfs/stream-filter-params-array.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Untagged text in a Form XObject whose filters have short names and their parameters in an array is found like any other (ISO 32000-1, Table 5) |
 | `pdfs/stream-length-wrong.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page content whose /Length is too small: the content is checked, and file-syntax/stream-length names the object (ISO 32000-1, 7.3.8.2) |
+| `pdfs/struck-text-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for struck-out text: underline, overline, element and span ActualText replacements, Code and Artifact exclusions, wide divider overhang, hatched lines, short two-letter strike, and background rule drawn before text |
+| `pdfs/struck-text-unmarked.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | tagged prose visually struck out without replacement text: a stroked artifact strike, a filled-rectangle strike, and a final-line strike after the last text leaf |
 | `pdfs/struct-attribute-classes.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table and a figure whose attributes come from classes (/C and /ClassMap): the scope and span of a header cell and the bounding box; one data cell overrides the span of its class, and one header cell has an object for each attribute, the last a stream |
 | `pdfs/struct-blank-cells.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table with two empty cells that hold a paragraph with a space, and an empty paragraph below the text of another cell |
 | `pdfs/struct-blank-quote.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a block quotation that holds two paragraphs with a space, and one that holds text and a paragraph without content |

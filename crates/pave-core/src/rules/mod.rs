@@ -32,6 +32,7 @@ pub mod readable;
 pub mod reading_order;
 pub mod running_headers;
 pub mod scanned;
+pub mod struck_text;
 pub mod structure;
 pub mod tag_use;
 pub mod tags;

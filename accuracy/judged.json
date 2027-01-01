@@ -7554,6 +7554,99 @@
         "is": "right"
       }
     ],
+    "struck-text/unmarked": [
+      {
+        "file": "GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf",
+        "page": 1,
+        "bounds": [
+          229,
+          104,
+          358,
+          131
+        ],
+        "element": "Document/P[24]",
+        "is": "right",
+        "why": "Legend words \"strikethrough\" and \"bolded red strikethrough\" are visually struck out with a drawn line and have no replacement text."
+      },
+      {
+        "file": "GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf",
+        "page": 2,
+        "bounds": [
+          471,
+          645,
+          535,
+          658
+        ],
+        "element": "Document/P[30]",
+        "is": "right",
+        "why": "Deleted clause \"This CP does\" is visually struck out with a drawn line and has no replacement text."
+      },
+      {
+        "file": "GSA/idmanagement.gov/docs/archived/fpki-common-cp-2501.pdf",
+        "page": 2,
+        "bounds": [
+          72,
+          631,
+          383,
+          645
+        ],
+        "element": "Document/P[31]",
+        "is": "right",
+        "why": "Deleted clause \"not include certificates issued to groups or intended to be shared.\" is visually struck out with a drawn line and has no replacement text."
+      },
+      {
+        "file": "GSA/idmanagement.gov/docs/archived/fpki-fbca-cp-2305.pdf",
+        "page": 3,
+        "bounds": [
+          90,
+          626,
+          282,
+          639
+        ],
+        "element": "Document/P[39]",
+        "is": "right",
+        "why": "Deleted clause \"For Entity CAs that support suspension,\" is visually struck out with a drawn line and has no replacement text."
+      },
+      {
+        "file": "GSA/idmanagement.gov/docs/archived/fpki-fbca-cp-2305.pdf",
+        "page": 3,
+        "bounds": [
+          227,
+          247,
+          385,
+          261
+        ],
+        "element": "Document/Table[3]/TBody/TR[2]/TD/P",
+        "is": "right",
+        "why": "Deleted table subheading \"CERTIFICATE REVOCATION\" is visually struck out with a drawn line and has no replacement text."
+      },
+      {
+        "file": "GSA/idmanagement.gov/docs/archived/fpki-fbca-cp-2305.pdf",
+        "page": 3,
+        "bounds": [
+          96,
+          146,
+          279,
+          229
+        ],
+        "element": "Document/Table[3]/TBody/TR[3]/TD[1]/P",
+        "is": "right",
+        "why": "Deleted table cell text on certificate revocation records is visually struck out with drawn lines and has no replacement text."
+      },
+      {
+        "file": "pdfcpu/pdfcpu/pkg/testdata/adobeImplOfPDFSpec.pdf",
+        "page": 7,
+        "bounds": [
+          106,
+          691,
+          565,
+          713
+        ],
+        "element": ".../Document[5]/Article_A/TextSection/_1Head/_2Head[1]/_3Head[2]/_5Head[2]/_Body[2]",
+        "is": "right",
+        "why": "Deleted specification sentence \"The only valid value is U3D...\" is visually struck out with drawn lines and has no replacement text."
+      }
+    ],
     "table-cells/missing": [
       {
         "file": "jsvine/pdfplumber/tests/pdfs/issue-90-example.pdf",

@@ -64,6 +64,7 @@
   "text-alt": ["Alternative text on normal text", "The alternative is read instead of the text. If it is shorter, or older than the text, people hear something else than the page says."],
   "actual-text": ["Replacement text that hides or breaks content", "When `/ActualText` is blank or contains characters with no standard Unicode meaning, a screen reader says nothing or reads an unreadable symbol instead of what the page shows."],
   "spaced-text": ["Words broken into single letters", "Inserting spaces or line breaks between every letter for visual layout makes a screen reader spell the words out letter by letter instead of reading them."],
+  "struck-text": ["Struck-out text without semantic markup", "A line drawn through text visually shows deletion, but a screen reader reads the struck-out words as normal text unless replacement text says what was removed."],
 
   "list-tagging": ["List missing or split across tags", "A screen reader uses list tags to announce how many items follow and to move between them. A reader jumping to the next item can miss a paragraph tagged outside the list."],
   "list-body": ["List item without a body", "The body of an item holds its text. Without it, or with two, programs do not agree on what belongs to the item."],
