@@ -2533,25 +2533,6 @@ impl PageBuilder {
                         let mut last_visible_text: Option<usize> = None;
                         let mut prunable_before_text = 0usize;
                         let mut seen_prunable = 0usize;
-                        let mut roi: Option<[f64; 4]> = None;
-                        let add_roi = |b: Bounds| {
-                            let x0 = b.left.min(b.right);
-                            let y0 = b.bottom.min(b.top);
-                            let x1 = b.left.max(b.right);
-                            let y1 = b.bottom.max(b.top);
-                            if !(x1 > x0 && y1 > y0) {
-                                return;
-                            }
-                            roi = Some(match roi {
-                                None => [x0, y0, x1, y1],
-                                Some(cur) => [
-                                    cur[0].min(x0),
-                                    cur[1].min(y0),
-                                    cur[2].max(x1),
-                                    cur[3].max(y1),
-                                ],
-                            });
-                        };
                         for (leaf_idx, l) in leaves.iter().enumerate() {
                             if matches!(l.kind, LeafKind::Path | LeafKind::Image) {
                                 seen_prunable += 1;
@@ -2567,10 +2548,28 @@ impl PageBuilder {
                             last_visible_text = Some(leaves.len());
                             prunable_before_text = seen_prunable;
                         }
-                        boxes.clone().for_each(add_roi);
                         if seen_prunable > 0 {
                             let padded_roi = (prunable_before_text > 0)
                                 .then(|| {
+                                    let mut roi: Option<[f64; 4]> = None;
+                                    for b in boxes.clone() {
+                                        let x0 = b.left.min(b.right);
+                                        let y0 = b.bottom.min(b.top);
+                                        let x1 = b.left.max(b.right);
+                                        let y1 = b.bottom.max(b.top);
+                                        if !(x1 > x0 && y1 > y0) {
+                                            continue;
+                                        }
+                                        roi = Some(match roi {
+                                            None => [x0, y0, x1, y1],
+                                            Some(cur) => [
+                                                cur[0].min(x0),
+                                                cur[1].min(y0),
+                                                cur[2].max(x1),
+                                                cur[3].max(y1),
+                                            ],
+                                        });
+                                    }
                                     roi.map(|r| [r[0] - 4.0, r[1] - 4.0, r[2] + 4.0, r[3] + 4.0])
                                 })
                                 .flatten();

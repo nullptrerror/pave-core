@@ -108,7 +108,12 @@ fn scan_file(input: &Path, hooks: &dyn ScanHooks) -> Result<(ScanReport, fs::Fil
         format!("Failed to read {path}: {e}{hint}")
     };
     let mut source = fs::File::open(input).map_err(failed)?;
-    let mut bytes = Vec::new();
+    let cap = source
+        .metadata()
+        .ok()
+        .and_then(|m| usize::try_from(m.len()).ok())
+        .unwrap_or(0);
+    let mut bytes = Vec::with_capacity(cap.saturating_add(1));
     source.read_to_end(&mut bytes).map_err(failed)?;
     let file_name = input
         .file_name()
@@ -421,7 +426,7 @@ fn batch_request(line: &str, minify: bool, counts: bool) -> Result<(), String> {
     let (report, source) = scan_file(Path::new(input), json_hooks(counts))?;
     let file = report_file(source, Path::new(output))
         .map_err(|e| format!("Failed to write the report: {e}"))?;
-    let result = report.write_json(BufWriter::with_capacity(4 << 20, file), minify);
+    let result = report.write_json(BufWriter::with_capacity(64 << 10, file), minify);
     drop_report_fast(report);
     result
 }

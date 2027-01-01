@@ -70,35 +70,69 @@ const UA: &[&str] = &["pdfua"];
 const UA_WCAG: &[&str] = &["pdfua", "wcag"];
 
 /// Types that hold blocks, not text. A `Div` or a `Caption` may be a block of text itself.
-const GROUPING: &[&str] = &["Document", "Part", "Art", "Sect", "BlockQuote", "Index"];
+#[inline]
+fn is_grouping(role: &str) -> bool {
+    matches!(
+        role,
+        "Document" | "Part" | "Art" | "Sect" | "BlockQuote" | "Index"
+    )
+}
+
 /// Types that hold only their own parts (ISO 32000-1, Tables 333 and 336 to 338).
-const PARTS_ONLY: &[&str] = &[
-    "TOC", "Table", "TR", "THead", "TBody", "TFoot", "L", "LI", "Ruby", "Warichu",
-];
-const PARAGRAPH: &[&str] = &["H", "H1", "H2", "H3", "H4", "H5", "H6", "P"];
-const INLINE: &[&str] = &[
-    "Span",
-    "Quote",
-    "Note",
-    "Reference",
-    "BibEntry",
-    "Code",
-    "Link",
-    "Annot",
-    "Ruby",
-    "Warichu",
-    "RB",
-    "RT",
-    "RP",
-    "WT",
-    "WP",
-];
+#[inline]
+fn is_parts_only(role: &str) -> bool {
+    matches!(
+        role,
+        "TOC" | "Table" | "TR" | "THead" | "TBody" | "TFoot" | "L" | "LI" | "Ruby" | "Warichu"
+    )
+}
+
+#[inline]
+fn is_paragraph(role: &str) -> bool {
+    matches!(role, "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6" | "P")
+}
+
+#[inline]
+fn is_inline(role: &str) -> bool {
+    matches!(
+        role,
+        "Span"
+            | "Quote"
+            | "Note"
+            | "Reference"
+            | "BibEntry"
+            | "Code"
+            | "Link"
+            | "Annot"
+            | "Ruby"
+            | "Warichu"
+            | "RB"
+            | "RT"
+            | "RP"
+            | "WT"
+            | "WP"
+    )
+}
+
 /// Types for a piece of the text of a block.
-const TEXT: &[&str] = &["Span", "Quote", "Reference", "BibEntry", "Ruby", "Warichu"];
+#[inline]
+fn is_text(role: &str) -> bool {
+    matches!(
+        role,
+        "Span" | "Quote" | "Reference" | "BibEntry" | "Ruby" | "Warichu"
+    )
+}
+
 /// Types that stand in a block or between blocks. An illustration, a form field or an annotation
 /// may do either, a note may be in the text or among other notes, and links and code may be
 /// blocks of their own (ISO 32000-1, 14.8.4.4 and 14.8.4.5; ISO/TS 32005, Table 5).
-const TEXT_OR_BLOCK: &[&str] = &["Figure", "Formula", "Form", "Annot", "Note", "Link", "Code"];
+#[inline]
+fn is_text_or_block(role: &str) -> bool {
+    matches!(
+        role,
+        "Figure" | "Formula" | "Form" | "Annot" | "Note" | "Link" | "Code"
+    )
+}
 
 fn as_root(role: &str) -> String {
     format!("{role} element is not inside any other structure element")
@@ -177,17 +211,19 @@ pub fn check_tag_use(
     let is_block = |index: usize| model.placement(index) == Some(Placement::Block);
     let parent_block = || parent_index.is_some_and(is_block);
 
-    if TEXT.contains(&role) || TEXT_OR_BLOCK.contains(&role) {
+    let text_role = is_text(role);
+    if text_role || is_text_or_block(role) {
         if orphan {
             return warn(collector, "at-root", &as_root(role));
         }
-        let within = |types: &[&str]| parent_role.is_some_and(|p| types.contains(&p));
-        let block = is_block(index);
-        if within(PARTS_ONLY) {
+        if parent_role.is_some_and(is_parts_only) {
             fail(collector, "not-allowed", &not_allowed(role))
-        } else if TEXT.contains(&role) && within(GROUPING) && !block {
+        } else if text_role && parent_role.is_some_and(is_grouping) && !is_block(index) {
             warn(collector, "block-context", &unusual(role))
-        } else if TEXT.contains(&role) && block && (within(PARAGRAPH) || within(INLINE)) {
+        } else if text_role
+            && parent_role.is_some_and(|p| is_paragraph(p) || is_inline(p))
+            && is_block(index)
+        {
             warn(collector, "inline-context", &unusual(role))
         } else {
             collector.record_pass_of(check, UA_WCAG)
@@ -205,11 +241,11 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
-            if PARTS_ONLY.contains(&p) {
+            if is_parts_only(p) {
                 fail(collector, "not-allowed", &not_allowed(role))
-            } else if PARAGRAPH.contains(&p) {
+            } else if is_paragraph(p) {
                 warn(collector, "block-context", &unusual(role))
-            } else if p != "Note" && INLINE.contains(&p) {
+            } else if p != "Note" && is_inline(p) {
                 if !parent_block() {
                     warn(collector, "inline-context", &unusual(role))
                 }
@@ -230,11 +266,11 @@ pub fn check_tag_use(
             };
             if fits {
                 collector.record_pass_of(check, UA_WCAG)
-            } else if p.is_some_and(|p| PARTS_ONLY.contains(&p)) {
+            } else if p.is_some_and(is_parts_only) {
                 fail(collector, "not-allowed", &not_allowed(role))
-            } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
+            } else if p.is_some_and(is_paragraph) {
                 warn(collector, "block-context", &unusual(role))
-            } else if p.is_some_and(|p| INLINE.contains(&p)) {
+            } else if p.is_some_and(is_inline) {
                 if !parent_block() {
                     warn(collector, "inline-context", &unusual(role))
                 }
@@ -277,7 +313,7 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
-            if PARTS_ONLY.contains(&p) {
+            if is_parts_only(p) {
                 let first = parent_index.and_then(|q| edge_element(model, q, true));
                 let last = parent_index.and_then(|q| edge_element(model, q, false));
                 let caption =
@@ -295,9 +331,9 @@ pub fn check_tag_use(
                 } else {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
-            } else if PARAGRAPH.contains(&p) {
+            } else if is_paragraph(p) {
                 warn(collector, "unusual", &unusual(role))
-            } else if INLINE.contains(&p) {
+            } else if is_inline(p) {
                 if !parent_block() {
                     warn(collector, "unusual", &unusual(role))
                 }
@@ -320,7 +356,7 @@ pub fn check_tag_use(
             if orphan {
                 return warn(collector, "at-root", &as_root(role));
             }
-            if parent_role.is_some_and(|p| p != "LI" && PARTS_ONLY.contains(&p)) {
+            if parent_role.is_some_and(|p| p != "LI" && is_parts_only(p)) {
                 fail(collector, "not-allowed", &not_allowed(role))
             } else {
                 collector.record_pass_of(check, UA_WCAG)
@@ -331,11 +367,11 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let p = parent_role;
-            if p.is_some_and(|p| PARTS_ONLY.contains(&p)) {
+            if p.is_some_and(is_parts_only) {
                 fail(collector, "not-allowed", &not_allowed(role))
-            } else if p.is_some_and(|p| PARAGRAPH.contains(&p)) {
+            } else if p.is_some_and(is_paragraph) {
                 warn(collector, "unusual", &unusual(role))
-            } else if p.is_some_and(|p| INLINE.contains(&p) && p != "Note") {
+            } else if p.is_some_and(|p| is_inline(p) && p != "Note") {
                 if !parent_block() {
                     warn(collector, "unusual", &unusual(role))
                 }
@@ -348,9 +384,7 @@ pub fn check_tag_use(
                 return collector.record_pass_of(check, UA_WCAG);
             }
             match parent_role {
-                Some(p) if PARTS_ONLY.contains(&p) => {
-                    fail(collector, "not-allowed", &not_allowed(role))
-                }
+                Some(p) if is_parts_only(p) => fail(collector, "not-allowed", &not_allowed(role)),
                 Some(_) => collector.record_pass_of(check, UA_WCAG),
                 None => {}
             }
@@ -360,15 +394,15 @@ pub fn check_tag_use(
                 return warn(collector, "at-root", &as_root(role));
             }
             let Some(p) = parent_role else { return };
-            if PARTS_ONLY.contains(&p) {
+            if is_parts_only(p) {
                 if p == "TOC" {
                     collector.record_pass_of(check, UA_WCAG)
                 } else {
                     fail(collector, "not-allowed", &not_allowed(role))
                 }
-            } else if PARAGRAPH.contains(&p) {
+            } else if is_paragraph(p) {
                 warn(collector, "unusual", &unusual(role))
-            } else if INLINE.contains(&p) {
+            } else if is_inline(p) {
                 if !parent_block() {
                     warn(collector, "unusual", &unusual(role))
                 }
@@ -400,8 +434,35 @@ fn parts<'m>(model: &'m StructureModel, parent: usize) -> Vec<(Option<usize>, &'
 
 /// The elements in `parent`, with those in a `NonStruct` element in its place.
 pub(crate) fn kids_of(model: &StructureModel, parent: usize) -> Vec<usize> {
-    let parts = parts(model, parent).into_iter();
-    parts.filter_map(|(kid, _)| kid).collect()
+    let direct = &model.elements[parent].kids;
+    let has_nonstruct = direct
+        .iter()
+        .any(|k| matches!(*k, Kid::Element(e) if model.elements[e].mapped == "NonStruct"));
+    if !has_nonstruct {
+        return direct
+            .iter()
+            .filter_map(|k| match *k {
+                Kid::Element(e) => Some(e),
+                Kid::Content(_) => None,
+            })
+            .collect();
+    }
+    let mut out = Vec::with_capacity(direct.len());
+    let mut open = vec![direct.iter()];
+    while let Some(kids) = open.last_mut() {
+        match kids.next() {
+            None => drop(open.pop()),
+            Some(Kid::Content(_)) => {}
+            Some(Kid::Element(e)) => {
+                if model.elements[*e].mapped == "NonStruct" {
+                    open.push(model.elements[*e].kids.iter());
+                } else {
+                    out.push(*e);
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The parts of a table, a ruby or a warichu that cannot stand where they do among the others

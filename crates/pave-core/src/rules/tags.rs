@@ -198,7 +198,7 @@ fn check_toci_links(model: &StructureModel, index: usize, collector: &mut IssueC
         let mut links = 0;
         for &child in &model.elements[index].children {
             let role = model.elements[child].mapped.as_str();
-            if !crate::rules::document::STANDARD_TYPES.contains(&role) || role == "TOC" {
+            if !crate::role_map::is_standard(role) || role == "TOC" {
                 continue;
             }
             // PDF/UA-2 lets a `Reference` hold the link annotation itself.
@@ -308,13 +308,20 @@ struct HeaderPlaces {
     only_rows: FastSet<usize>,
 }
 
-/// Looks at the places of the header cells of a table. `span` reads a `RowSpan` or `ColSpan`.
-/// Nothing if the table has more than [`MOST_COLUMNS`].
+#[inline]
+fn table_span(model: &StructureModel, cell: usize, key: &'static [u8]) -> i64 {
+    model
+        .owned_attribute(cell, "Table", key)
+        .and_then(|v| v.as_i64().ok())
+        .unwrap_or(1)
+}
+
+/// Looks at the places of the header cells of a table. Nothing if the table has more than
+/// [`MOST_COLUMNS`].
 fn header_places(
     model: &StructureModel,
     readable: &Readable,
     rows: &[usize],
-    span: impl Fn(usize, &'static [u8]) -> i64,
 ) -> Option<HeaderPlaces> {
     let mut headers: Vec<(usize, Range<usize>, Range<usize>)> = Vec::new();
     // For each column, the first row that no earlier cell reaches.
@@ -326,6 +333,7 @@ fn header_places(
     let mut cell_columns = [false; MOST_COLUMNS];
     let mut cell_rows = Vec::with_capacity(rows.len());
     let mut cells_until = 0;
+    let mut max_col = 0usize;
     for (row, &element) in rows.iter().enumerate() {
         let mut column = 0;
         for cell in kids_of(model, element) {
@@ -336,8 +344,10 @@ fn header_places(
             };
             let most = MOST_COLUMNS as i64;
             let width = i64::from(model.elements[cell].listings);
-            let width = width.saturating_mul(span(cell, b"ColSpan")).clamp(1, most);
-            let height = span(cell, b"RowSpan").clamp(1, (rows.len() - row) as i64);
+            let width = width
+                .saturating_mul(table_span(model, cell, b"ColSpan"))
+                .clamp(1, most);
+            let height = table_span(model, cell, b"RowSpan").clamp(1, (rows.len() - row) as i64);
             while free_from.get(column).is_some_and(|&from| from > row) {
                 column += 1;
             }
@@ -345,6 +355,7 @@ fn header_places(
             let covered = row..row + height as usize;
             free_from.get_mut(columns.clone())?.fill(covered.end);
             column = columns.end;
+            max_col = max_col.max(column);
             if is_header {
                 headers.push((cell, covered, columns));
                 continue;
@@ -361,15 +372,16 @@ fn header_places(
     }
     // How many of the first rows or columns hold data cells
     let count = |data: &[bool]| {
-        let mut counts = vec![0];
+        let mut counts = Vec::with_capacity(data.len() + 1);
+        counts.push(0);
         counts.extend(data.iter().scan(0, |n, &is_data| {
             *n += usize::from(is_data);
             Some(*n)
         }));
         counts
     };
-    let (data_rows, data_columns) = (count(&data_rows), count(&data_columns));
-    let (cell_rows, cell_columns) = (count(&cell_rows), count(&cell_columns));
+    let (data_rows, data_columns) = (count(&data_rows), count(&data_columns[..max_col]));
+    let (cell_rows, cell_columns) = (count(&cell_rows), count(&cell_columns[..max_col]));
     let has = |counts: &[usize], range: &Range<usize>| counts[range.start] < counts[range.end];
     let mut places = HeaderPlaces::default();
     // The cell in the corner can name the first column, also if another one in its row is tagged as
@@ -397,11 +409,11 @@ fn header_places(
 
 /// Detects regular table cells that visually span one or more following rows above empty
 /// placeholder cells without declaring `/RowSpan` (a common export bug from word processors).
+#[inline(never)]
 fn check_missing_row_span(
     model: &StructureModel,
     readable: &Readable,
     rows: &[usize],
-    span: impl Fn(usize, &'static [u8]) -> i64,
     collector: &mut IssueCollector,
 ) {
     if rows.len() < 2 || rows.len() > 500 {
@@ -424,9 +436,10 @@ fn check_missing_row_span(
             }
             let most = MOST_COLUMNS as i64;
             let width = i64::from(model.elements[cell].listings)
-                .saturating_mul(span(cell, b"ColSpan"))
+                .saturating_mul(table_span(model, cell, b"ColSpan"))
                 .clamp(1, most) as usize;
-            let height = span(cell, b"RowSpan").clamp(1, (rows.len() - row) as i64) as usize;
+            let height =
+                table_span(model, cell, b"RowSpan").clamp(1, (rows.len() - row) as i64) as usize;
             while free_from.get(column).is_some_and(|&from| from > row) {
                 column += 1;
             }
@@ -547,18 +560,78 @@ fn check_missing_row_span(
 /// Checks whether visual wrapped lines of multi-line cells are tagged as separate `TR` rows,
 /// leaving primary columns empty while continuing mid-sentence prose at tight single-line leading
 /// in the same column (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+#[inline(never)]
 fn check_split_line_rows(
     model: &StructureModel,
     pages: &[PageContent],
     readable: &Readable,
     table: usize,
     rows: &[usize],
-    span: impl Fn(usize, &'static [u8]) -> i64,
     collector: &mut IssueCollector,
 ) {
     if rows.len() < 4 {
         return;
     }
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    let rotated: FastMap<u32, bool> = pages
+        .iter()
+        .map(|p| (p.page_number, p.rotation != 0))
+        .collect();
+
+    // Fast pre-check: `table-shape/split-rows` requires at least 2 continuation rows whose
+    // column-0 cell is empty/unpopulated while the preceding row has no `/RowSpan > 1`.
+    // Checking column 0 alone avoids extracting full cell text across every column of normal
+    // multi-column tables.
+    let mut candidate_continuations = 0usize;
+    let mut prev_has_rowspan = false;
+    for (r_idx, &r) in rows.iter().enumerate() {
+        let mut has_rowspan = false;
+        let mut col0_populated = false;
+        let mut non_col0_nonblank = 0usize;
+        let mut col: i64 = 0;
+        for c in kids_of(model, r)
+            .into_iter()
+            .filter(|&c| matches!(role(c), "TD" | "TH"))
+        {
+            let col_span = table_span(model, c, b"ColSpan").max(1);
+            let this_col = col;
+            col = col.saturating_add(col_span);
+            if table_span(model, c, b"RowSpan") > 1 {
+                has_rowspan = true;
+            }
+            if readable.is_blank(c) {
+                continue;
+            }
+            let loc = model.location(c);
+            let (Some(page), Some(_)) = (loc.page_number, loc.bounds) else {
+                continue;
+            };
+            if rotated.get(&page).copied().unwrap_or(true) {
+                continue;
+            }
+            if this_col == 0 {
+                if !crate::rules::text::element_text(model, c, pages)
+                    .trim()
+                    .is_empty()
+                {
+                    col0_populated = true;
+                }
+            } else {
+                non_col0_nonblank += 1;
+            }
+        }
+        if r_idx >= 1 && !prev_has_rowspan && !col0_populated && non_col0_nonblank > 0 {
+            candidate_continuations += 1;
+            if candidate_continuations >= 2 {
+                break;
+            }
+        }
+        prev_has_rowspan = has_rowspan;
+    }
+    if candidate_continuations < 2 {
+        return;
+    }
+
     struct PopCell {
         col: i64,
         page: u32,
@@ -583,11 +656,6 @@ fn check_split_line_rows(
         }
         digits > 0 && letters == 0
     };
-    let role = |i: usize| model.elements[i].mapped.as_str();
-    let rotated: FastMap<u32, bool> = pages
-        .iter()
-        .map(|p| (p.page_number, p.rotation != 0))
-        .collect();
     let mut row_infos: Vec<RowInfo> = Vec::with_capacity(rows.len());
     let mut max_pop = 0usize;
     let mut page_bounds: FastMap<u32, crate::models::Bounds> = FastMap::default();
@@ -602,10 +670,10 @@ fn check_split_line_rows(
             .into_iter()
             .filter(|&c| matches!(role(c), "TD" | "TH"))
         {
-            let col_span = span(c, b"ColSpan").max(1);
+            let col_span = table_span(model, c, b"ColSpan").max(1);
             let this_col = col;
             col = col.saturating_add(col_span);
-            if span(c, b"RowSpan") > 1 {
+            if table_span(model, c, b"RowSpan") > 1 {
                 has_rowspan = true;
             }
             if readable.is_blank(c) {
@@ -724,13 +792,13 @@ fn check_split_line_rows(
 /// Checks whether a table's column header row leaves multiple `TH` cells blank above populated
 /// columns while side-by-side non-table paragraphs immediately above the table supply those
 /// column headers (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+#[inline(never)]
 fn check_headers_outside_table(
     model: &StructureModel,
     pages: &[PageContent],
     readable: &Readable,
     table: usize,
     rows: &[usize],
-    span: impl Fn(usize, &'static [u8]) -> i64,
     collector: &mut IssueCollector,
 ) {
     if rows.len() < 2 {
@@ -749,7 +817,7 @@ fn check_headers_outside_table(
         .filter(|&c| matches!(role(c), "TD" | "TH"))
     {
         let width = i64::from(model.elements[cell].listings)
-            .saturating_mul(span(cell, b"ColSpan"))
+            .saturating_mul(table_span(model, cell, b"ColSpan"))
             .max(1);
         let is_th = role(cell) == "TH";
         let is_blank = readable.is_blank(cell);
@@ -797,7 +865,7 @@ fn check_headers_outside_table(
             .filter(|&c| matches!(role(c), "TD" | "TH"))
         {
             let width = i64::from(model.elements[cell].listings)
-                .saturating_mul(span(cell, b"ColSpan"))
+                .saturating_mul(table_span(model, cell, b"ColSpan"))
                 .max(1);
             if width == 1 && !readable.is_blank(cell) {
                 if let Some(b) = model.pages(cell).bounds_on(pg) {
@@ -1029,13 +1097,13 @@ fn cell_text_style(
 /// Checks whether a regular multi-column table with header cells uses two or more full-width bold
 /// spanning `TD` rows to label groups of regular-weight data rows instead of tagging them as `TH`
 /// (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+#[inline(never)]
 fn check_group_row_headers(
     model: &StructureModel,
     pages: &[PageContent],
     readable: &Readable,
     rows: &[usize],
     usual: i128,
-    span: impl Fn(usize, &'static [u8]) -> i64,
     collector: &mut IssueCollector,
 ) {
     if usual < 3 || rows.len() < 4 {
@@ -1060,8 +1128,8 @@ fn check_group_row_headers(
         }
         let td = cells[0];
         let col_span = i128::from(model.elements[td].listings)
-            .saturating_mul(i128::from(span(td, b"ColSpan")));
-        if col_span != usual || span(td, b"RowSpan") != 1 || readable.is_blank(td) {
+            .saturating_mul(i128::from(table_span(model, td, b"ColSpan")));
+        if col_span != usual || table_span(model, td, b"RowSpan") != 1 || readable.is_blank(td) {
             continue;
         }
         if !model.single_page(td) {
@@ -1149,13 +1217,13 @@ fn check_group_row_headers(
 /// Checks whether a headerless 2-column key-value table tags a full column of bold,
 /// colon-terminated row labels as `TD` instead of `TH` beside regular-weight data values
 /// (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+#[inline(never)]
 fn check_row_header_column(
     model: &StructureModel,
     pages: &[PageContent],
     readable: &Readable,
     rows: &[usize],
     usual: i128,
-    span: impl Fn(usize, &'static [u8]) -> i64,
     collector: &mut IssueCollector,
 ) {
     if usual != 2 || rows.len() < 3 {
@@ -1185,10 +1253,10 @@ fn check_row_header_column(
         let (left_td, right_td) = (cells[0], cells[1]);
         if model.elements[left_td].listings != 1
             || model.elements[right_td].listings != 1
-            || span(left_td, b"ColSpan") != 1
-            || span(left_td, b"RowSpan") != 1
-            || span(right_td, b"ColSpan") != 1
-            || span(right_td, b"RowSpan") != 1
+            || table_span(model, left_td, b"ColSpan") != 1
+            || table_span(model, left_td, b"RowSpan") != 1
+            || table_span(model, right_td, b"ColSpan") != 1
+            || table_span(model, right_td, b"RowSpan") != 1
         {
             return;
         }
@@ -1290,12 +1358,6 @@ fn check_table(
         }
     }
 
-    let span = |cell: usize, key: &'static [u8]| {
-        model
-            .owned_attribute(cell, "Table", key)
-            .and_then(|v| v.as_i64().ok())
-            .unwrap_or(1)
-    };
     let mut shape = TableShape::default();
     for (i, &r) in rows.iter().enumerate() {
         for c in kids_of(model, r)
@@ -1304,8 +1366,8 @@ fn check_table(
         {
             // Some producers list a merged cell once for each column it covers.
             let columns = i64::from(model.elements[c].listings);
-            let columns = columns.saturating_mul(span(c, b"ColSpan"));
-            shape.add_cell(i, span(c, b"RowSpan"), columns);
+            let columns = columns.saturating_mul(table_span(model, c, b"ColSpan"));
+            shape.add_cell(i, table_span(model, c, b"RowSpan"), columns);
         }
     }
     let (widths, usual, even_below) = shape.widths(rows.len());
@@ -1336,11 +1398,11 @@ fn check_table(
     if !rows.is_empty() && !irregular {
         if even_below {
             collector.record_pass_of("table-shape", UA_WCAG);
-            check_missing_row_span(model, readable, &rows, span, collector);
-            check_split_line_rows(model, pages, readable, table, &rows, span, collector);
-            check_headers_outside_table(model, pages, readable, table, &rows, span, collector);
-            check_group_row_headers(model, pages, readable, &rows, usual, span, collector);
-            check_row_header_column(model, pages, readable, &rows, usual, span, collector);
+            check_missing_row_span(model, readable, &rows, collector);
+            check_split_line_rows(model, pages, readable, table, &rows, collector);
+            check_headers_outside_table(model, pages, readable, table, &rows, collector);
+            check_group_row_headers(model, pages, readable, &rows, usual, collector);
+            check_row_header_column(model, pages, readable, &rows, usual, collector);
         } else {
             collector.add_element_issue(
                 model,
@@ -1354,11 +1416,14 @@ fn check_table(
     }
 
     let mut cells_in_rows: Vec<usize> = Vec::new();
-    let mut stack: Vec<usize> = model
-        .kid_elements(table)
-        .collect::<Vec<_>>()
-        .into_iter()
+    let mut stack: Vec<usize> = model.elements[table]
+        .kids
+        .iter()
         .rev()
+        .filter_map(|k| match *k {
+            Kid::Element(c) => Some(c),
+            Kid::Content(_) => None,
+        })
         .collect();
     while let Some(e) = stack.pop() {
         if role(e) == "Table" {
@@ -1367,7 +1432,11 @@ fn check_table(
         if matches!(role(e), "TD" | "TH") {
             cells_in_rows.push(e);
         }
-        stack.extend(model.kid_elements(e).collect::<Vec<_>>().into_iter().rev());
+        for k in model.elements[e].kids.iter().rev() {
+            if let Kid::Element(c) = *k {
+                stack.push(c);
+            }
+        }
     }
     let id_of = |cell: usize| {
         model
@@ -1442,7 +1511,7 @@ fn check_table(
         );
     }
     let mut by_place: Option<Option<HeaderPlaces>> = None;
-    let look = || header_places(model, readable, &rows, span);
+    let look = || header_places(model, readable, &rows);
     const NO_SCOPE: (&str, &str) = (
         "header-cells/no-scope",
         "Header cell does not say which cells it applies to (/Scope)",
@@ -1532,26 +1601,32 @@ fn check_table(
         );
     }
 
-    let mut cells: Vec<&str> = Vec::new();
-    let mut stack: Vec<usize> = model.elements[table].children.clone();
+    let (mut has_th, mut has_td) = (false, false);
+    stack.clear();
+    stack.extend_from_slice(&model.elements[table].children);
     while let Some(e) = stack.pop() {
         let r = role(e);
-        if r == "Table" || !crate::rules::document::STANDARD_TYPES.contains(&r) {
+        if r == "Table" || !crate::role_map::is_standard(r) {
             continue;
         }
-        if matches!(r, "TH" | "TD") {
-            cells.push(r);
+        if r == "TH" {
+            has_th = true;
+        } else if r == "TD" {
+            has_td = true;
         }
-        stack.extend(model.elements[e].children.iter().copied());
+        if has_th && has_td {
+            break;
+        }
+        stack.extend_from_slice(&model.elements[e].children);
     }
     let in_row = |&row: &usize| {
         let kids = kids_of(model, row).into_iter();
         kids.filter(|&c| matches!(role(c), "TD" | "TH")).count()
     };
     let widest = rows.iter().map(in_row).max().unwrap_or(0);
-    if cells.contains(&"TH") && cells.contains(&"TD") {
+    if has_th && has_td {
         collector.record_pass(&["quality"]);
-    } else if !cells.contains(&"TH") && widest > 0 && (rows.len() == 1 || widest == 1) {
+    } else if !has_th && widest > 0 && (rows.len() == 1 || widest == 1) {
         // A box around a text, or things that stand beside or below each other.
         let context = match (rows.len(), widest) {
             (1, 1) => "One cell".to_string(),
@@ -1710,6 +1785,17 @@ pub fn check_parent_tree(
             Some(_) => Item::Invalid,
         }
     };
+    type HolderKey = (
+        Option<u32>,
+        Option<lopdf::ObjectId>,
+        Option<lopdf::ObjectId>,
+    );
+    enum HolderState<'a> {
+        Skip,
+        NoKey,
+        HasKey(i64, Option<&'a Object>),
+    }
+    let mut last_holder: Option<(HolderKey, HolderState<'_>)> = None;
     for (index, element) in model.elements.iter().enumerate() {
         for kid in &element.kids {
             let Kid::Content(k) = *kid else { continue };
@@ -1723,33 +1809,58 @@ pub fn check_parent_tree(
                     stream,
                     mcid,
                 } if page.is_some() || page_obj.is_some() => {
-                    let holder = match stream {
-                        Some(id) => doc
-                            .get_object(id)
-                            .ok()
-                            .and_then(|o| o.as_stream().ok())
-                            .map(|s| &s.dict),
-                        None => page_obj
-                            .and_then(|id| doc.get_dictionary(id).ok())
-                            .or_else(|| {
-                                page.and_then(|p| {
-                                    ctx.pages
-                                        .get(&p)
-                                        .and_then(|&id| doc.get_dictionary(id).ok())
-                                })
-                            }),
+                    let cache_key = (page, page_obj, stream);
+                    let state = match &last_holder {
+                        Some((k, state)) if *k == cache_key => state,
+                        _ => {
+                            let holder = match stream {
+                                Some(id) => doc
+                                    .get_object(id)
+                                    .ok()
+                                    .and_then(|o| o.as_stream().ok())
+                                    .map(|s| &s.dict),
+                                None => page_obj
+                                    .and_then(|id| doc.get_dictionary(id).ok())
+                                    .or_else(|| {
+                                        page.and_then(|p| {
+                                            ctx.pages
+                                                .get(&p)
+                                                .and_then(|&id| doc.get_dictionary(id).ok())
+                                        })
+                                    }),
+                            };
+                            // When `/Pg` is not listed in `/Pages /Kids`, only validate if `/Pg`
+                            // resolves to a page dictionary linked to a `/Pages` node (`/Parent /Kids`),
+                            // matching `StructureModel::page_ref_state` (ISO 32000-1, 14.7.4.4).
+                            let computed = if page.is_none()
+                                && stream.is_none()
+                                && !holder.is_some_and(|d| {
+                                    get_dict_entry(doc, d, b"Parent")
+                                        .and_then(|p| crate::pdf_utils::get_dict(doc, p))
+                                        .is_some_and(|parent| parent.has(b"Kids"))
+                                }) {
+                                HolderState::Skip
+                            } else if let Some(key) = holder
+                                .and_then(|d| d.get_opt(b"StructParents"))
+                                .and_then(|v| v.as_i64().ok())
+                            {
+                                let entry = if has_tree {
+                                    match ctx.parent_tree_get(key) {
+                                        Some(Object::Reference(id)) => doc.get_object(*id).ok(),
+                                        other => other,
+                                    }
+                                } else {
+                                    None
+                                };
+                                HolderState::HasKey(key, entry)
+                            } else {
+                                HolderState::NoKey
+                            };
+                            last_holder = Some((cache_key, computed));
+                            &last_holder.as_ref().unwrap().1
+                        }
                     };
-                    // When `/Pg` is not listed in `/Pages /Kids`, only validate if `/Pg`
-                    // resolves to a page dictionary linked to a `/Pages` node (`/Parent /Kids`),
-                    // matching `StructureModel::page_ref_state` (ISO 32000-1, 14.7.4.4).
-                    if page.is_none()
-                        && stream.is_none()
-                        && !holder.is_some_and(|d| {
-                            get_dict_entry(doc, d, b"Parent")
-                                .and_then(|p| crate::pdf_utils::get_dict(doc, p))
-                                .is_some_and(|parent| parent.has(b"Kids"))
-                        })
-                    {
+                    if matches!(state, HolderState::Skip) {
                         continue;
                     }
                     // ISO 32000-1, Table 322: /ParentTree is required when any structure element
@@ -1764,32 +1875,29 @@ pub fn check_parent_tree(
                             crate::models::Occurrence::document(),
                         );
                     }
-                    let Some(key) = holder
-                        .and_then(|d| d.get_opt(b"StructParents"))
-                        .and_then(|v| v.as_i64().ok())
-                    else {
-                        let page_key = if page.is_some() {
-                            (page, None)
-                        } else {
-                            (None, page_obj)
-                        };
-                        if pages_without.insert(page_key) {
-                            report(
-                                collector,
-                                index,
-                                "page-key-missing",
-                                "Page with tagged content has no /StructParents key",
-                            );
+                    let (key, entry) = match *state {
+                        HolderState::HasKey(key, entry) => (key, entry),
+                        HolderState::NoKey => {
+                            let page_key = if page.is_some() {
+                                (page, None)
+                            } else {
+                                (None, page_obj)
+                            };
+                            if pages_without.insert(page_key) {
+                                report(
+                                    collector,
+                                    index,
+                                    "page-key-missing",
+                                    "Page with tagged content has no /StructParents key",
+                                );
+                            }
+                            continue;
                         }
-                        continue;
+                        HolderState::Skip => continue,
                     };
                     if !has_tree {
                         continue;
                     }
-                    let entry = match ctx.parent_tree_get(key) {
-                        Some(Object::Reference(id)) => doc.get_object(*id).ok(),
-                        other => other,
-                    };
                     match entry {
                         None | Some(Object::Null) => {
                             if keys_without.insert(key) {
