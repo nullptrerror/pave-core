@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **742**
+Total fixtures: **744**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -313,6 +313,8 @@ Total fixtures: **742**
 | `pdfs/heading-text-list-sections.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, with bold numbered section headings tagged as multi-item list items wrapping nested sub-section lists, including a regular-weight prefix separated by a tab gap and a child without a space after its dot |
 | `pdfs/heading-text-list-unheaded.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | no heading, with a bold single-item list directly above a table and one with a trailing empty list item |
 | `pdfs/heading-text-long.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a level-2 heading that holds a paragraph of 260 characters |
+| `pdfs/heading-text-masthead-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for masthead title splitting: a drop cap beside body text, a large phrase with a narrow gap to inline text, and a same-size two-column row in one element |
+| `pdfs/heading-text-masthead-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose large bold page-1 masthead title sits on the same horizontal band as smaller disjoint agency text in one container element |
 | `pdfs/heading-text-no-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings of level 1 in the size of the first one, and one that is smaller |
 | `pdfs/heading-text-not-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph in the size of the only level-3 heading before it, and after two level-2 headings: paragraphs that are larger, partly smaller, a number, and long, and a caption, in the size of the headings |
 | `pdfs/heading-text-not-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | bold lines in an element that are no headings: the start of a sentence, its end, a name with its address, a label, the first row of a table without tags, and the first words of an item |
