@@ -5,10 +5,11 @@
 //! blank elements, links without a name, and images and shapes that no text stands for.
 
 use crate::collector::IssueCollector;
-use crate::content_model::{union_all, Leaf, LeafKind, Mark, PageContent};
+use crate::content_model::{union, union_all, Leaf, LeafKind, Mark, PageContent};
 use crate::context::ValidationContext;
 use crate::fasthash::FastMap;
 use crate::models::{Bounds, Occurrence};
+use crate::packed::PageKeySlots;
 use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, get_str};
 use crate::render::image::Transparent;
 use crate::rules::annotations::{is_type, link_address, shown_on_page};
@@ -386,6 +387,7 @@ pub fn check_readable(
     check_tagged_images(ctx, model, pages, readable, collector);
     let is_told = check_drawn_text(model, pages, readable, collector);
     check_tagged_drawings(model, pages, readable, &is_told, collector);
+    check_drawn_checkboxes(ctx, model, pages, readable, collector);
 }
 
 /// Structure types whose elements should hold text.
@@ -957,5 +959,1103 @@ fn check_tagged_drawings(
                 .in_element(lines.first)
                 .about(about),
         );
+    }
+}
+
+const CB_STROKE_ALPHA: usize = 0;
+const CB_STROKE_COLOR: usize = 1;
+const CB_FILL_ALPHA: usize = 2;
+const CB_FILL_COLOR: usize = 3;
+const CB_CLIP_BOUNDS: usize = 4;
+const CB_SUBPATHS: usize = 5;
+const CB_STROKE_SUBPATHS: usize = 6;
+const CB_PATH_KEYS: &[&str] = &[
+    "strokeAlpha",
+    "strokeColor",
+    "fillAlpha",
+    "fillColor",
+    "clipBounds",
+    "subpaths",
+    "strokeSubpaths",
+];
+
+fn cb_color_is_white(rgb: [f64; 3]) -> bool {
+    rgb[0] >= 0.96 && rgb[1] >= 0.96 && rgb[2] >= 0.96
+}
+
+fn cb_clip_bounds(raw: Bounds, clip: Option<Bounds>, page_box: Option<Bounds>) -> Option<Bounds> {
+    let mut b = raw.in_order();
+    if let Some(c) = clip {
+        b.left = b.left.max(c.left);
+        b.right = b.right.min(c.right);
+        b.bottom = b.bottom.max(c.bottom);
+        b.top = b.top.min(c.top);
+    }
+    if let Some(pb) = page_box {
+        b.left = b.left.max(pb.left);
+        b.right = b.right.min(pb.right);
+        b.bottom = b.bottom.max(pb.bottom);
+        b.top = b.top.min(pb.top);
+    }
+    (b.is_finite() && b.right > b.left && b.top > b.bottom).then_some(b)
+}
+
+/// Whether `outer` and `inner` are concentric axis-aligned 4-corner squares forming a hollow
+/// checkbox frame drawn by even-odd/nonzero cutout fill (`f` / `f*`).
+fn is_hollow_square_pair(
+    outer_pts: &[[f64; 2]],
+    outer_b: Bounds,
+    inner_pts: &[[f64; 2]],
+    inner_b: Bounds,
+) -> bool {
+    if !is_square_frame_points(outer_pts, outer_b) {
+        return false;
+    }
+    let n = inner_pts.len();
+    if !(4..=5).contains(&n) {
+        return false;
+    }
+    let (ow, oh) = (outer_b.width(), outer_b.height());
+    let (iw, ih) = (inner_b.width(), inner_b.height());
+    if iw < 0.45 * ow || ih < 0.45 * oh {
+        return false;
+    }
+    let dl = inner_b.left - outer_b.left;
+    let dr = outer_b.right - inner_b.right;
+    let db = inner_b.bottom - outer_b.bottom;
+    let dt = outer_b.top - inner_b.top;
+    let max_wall = (0.25 * ow.min(oh)).min(2.8);
+    if dl < 0.25
+        || dr < 0.25
+        || db < 0.25
+        || dt < 0.25
+        || dl > max_wall
+        || dr > max_wall
+        || db > max_wall
+        || dt > max_wall
+    {
+        return false;
+    }
+    let tol = (0.15 * iw.min(ih)).max(0.75);
+    let mut corners = 0u8;
+    for &[x, y] in inner_pts {
+        let near_l = (x - inner_b.left).abs() <= tol;
+        let near_r = (x - inner_b.right).abs() <= tol;
+        let near_b = (y - inner_b.bottom).abs() <= tol;
+        let near_t = (y - inner_b.top).abs() <= tol;
+        let bit = match (near_l, near_r, near_b, near_t) {
+            (true, false, true, false) => 1u8,
+            (true, false, false, true) => 2u8,
+            (false, true, true, false) => 4u8,
+            (false, true, false, true) => 8u8,
+            _ => return false,
+        };
+        corners |= bit;
+    }
+    corners == 0b1111
+}
+
+/// Whether `pts` forms an axis-aligned 4-corner rectangle/square outline (not a diagonal line,
+/// triangle, or open hook).
+fn is_square_frame_points(pts: &[[f64; 2]], bounds: Bounds) -> bool {
+    let n = pts.len();
+    if !(4..=5).contains(&n) {
+        return false;
+    }
+    let w = bounds.width();
+    let h = bounds.height();
+    if !(5.0..=22.0).contains(&w) || !(5.0..=22.0).contains(&h) || w < 0.75 * h || w > 1.35 * h {
+        return false;
+    }
+    let tol = (0.15 * w.min(h)).max(0.75);
+    let mut corners = 0u8;
+    for &[x, y] in pts {
+        let near_l = (x - bounds.left).abs() <= tol;
+        let near_r = (x - bounds.right).abs() <= tol;
+        let near_b = (y - bounds.bottom).abs() <= tol;
+        let near_t = (y - bounds.top).abs() <= tol;
+        let bit = match (near_l, near_r, near_b, near_t) {
+            (true, false, true, false) => 1u8,
+            (true, false, false, true) => 2u8,
+            (false, true, true, false) => 4u8,
+            (false, true, false, true) => 8u8,
+            _ => return false,
+        };
+        corners |= bit;
+    }
+    if corners != 0b1111 {
+        return false;
+    }
+    for pair in pts.windows(2) {
+        let dx = (pair[1][0] - pair[0][0]).abs();
+        let dy = (pair[1][1] - pair[0][1]).abs();
+        if dx > tol && dy > tol {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_checkbox_block_role(role: &str) -> bool {
+    matches!(
+        role,
+        "P" | "H"
+            | "H1"
+            | "H2"
+            | "H3"
+            | "H4"
+            | "H5"
+            | "H6"
+            | "TD"
+            | "TH"
+            | "LBody"
+            | "LI"
+            | "Caption"
+            | "Note"
+            | "Quote"
+            | "BlockQuote"
+    )
+}
+
+/// Enclosing block element for an inline tagged drawing leaf, skipping `Figure`/`Formula`/`Form`/`Lbl`
+/// and any element or ancestor with `/Alt` or `/ActualText`.
+fn checkbox_block_owner(model: &StructureModel, readable: &Readable, leaf: &Leaf) -> Option<usize> {
+    let start = leaf.marks.iter().rposition(|m| m.mcid.is_some())?;
+    if !matches!(
+        Replacement::of(&leaf.marks[start..]),
+        Replacement::Nothing { alt: false }
+    ) {
+        return None;
+    }
+    let owner = model.index_of(leaf.marks[start].owner.as_deref()?)?;
+    if readable.stands_for[owner] != 0 {
+        return None;
+    }
+    let mut block = None;
+    for elem in std::iter::once(owner).chain(model.ancestors(owner)) {
+        let role = model.elements[elem].mapped.as_str();
+        if matches!(role, "Figure" | "Formula" | "Form" | "Lbl") || readable.stands_for[elem] != 0 {
+            return None;
+        }
+        if block.is_none() && is_checkbox_block_role(role) {
+            block = Some(elem);
+        }
+    }
+    let block = block?;
+    readable.has(block, TEXT).then_some(block)
+}
+
+#[derive(Clone, Copy)]
+struct CheckboxFrame {
+    block: usize,
+    leaf_idx: usize,
+    subpath_idx: usize,
+    bounds: Bounds,
+    checked: bool,
+    /// When reconstructed from 4 separate stroked edge segments, the 4 leaf indices to ignore as marks.
+    edge_leaves: [Option<usize>; 4],
+}
+
+struct MarkPath {
+    leaf_idx: usize,
+    subpath_idx: usize,
+    bounds: Bounds,
+    is_stroked: bool,
+    is_filled: bool,
+    is_square_frame: bool,
+    /// Up to 16 vertices on the stack for diagonal/interior-segment verification.
+    pts: [[f64; 2]; 16],
+    pts_len: usize,
+}
+
+fn collect_small_pts<const N: usize>(
+    pts_iter: impl Iterator<Item = [f64; 2]>,
+) -> Option<([[f64; 2]; N], usize, Bounds)> {
+    let mut arr = [[0.0f64; 2]; N];
+    let mut len = 0usize;
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for p in pts_iter {
+        if len >= N {
+            return None;
+        }
+        arr[len] = p;
+        len += 1;
+        min_x = min_x.min(p[0]);
+        min_y = min_y.min(p[1]);
+        max_x = max_x.max(p[0]);
+        max_y = max_y.max(p[1]);
+    }
+    if len < 2 {
+        return None;
+    }
+    Some((arr, len, Bounds::new(min_x, min_y, max_x, max_y)))
+}
+
+fn collect_mark_pts(
+    pts_iter: impl Iterator<Item = [f64; 2]>,
+) -> Option<([[f64; 2]; 16], usize, Bounds)> {
+    let mut arr = [[0.0f64; 2]; 16];
+    let mut len = 0usize;
+    let mut total = 0usize;
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for p in pts_iter {
+        if len < 16 {
+            arr[len] = p;
+            len += 1;
+        }
+        total += 1;
+        min_x = min_x.min(p[0]);
+        min_y = min_y.min(p[1]);
+        max_x = max_x.max(p[0]);
+        max_y = max_y.max(p[1]);
+    }
+    if total < 2 {
+        return None;
+    }
+    Some((arr, len, Bounds::new(min_x, min_y, max_x, max_y)))
+}
+
+fn page_widget_rects(ctx: &ValidationContext, page_number: u32) -> Vec<Bounds> {
+    let doc = ctx.doc;
+    let Some(&page_id) = ctx.pages.get(&page_number) else {
+        return Vec::new();
+    };
+    let Some(page_dict) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
+        return Vec::new();
+    };
+    let mut rects = Vec::new();
+    for item in ctx.page_annotations(page_dict) {
+        let Some(annot) = get_dict(doc, item) else {
+            continue;
+        };
+        if !is_type(doc, annot, b"Widget") || !shown_on_page(ctx, annot, page_id) {
+            continue;
+        }
+        if let Some(r) = get_dict_entry(doc, annot, b"Rect").and_then(|o| get_rect_resolved(doc, o))
+        {
+            let b = Bounds::new(r[0], r[1], r[2], r[3]).in_order();
+            if b.is_finite() && b.width() > 0.0 && b.height() > 0.0 {
+                rects.push(b);
+            }
+        }
+    }
+    rects
+}
+
+fn mark_checks_frame(mark: &MarkPath, frame: &CheckboxFrame) -> bool {
+    if mark.leaf_idx == frame.leaf_idx && mark.subpath_idx == frame.subpath_idx {
+        return false;
+    }
+    if frame.edge_leaves.contains(&Some(mark.leaf_idx)) {
+        return false;
+    }
+    let f = frame.bounds;
+    let (w, h) = (f.width(), f.height());
+    let mb = mark.bounds;
+    if mb.left < f.left - 0.25 * w
+        || mb.bottom < f.bottom - 0.25 * h
+        || mb.right > f.right + 0.35 * w
+        || mb.top > f.top + 0.35 * h
+    {
+        return false;
+    }
+    let (mw, mh) = (mb.width(), mb.height());
+    if mw < 0.25 * w || mh < 0.25 * h {
+        return false;
+    }
+    let inner = Bounds::new(
+        f.left + 0.20 * w,
+        f.bottom + 0.20 * h,
+        f.right - 0.20 * w,
+        f.top - 0.20 * h,
+    );
+    let overlaps_inner = mb.right > inner.left
+        && mb.left < inner.right
+        && mb.top > inner.bottom
+        && mb.bottom < inner.top;
+    if !overlaps_inner {
+        return false;
+    }
+    let strictly_inside = mb.left >= f.left + 0.08 * w
+        && mb.right <= f.right - 0.08 * w
+        && mb.bottom >= f.bottom + 0.08 * h
+        && mb.top <= f.top - 0.08 * h;
+    let pts = &mark.pts[..mark.pts_len];
+    if mark.is_stroked && !mark.is_square_frame {
+        if strictly_inside {
+            return true;
+        }
+        // Check for a diagonal or interior stroke segment (e.g. X or checkmark).
+        let diag_tol_x = 0.15 * w;
+        let diag_tol_y = 0.15 * h;
+        for pair in pts.windows(2) {
+            let dx = (pair[1][0] - pair[0][0]).abs();
+            let dy = (pair[1][1] - pair[0][1]).abs();
+            let mx = 0.5 * (pair[0][0] + pair[1][0]);
+            let my = 0.5 * (pair[0][1] + pair[1][1]);
+            let mid_in =
+                mx >= inner.left && mx <= inner.right && my >= inner.bottom && my <= inner.top;
+            if dx > diag_tol_x && dy > diag_tol_y && mid_in {
+                return true;
+            }
+        }
+    }
+    if mark.is_filled {
+        if strictly_inside {
+            return true;
+        }
+        if !mark.is_square_frame && pts.len() >= 3 && mw >= 0.30 * w && mh >= 0.30 * h {
+            return true;
+        }
+    }
+    false
+}
+
+/// `drawn-checkbox` (Quality): stroked or hollow square check boxes drawn as inline shapes inside
+/// a tagged text element (without a form widget, `Figure`, `/Alt`, or `/ActualText`), where at
+/// least one box is visually checked and a sibling box is unchecked, leave assistive technology
+/// unable to report which option is selected.
+fn check_drawn_checkboxes(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    let any_candidate_elem = model.elements.iter().enumerate().any(|(i, e)| {
+        is_checkbox_block_role(e.mapped.as_str())
+            && readable.has(i, TEXT)
+            && readable.has(i, SHAPES)
+            && readable.stands_for[i] == 0
+    });
+    if !any_candidate_elem {
+        return;
+    }
+
+    for page in pages {
+        if page.leaves.is_empty() {
+            continue;
+        }
+        let page_box = page.crop_box.or(page.media_box).map(Bounds::in_order);
+        let mut slots = PageKeySlots::new(CB_PATH_KEYS);
+        let mut frames: Vec<CheckboxFrame> = Vec::new();
+        // Hollow cutout subpaths `(leaf_idx, outer_sub_idx, inner_sub_idx)` so pass 2 does not
+        // mistake a cutout hole for a filled check mark.
+        let mut hollow_excluded: Vec<(usize, usize)> = Vec::new();
+        struct EdgeSeg {
+            block: usize,
+            leaf_idx: usize,
+            horizontal: bool,
+            coord: f64,
+            min_p: f64,
+            max_p: f64,
+        }
+        let mut edges: Vec<EdgeSeg> = Vec::new();
+        let mut last_marks: Option<(*const Arc<Mark>, Option<usize>)> = None;
+
+        // Pass 1: collect candidate checkbox frames ONLY from path leaves owned by eligible
+        // text-bearing block elements, without heap allocations per subpath.
+        for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
+            if leaf.kind != LeafKind::Path || leaf.artifact || !is_shown(leaf) {
+                continue;
+            }
+            let op = leaf.operator.as_deref().unwrap_or("");
+            let is_stroke_op = matches!(op, "S" | "s" | "B" | "B*" | "b" | "b*");
+            let is_fill_op = matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+            if !is_stroke_op && !is_fill_op {
+                continue;
+            }
+            let marks_ptr = leaf.marks.as_ptr();
+            let block = match last_marks {
+                Some((ptr, cached)) if ptr == marks_ptr => cached,
+                _ => {
+                    let resolved = checkbox_block_owner(model, readable, leaf);
+                    last_marks = Some((marks_ptr, resolved));
+                    resolved
+                }
+            };
+            let Some(block) = block else {
+                continue;
+            };
+            let strokes = is_stroke_op
+                && slots.get_f64(&leaf.raw, CB_STROKE_ALPHA).unwrap_or(1.0) > 0.1
+                && !slots
+                    .get_rgb(&leaf.raw, CB_STROKE_COLOR)
+                    .is_some_and(cb_color_is_white);
+            let fills = is_fill_op
+                && slots.get_f64(&leaf.raw, CB_FILL_ALPHA).unwrap_or(1.0) > 0.1
+                && !slots
+                    .get_rgb(&leaf.raw, CB_FILL_COLOR)
+                    .is_some_and(cb_color_is_white);
+            if !strokes && !fills {
+                continue;
+            }
+            let clip = slots
+                .get_rect(&leaf.raw, CB_CLIP_BOUNDS)
+                .map(|r| Bounds::new(r[0], r[1], r[2], r[3]).in_order());
+
+            let push_frame = |frames: &mut Vec<CheckboxFrame>,
+                              sub_idx: usize,
+                              area: Bounds,
+                              edge_leaves: [Option<usize>; 4]| {
+                let dup = frames.iter().any(|existing| {
+                    existing.block == block
+                        && (existing.bounds.left - area.left).abs() <= 1.5
+                        && (existing.bounds.right - area.right).abs() <= 1.5
+                        && (existing.bounds.bottom - area.bottom).abs() <= 1.5
+                        && (existing.bounds.top - area.top).abs() <= 1.5
+                });
+                if !dup {
+                    frames.push(CheckboxFrame {
+                        block,
+                        leaf_idx,
+                        subpath_idx: sub_idx,
+                        bounds: area,
+                        checked: false,
+                        edge_leaves,
+                    });
+                }
+            };
+
+            let mut sub_counter = 0usize;
+            let mut saw_stroke_subs = false;
+            if strokes {
+                if let Some(paths) = slots
+                    .encoded(&leaf.raw, CB_STROKE_SUBPATHS)
+                    .and_then(|b| crate::leafcode::View::new(b).packed_subpaths())
+                {
+                    saw_stroke_subs = true;
+                    for pts_iter in paths {
+                        let sub_idx = sub_counter;
+                        sub_counter += 1;
+                        let Some((pts_arr, len, raw_area)) = collect_small_pts::<5>(pts_iter)
+                        else {
+                            continue;
+                        };
+                        let pts = &pts_arr[..len];
+                        let mut area = raw_area.in_order();
+                        if let Some(c) = clip {
+                            area.left = area.left.max(c.left);
+                            area.right = area.right.min(c.right);
+                            area.bottom = area.bottom.max(c.bottom);
+                            area.top = area.top.min(c.top);
+                        }
+                        if let Some(pb) = page_box {
+                            area.left = area.left.max(pb.left);
+                            area.right = area.right.min(pb.right);
+                            area.bottom = area.bottom.max(pb.bottom);
+                            area.top = area.top.min(pb.top);
+                        }
+                        if !area.is_finite() || area.width() > 28.0 || area.height() > 28.0 {
+                            continue;
+                        }
+                        if len == 2 {
+                            let dx = (pts[1][0] - pts[0][0]).abs();
+                            let dy = (pts[1][1] - pts[0][1]).abs();
+                            if dy <= 0.6 && (5.0..=22.0).contains(&dx) {
+                                edges.push(EdgeSeg {
+                                    block,
+                                    leaf_idx,
+                                    horizontal: true,
+                                    coord: 0.5 * (pts[0][1] + pts[1][1]),
+                                    min_p: pts[0][0].min(pts[1][0]),
+                                    max_p: pts[0][0].max(pts[1][0]),
+                                });
+                            } else if dx <= 0.6 && (5.0..=22.0).contains(&dy) {
+                                edges.push(EdgeSeg {
+                                    block,
+                                    leaf_idx,
+                                    horizontal: false,
+                                    coord: 0.5 * (pts[0][0] + pts[1][0]),
+                                    min_p: pts[0][1].min(pts[1][1]),
+                                    max_p: pts[0][1].max(pts[1][1]),
+                                });
+                            }
+                            continue;
+                        }
+                        if area.right > area.left
+                            && area.top > area.bottom
+                            && is_square_frame_points(pts, area)
+                        {
+                            push_frame(&mut frames, sub_idx, area, [None; 4]);
+                        }
+                    }
+                }
+            }
+            if fills || (strokes && !saw_stroke_subs) {
+                if let Some(paths) = slots
+                    .encoded(&leaf.raw, CB_SUBPATHS)
+                    .and_then(|b| crate::leafcode::View::new(b).packed_subpaths())
+                {
+                    let mut filled_subs: Vec<(usize, [[f64; 2]; 5], usize, Bounds)> = Vec::new();
+                    for pts_iter in paths {
+                        let sub_idx = sub_counter;
+                        sub_counter += 1;
+                        let Some((pts_arr, len, raw_area)) = collect_small_pts::<5>(pts_iter)
+                        else {
+                            continue;
+                        };
+                        let Some(area) = cb_clip_bounds(raw_area, clip, page_box) else {
+                            continue;
+                        };
+                        if area.width() > 28.0 || area.height() > 28.0 {
+                            continue;
+                        }
+                        let is_stroked = strokes && !saw_stroke_subs;
+                        if is_stroked && is_square_frame_points(&pts_arr[..len], area) {
+                            push_frame(&mut frames, sub_idx, area, [None; 4]);
+                        }
+                        if fills && (4..=5).contains(&len) && filled_subs.len() < 64 {
+                            filled_subs.push((sub_idx, pts_arr, len, area));
+                        }
+                    }
+                    if filled_subs.len() >= 2 {
+                        for (i, (sub_i, pts_i, len_i, b_i)) in filled_subs.iter().enumerate() {
+                            for (j, (sub_j, pts_j, len_j, b_j)) in filled_subs.iter().enumerate() {
+                                if i == j {
+                                    continue;
+                                }
+                                if is_hollow_square_pair(
+                                    &pts_i[..*len_i],
+                                    *b_i,
+                                    &pts_j[..*len_j],
+                                    *b_j,
+                                ) {
+                                    push_frame(&mut frames, *sub_i, *b_i, [None; 4]);
+                                    hollow_excluded.push((leaf_idx, *sub_i));
+                                    hollow_excluded.push((leaf_idx, *sub_j));
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Assemble 4-segment stroked boxes inside the same block (e.g. top+bottom+left+right lines).
+        if edges.len() >= 4 && edges.len() <= 512 {
+            let tol = 1.2;
+            for (i, e_bot) in edges.iter().enumerate() {
+                if !e_bot.horizontal {
+                    continue;
+                }
+                let w = e_bot.max_p - e_bot.min_p;
+                for (j, e_top) in edges.iter().enumerate() {
+                    if j == i
+                        || !e_top.horizontal
+                        || e_top.block != e_bot.block
+                        || e_top.coord <= e_bot.coord + 4.5
+                    {
+                        continue;
+                    }
+                    let h = e_top.coord - e_bot.coord;
+                    if !(5.0..=22.0).contains(&h)
+                        || w < 0.75 * h
+                        || w > 1.35 * h
+                        || (e_top.min_p - e_bot.min_p).abs() > tol
+                        || (e_top.max_p - e_bot.max_p).abs() > tol
+                    {
+                        continue;
+                    }
+                    let left_e = edges.iter().find(|e| {
+                        !e.horizontal
+                            && e.block == e_bot.block
+                            && (e.coord - e_bot.min_p).abs() <= tol
+                            && (e.min_p - e_bot.coord).abs() <= tol
+                            && (e.max_p - e_top.coord).abs() <= tol
+                    });
+                    let right_e = edges.iter().find(|e| {
+                        !e.horizontal
+                            && e.block == e_bot.block
+                            && (e.coord - e_bot.max_p).abs() <= tol
+                            && (e.min_p - e_bot.coord).abs() <= tol
+                            && (e.max_p - e_top.coord).abs() <= tol
+                    });
+                    if let (Some(le), Some(re)) = (left_e, right_e) {
+                        let area = Bounds::new(e_bot.min_p, e_bot.coord, e_bot.max_p, e_top.coord);
+                        let dup = frames.iter().any(|existing| {
+                            existing.block == e_bot.block
+                                && (existing.bounds.left - area.left).abs() <= 1.5
+                                && (existing.bounds.right - area.right).abs() <= 1.5
+                                && (existing.bounds.bottom - area.bottom).abs() <= 1.5
+                                && (existing.bounds.top - area.top).abs() <= 1.5
+                        });
+                        if !dup {
+                            frames.push(CheckboxFrame {
+                                block: e_bot.block,
+                                leaf_idx: e_bot.leaf_idx,
+                                subpath_idx: usize::MAX,
+                                bounds: area,
+                                checked: false,
+                                edge_leaves: [
+                                    Some(e_bot.leaf_idx),
+                                    Some(e_top.leaf_idx),
+                                    Some(le.leaf_idx),
+                                    Some(re.leaf_idx),
+                                ],
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        if frames.len() < 2 {
+            continue;
+        }
+
+        // Drop frames covered by interactive `/Widget` annotations.
+        let widgets = page_widget_rects(ctx, page.page_number);
+        if !widgets.is_empty() {
+            frames.retain(|f| {
+                let cx = 0.5 * (f.bounds.left + f.bounds.right);
+                let cy = 0.5 * (f.bounds.bottom + f.bounds.top);
+                let f_area = (f.bounds.width() * f.bounds.height()).max(1.0);
+                !widgets.iter().any(|w| {
+                    let center_in = cx >= w.left - 2.0
+                        && cx <= w.right + 2.0
+                        && cy >= w.bottom - 2.0
+                        && cy <= w.top + 2.0;
+                    if center_in {
+                        return true;
+                    }
+                    let ox = (f.bounds.right.min(w.right) - f.bounds.left.max(w.left)).max(0.0);
+                    let oy = (f.bounds.top.min(w.top) - f.bounds.bottom.max(w.bottom)).max(0.0);
+                    ox * oy >= 0.35 * f_area
+                })
+            });
+        }
+        if frames.len() < 2 {
+            continue;
+        }
+
+        // Collect visible text runs on the page to verify adjacent text and exclude boxed glyphs.
+        struct TextSpan {
+            block: Option<usize>,
+            bounds: Bounds,
+            has_letter: bool,
+        }
+        let mut text_spans: Vec<TextSpan> = Vec::new();
+        let mut glyph_centers: Vec<[f64; 2]> = Vec::new();
+        let mut last_text_marks: Option<(*const Arc<Mark>, Option<usize>)> = None;
+        for leaf in &page.leaves {
+            if leaf.kind != LeafKind::Text || leaf.artifact || !is_shown(leaf) {
+                continue;
+            }
+            let ptr = leaf.marks.as_ptr();
+            let block = match last_text_marks {
+                Some((p, cached)) if p == ptr => cached,
+                _ => {
+                    let resolved = checkbox_block_owner(model, readable, leaf);
+                    last_text_marks = Some((ptr, resolved));
+                    resolved
+                }
+            };
+            for i in 0..leaf.string_count() {
+                let Some(glyphs) = leaf.strings.get(i) else {
+                    continue;
+                };
+                let mut has_non_ws = false;
+                let mut has_letter = false;
+                for g in glyphs {
+                    if !g.is_blank() {
+                        has_non_ws = true;
+                        if g.text
+                            .as_deref()
+                            .is_some_and(|t| t.chars().any(char::is_alphabetic))
+                        {
+                            has_letter = true;
+                        }
+                    }
+                }
+                if !has_non_ws {
+                    continue;
+                }
+                if let Some(b) = leaf.bounds(i).map(Bounds::in_order) {
+                    if b.is_finite() && b.width() > 0.0 && b.height() > 0.0 {
+                        text_spans.push(TextSpan {
+                            block,
+                            bounds: b,
+                            has_letter,
+                        });
+                    }
+                }
+                if let Some(boxes) = leaf.glyph_rects.get(i) {
+                    for (g, cell) in glyphs.iter().zip(boxes) {
+                        if g.is_blank() {
+                            continue;
+                        }
+                        let c = cell.in_order();
+                        if c.is_finite() {
+                            glyph_centers
+                                .push([0.5 * (c.left + c.right), 0.5 * (c.bottom + c.top)]);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Reject frames that enclose a text glyph or lack compatible adjacent text in the same block.
+        frames.retain(|f| {
+            let b = f.bounds;
+            let (w, h) = (b.width(), b.height());
+            let has_glyph_inside = glyph_centers.iter().any(|&[cx, cy]| {
+                cx > b.left + 0.1 * w
+                    && cx < b.right - 0.1 * w
+                    && cy > b.bottom + 0.1 * h
+                    && cy < b.top - 0.1 * h
+            });
+            if has_glyph_inside {
+                return false;
+            }
+            text_spans.iter().any(|ts| {
+                if ts.block != Some(f.block) || !ts.has_letter {
+                    return false;
+                }
+                let th = ts.bounds.height();
+                if th < 6.0 || h < 0.55 * th || h > 2.2 * th {
+                    return false;
+                }
+                let vov = b.top.min(ts.bounds.top) - b.bottom.max(ts.bounds.bottom);
+                if vov < 0.35 * h.min(th) {
+                    return false;
+                }
+                let gap = (ts.bounds.left - b.right).max(b.left - ts.bounds.right);
+                (-2.0..=4.0 * h).contains(&gap)
+            })
+        });
+        if frames.len() < 2 {
+            continue;
+        }
+
+        // Pass 2: collect nearby interior check marks ONLY on pages with >= 2 surviving frames.
+        let mut frames_bbox = frames[0].bounds;
+        for f in &frames[1..] {
+            frames_bbox = union(Some(frames_bbox), f.bounds).unwrap_or(frames_bbox);
+        }
+        let search_bbox = Bounds::new(
+            frames_bbox.left - 10.0,
+            frames_bbox.bottom - 10.0,
+            frames_bbox.right + 10.0,
+            frames_bbox.top + 10.0,
+        );
+        let mut marks: Vec<MarkPath> = Vec::new();
+        for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
+            if leaf.kind != LeafKind::Path || leaf.artifact || !is_shown(leaf) {
+                continue;
+            }
+            if let Some(u) = leaf.union().map(Bounds::in_order) {
+                if u.right < search_bbox.left
+                    || u.left > search_bbox.right
+                    || u.top < search_bbox.bottom
+                    || u.bottom > search_bbox.top
+                {
+                    continue;
+                }
+            }
+            let op = leaf.operator.as_deref().unwrap_or("");
+            let strokes = matches!(op, "S" | "s" | "B" | "B*" | "b" | "b*")
+                && slots.get_f64(&leaf.raw, CB_STROKE_ALPHA).unwrap_or(1.0) > 0.1
+                && !slots
+                    .get_rgb(&leaf.raw, CB_STROKE_COLOR)
+                    .is_some_and(cb_color_is_white);
+            let fills = matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*")
+                && slots.get_f64(&leaf.raw, CB_FILL_ALPHA).unwrap_or(1.0) > 0.1
+                && !slots
+                    .get_rgb(&leaf.raw, CB_FILL_COLOR)
+                    .is_some_and(cb_color_is_white);
+            if !strokes && !fills {
+                continue;
+            }
+            let clip = slots
+                .get_rect(&leaf.raw, CB_CLIP_BOUNDS)
+                .map(|r| Bounds::new(r[0], r[1], r[2], r[3]).in_order());
+            let mut sub_counter = 0usize;
+            let mut saw_stroke_subs = false;
+            if strokes {
+                if let Some(paths) = slots
+                    .encoded(&leaf.raw, CB_STROKE_SUBPATHS)
+                    .and_then(|b| crate::leafcode::View::new(b).packed_subpaths())
+                {
+                    saw_stroke_subs = true;
+                    for pts_iter in paths {
+                        let sub_idx = sub_counter;
+                        sub_counter += 1;
+                        let Some((pts, pts_len, raw_area)) = collect_mark_pts(pts_iter) else {
+                            continue;
+                        };
+                        let Some(area) = cb_clip_bounds(raw_area, clip, page_box) else {
+                            continue;
+                        };
+                        if area.width() > 28.0 || area.height() > 28.0 {
+                            continue;
+                        }
+                        let sq = is_square_frame_points(&pts[..pts_len], area);
+                        marks.push(MarkPath {
+                            leaf_idx,
+                            subpath_idx: sub_idx,
+                            bounds: area,
+                            is_stroked: true,
+                            is_filled: fills && !strokes,
+                            is_square_frame: sq,
+                            pts,
+                            pts_len,
+                        });
+                    }
+                }
+            }
+            if fills || (strokes && !saw_stroke_subs) {
+                if let Some(paths) = slots
+                    .encoded(&leaf.raw, CB_SUBPATHS)
+                    .and_then(|b| crate::leafcode::View::new(b).packed_subpaths())
+                {
+                    for pts_iter in paths {
+                        let sub_idx = sub_counter;
+                        sub_counter += 1;
+                        if hollow_excluded.contains(&(leaf_idx, sub_idx)) {
+                            continue;
+                        }
+                        let Some((pts, pts_len, raw_area)) = collect_mark_pts(pts_iter) else {
+                            continue;
+                        };
+                        let Some(area) = cb_clip_bounds(raw_area, clip, page_box) else {
+                            continue;
+                        };
+                        if area.width() > 28.0 || area.height() > 28.0 {
+                            continue;
+                        }
+                        let is_stroked = strokes && !saw_stroke_subs;
+                        let sq = is_stroked && is_square_frame_points(&pts[..pts_len], area);
+                        marks.push(MarkPath {
+                            leaf_idx,
+                            subpath_idx: sub_idx,
+                            bounds: area,
+                            is_stroked,
+                            is_filled: fills,
+                            is_square_frame: sq,
+                            pts,
+                            pts_len,
+                        });
+                    }
+                }
+            }
+        }
+
+        for frame in &mut frames {
+            frame.checked = marks.iter().any(|m| mark_checks_frame(m, frame));
+        }
+
+        // 1. Report blocks that contain their own size-matched checked + unchecked pair.
+        let mut reported_blocks: BTreeMap<usize, bool> = BTreeMap::new();
+        let mut by_block: BTreeMap<usize, Vec<CheckboxFrame>> = BTreeMap::new();
+        for &f in &frames {
+            by_block.entry(f.block).or_default().push(f);
+        }
+
+        for (&block, bframes) in &by_block {
+            if bframes.len() < 2 {
+                continue;
+            }
+            let mut best: Option<(usize, usize, Bounds)> = None;
+            for seed in bframes {
+                let (sw, sh) = (seed.bounds.width(), seed.bounds.height());
+                let mut checked = 0usize;
+                let mut unchecked = 0usize;
+                let mut area: Option<Bounds> = None;
+                for f in bframes {
+                    let (fw, fh) = (f.bounds.width(), f.bounds.height());
+                    if fw < 0.80 * sw || fw > 1.25 * sw || fh < 0.80 * sh || fh > 1.25 * sh {
+                        continue;
+                    }
+                    if f.checked {
+                        checked += 1;
+                    } else {
+                        unchecked += 1;
+                    }
+                    area = union(area, f.bounds);
+                }
+                if checked >= 1 && unchecked >= 1 {
+                    let total = checked + unchecked;
+                    let replace = best.is_none_or(|(bc, bu, _)| total > bc + bu);
+                    if replace {
+                        if let Some(a) = area {
+                            best = Some((checked, unchecked, a));
+                        }
+                    }
+                }
+            }
+            let Some((checked, unchecked, mut area)) = best else {
+                continue;
+            };
+            reported_blocks.insert(block, true);
+            for ts in &text_spans {
+                if ts.block != Some(block) {
+                    continue;
+                }
+                let vov = area.top.min(ts.bounds.top) - area.bottom.max(ts.bounds.bottom);
+                if vov >= 0.35 * area.height().min(ts.bounds.height()) {
+                    area = union(Some(area), ts.bounds).unwrap_or(area);
+                }
+            }
+            let total = checked + unchecked;
+            collector.add_issue(
+                "drawn-checkbox/no-alternative",
+                "Check boxes are drawn as shapes beside text without a form field or text alternative",
+                "warning",
+                &["quality"],
+                Occurrence::at(Some(page.page_number), Some(area))
+                    .in_element(block)
+                    .about(format!(
+                        "{total} drawn check boxes ({checked} checked, {unchecked} unchecked), {}",
+                        model.in_element(block)
+                    )),
+            );
+        }
+
+        // 2. Also detect aligned cross-block groups (e.g. separate P or TD per option) where
+        // same-size inline drawn checkboxes align horizontally on one row or vertically in one
+        // column and include at least one checked and one unchecked box.
+        let remaining: Vec<CheckboxFrame> = frames
+            .into_iter()
+            .filter(|f| !reported_blocks.contains_key(&f.block))
+            .collect();
+        if remaining.len() >= 2 {
+            let mut visited = vec![false; remaining.len()];
+            for seed in 0..remaining.len() {
+                if visited[seed] {
+                    continue;
+                }
+                let mut stack = vec![seed];
+                visited[seed] = true;
+                let mut group = Vec::new();
+                while let Some(cur) = stack.pop() {
+                    group.push(cur);
+                    let a = remaining[cur].bounds;
+                    let (aw, ah) = (a.width(), a.height());
+                    for (other, is_vis) in visited.iter_mut().enumerate() {
+                        if *is_vis {
+                            continue;
+                        }
+                        let b = remaining[other].bounds;
+                        let (bw, bh) = (b.width(), b.height());
+                        if bw < 0.85 * aw || bw > 1.18 * aw || bh < 0.85 * ah || bh > 1.18 * ah {
+                            continue;
+                        }
+                        let vov = a.top.min(b.top) - a.bottom.max(b.bottom);
+                        let hov = a.right.min(b.right) - a.left.max(b.left);
+                        let same_row = vov >= 0.50 * ah.min(bh)
+                            && (b.left - a.right).max(a.left - b.right) <= 220.0;
+                        let same_col = hov >= 0.70 * aw.min(bw)
+                            && (b.bottom - a.top).max(a.bottom - b.top) <= 6.0 * ah.max(bh);
+                        if same_row || same_col {
+                            *is_vis = true;
+                            stack.push(other);
+                        }
+                    }
+                }
+                let checked = group.iter().filter(|&&i| remaining[i].checked).count();
+                let unchecked = group.len() - checked;
+                if checked < 1 || unchecked < 1 {
+                    continue;
+                }
+                let first_block = group
+                    .iter()
+                    .map(|&i| remaining[i].block)
+                    .min()
+                    .unwrap_or(remaining[group[0]].block);
+                let mut area: Option<Bounds> = None;
+                let mut group_blocks: Vec<usize> =
+                    group.iter().map(|&i| remaining[i].block).collect();
+                group_blocks.sort_unstable();
+                group_blocks.dedup();
+                for &i in &group {
+                    area = union(area, remaining[i].bounds);
+                }
+                for ts in &text_spans {
+                    let Some(blk) = ts.block else {
+                        continue;
+                    };
+                    if group_blocks.binary_search(&blk).is_err() {
+                        continue;
+                    }
+                    let aligned = group.iter().any(|&i| {
+                        let fb = remaining[i].bounds;
+                        remaining[i].block == blk
+                            && (fb.top.min(ts.bounds.top) - fb.bottom.max(ts.bounds.bottom))
+                                >= 0.35 * fb.height().min(ts.bounds.height())
+                    });
+                    if aligned {
+                        area = union(area, ts.bounds);
+                    }
+                }
+                let total = checked + unchecked;
+                collector.add_issue(
+                    "drawn-checkbox/no-alternative",
+                    "Check boxes are drawn as shapes beside text without a form field or text alternative",
+                    "warning",
+                    &["quality"],
+                    Occurrence::at(Some(page.page_number), area)
+                        .in_element(first_block)
+                        .about(format!(
+                            "{total} drawn check boxes ({checked} checked, {unchecked} unchecked) across {} elements",
+                            group_blocks.len()
+                        )),
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn square_frame_and_hollow_cutout_geometry() {
+        let sq = [
+            [10.0, 20.0],
+            [20.0, 20.0],
+            [20.0, 30.0],
+            [10.0, 30.0],
+            [10.0, 20.0],
+        ];
+        let sq_b = Bounds::new(10.0, 20.0, 20.0, 30.0);
+        assert!(is_square_frame_points(&sq, sq_b));
+        assert!(is_square_frame_points(&sq[..4], sq_b));
+
+        // Diagonal line is not a square frame.
+        assert!(!is_square_frame_points(&[[10.0, 20.0], [20.0, 30.0]], sq_b));
+        // Wide rectangle is not a checkbox square.
+        let wide = [[10.0, 20.0], [40.0, 20.0], [40.0, 30.0], [10.0, 30.0]];
+        assert!(!is_square_frame_points(
+            &wide,
+            Bounds::new(10.0, 20.0, 40.0, 30.0)
+        ));
+
+        // Hollow even-odd square cutout pair.
+        let inner = [
+            [11.0, 21.0],
+            [19.0, 21.0],
+            [19.0, 29.0],
+            [11.0, 29.0],
+            [11.0, 21.0],
+        ];
+        let inner_b = Bounds::new(11.0, 21.0, 19.0, 29.0);
+        assert!(is_hollow_square_pair(&sq, sq_b, &inner, inner_b));
+        // Concentric inner square that is too small (solid thick border / inset mark) is not a hollow frame.
+        let tiny = [[14.0, 24.0], [16.0, 24.0], [16.0, 26.0], [14.0, 26.0]];
+        assert!(!is_hollow_square_pair(
+            &sq,
+            sq_b,
+            &tiny,
+            Bounds::new(14.0, 24.0, 16.0, 26.0)
+        ));
     }
 }

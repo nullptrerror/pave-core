@@ -134,6 +134,7 @@
     "figure-background/paragraph": "Check what the rectangle behind the paragraph tells readers. If it only decorates the page, mark just the rectangle as an artifact and keep the paragraph tagged. If the colour conveys information, keep the Figure and explain the meaning in words.",
     "figure-bbox": "Give the Figure a Layout attribute `/BBox` with its box on the page.",
     "tagged-drawing": "Mark them as an artifact, if they only decorate the page. If they show something, put them into a Figure with an `/Alt`.",
+    "drawn-checkbox": "Use interactive PDF check box form fields, or tag each drawn check box as a Figure (or Span) with `/Alt` or `/ActualText` stating whether it is checked or unchecked.",
     "tagged-image": "Put the image into a Figure with an `/Alt`, or mark it as an artifact.",
     "formula-alt/missing": "Write the formula in words into `/Alt`.",
     "formula-alt/blank-replacement": "Write the formula into `/ActualText`, or remove this entry and write an `/Alt`.",

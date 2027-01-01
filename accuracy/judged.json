@@ -1135,6 +1135,44 @@
         "why": "Blank List of Expenses lines consist of 225 underscores tagged as text."
       }
     ],
+    "drawn-checkbox/no-alternative": [
+      {
+        "file": "jsvine/pdfplumber/tests/pdfs/150109DSP-Milw-505-90D.pdf",
+        "page": 1,
+        "bounds": [
+          43,
+          244,
+          581,
+          256
+        ],
+        "is": "right",
+        "why": "Drawn Yes/No check boxes (No checked with an X) inside the Statement of Services paragraph have no form field or text alternative."
+      },
+      {
+        "file": "jsvine/pdfplumber/tests/pdfs/150109DSP-Milw-505-90D.pdf",
+        "page": 2,
+        "bounds": [
+          25,
+          227,
+          167,
+          239
+        ],
+        "is": "right",
+        "why": "Drawn Yes/No/Not Applicable check boxes (Yes checked with an X) inside a paragraph have no form field or text alternative."
+      },
+      {
+        "file": "jsvine/pdfplumber/tests/pdfs/150109DSP-Milw-505-90D.pdf",
+        "page": 1,
+        "bounds": [
+          24,
+          345,
+          388,
+          358
+        ],
+        "is": "right",
+        "why": "Drawn In-home/Out-of-home check boxes (In-home checked with an X) inside the residence paragraph have no form field or text alternative."
+      }
+    ],
     "drawn-text/no-alternative": [
       {
         "file": "mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf",

@@ -7763,6 +7763,24 @@ fn struck_text_is_flagged_without_affecting_controls() {
     }
 }
 
+#[test]
+fn drawn_checkboxes_are_flagged_without_affecting_controls() {
+    assert_eq!(
+        listed(
+            "drawn-checkbox/no-alternative",
+            "drawn-checkbox-no-alternative"
+        )
+        .len(),
+        4
+    );
+    assert!(findings_of("drawn-checkbox", "drawn-checkbox-controls").is_empty());
+    for name in ["drawn-checkbox-no-alternative", "drawn-checkbox-controls"] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
+}
+
 /// The pictures behind the texts are read in every format, and give a contrast.
 #[test]
 fn texts_on_pictures_have_a_contrast() {

@@ -921,6 +921,16 @@ Clauses: ISO 14289-1:2014, 7.3; ISO 32000-1:2008, 14.8.5.4.3
 
 Clauses: Matterhorn 01-001; WCAG 2.2, 1.1.1 (A)
 
+### drawn-checkbox
+
+**Check boxes drawn as shapes without text.** A check box and its mark drawn as lines beside text are silent to screen readers, so people hear all options without knowing which one is selected.
+
+- `drawn-checkbox/no-alternative` is a warning: Check boxes are drawn as shapes beside text without a form field or text alternative.
+
+**Fix:** Use interactive PDF check box form fields, or tag each drawn check box as a Figure (or Span) with `/Alt` or `/ActualText` stating whether it is checked or unchecked.
+
+Clauses: Matterhorn 13-001; WCAG 2.2, 1.1.1 (A)
+
 ### tagged-image
 
 **Picture inside of a text.** The picture is part of a paragraph and has no text of its own, so a screen reader goes past it without a word.
