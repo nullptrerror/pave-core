@@ -147,9 +147,8 @@ enum Baseline {
 }
 
 impl Baseline {
-    fn of(ctm: [f64; 6], tm: [f64; 6]) -> Self {
-        let ax = ctm[0] * tm[0] + ctm[2] * tm[1];
-        let ay = ctm[1] * tm[0] + ctm[3] * tm[1];
+    #[inline]
+    fn of_dir(ax: f64, ay: f64) -> Self {
         if ay.abs() > ax.abs() {
             if ay >= 0.0 {
                 Self::Up
@@ -161,6 +160,12 @@ impl Baseline {
         } else {
             Self::Right
         }
+    }
+
+    fn of(ctm: [f64; 6], tm: [f64; 6]) -> Self {
+        let ax = ctm[0] * tm[0] + ctm[2] * tm[1];
+        let ay = ctm[1] * tm[0] + ctm[3] * tm[1];
+        Self::of_dir(ax, ay)
     }
 
     fn same_visual_line(self, a: Bounds, b: Bounds) -> bool {
@@ -527,36 +532,40 @@ pub fn check_decorative_text(
                 }
             };
             let state = &mut states[idx];
-            const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-            let ctm = match mat_slots.encoded(&leaf.raw, 0) {
-                Some(enc) => {
-                    let p = enc.as_ptr();
-                    match last_ctm {
-                        Some((prev_p, m)) if prev_p == p => m,
-                        _ => {
-                            let m = mat_slots.get_mat(&leaf.raw, 0).unwrap_or(IDENTITY);
-                            last_ctm = Some((p, m));
-                            m
+            let baseline = if let Some(t) = &leaf.text_transform {
+                Baseline::of_dir(t.dir[0], t.dir[1])
+            } else {
+                const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+                let ctm = match mat_slots.encoded(&leaf.raw, 0) {
+                    Some(enc) => {
+                        let p = enc.as_ptr();
+                        match last_ctm {
+                            Some((prev_p, m)) if prev_p == p => m,
+                            _ => {
+                                let m = mat_slots.get_mat(&leaf.raw, 0).unwrap_or(IDENTITY);
+                                last_ctm = Some((p, m));
+                                m
+                            }
                         }
                     }
-                }
-                None => mat_slots.get_mat(&leaf.raw, 0).unwrap_or(IDENTITY),
-            };
-            let tm = match mat_slots.encoded(&leaf.raw, 1) {
-                Some(enc) => {
-                    let p = enc.as_ptr();
-                    match last_tm {
-                        Some((prev_p, m)) if prev_p == p => m,
-                        _ => {
-                            let m = mat_slots.get_mat(&leaf.raw, 1).unwrap_or(IDENTITY);
-                            last_tm = Some((p, m));
-                            m
+                    None => mat_slots.get_mat(&leaf.raw, 0).unwrap_or(IDENTITY),
+                };
+                let tm = match mat_slots.encoded(&leaf.raw, 1) {
+                    Some(enc) => {
+                        let p = enc.as_ptr();
+                        match last_tm {
+                            Some((prev_p, m)) if prev_p == p => m,
+                            _ => {
+                                let m = mat_slots.get_mat(&leaf.raw, 1).unwrap_or(IDENTITY);
+                                last_tm = Some((p, m));
+                                m
+                            }
                         }
                     }
-                }
-                None => mat_slots.get_mat(&leaf.raw, 1).unwrap_or(IDENTITY),
+                    None => mat_slots.get_mat(&leaf.raw, 1).unwrap_or(IDENTITY),
+                };
+                Baseline::of(ctm, tm)
             };
-            let baseline = Baseline::of(ctm, tm);
             for i in 0..leaf.string_count() {
                 state.start_string(leaf.bounds(i).map(Bounds::in_order), baseline);
                 for chunk in text(leaf, i) {

@@ -2635,6 +2635,7 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 operator,
                 font_object: None,
                 font: Arc::new(Value::Null),
+                text_transform: None,
                 raw,
                 clips,
                 strings: Default::default(),

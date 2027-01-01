@@ -507,6 +507,9 @@ impl Look {
 
 /// Where the axes of a text point to on the page.
 fn direction(leaf: &Leaf) -> [f64; 4] {
+    if let Some(t) = &leaf.text_transform {
+        return t.dir;
+    }
     let ctm = leaf.raw.get_mat("ctm").unwrap_or(IDENTITY);
     let tm = leaf.raw.get_mat("textMatrix").unwrap_or(IDENTITY);
     [

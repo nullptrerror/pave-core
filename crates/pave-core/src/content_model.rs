@@ -273,6 +273,16 @@ impl From<Vec<Option<Bounds>>> for Rects {
     }
 }
 
+/// Font size and linear 2x2 device-space transform (`CTM[0..4] * Tm[0..4]`) shared across text
+/// leaves with identical styling on a page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextTransform {
+    /// Effective `fontSize.abs()` (`12.0` if non-finite or unset).
+    pub font_size: f64,
+    /// Linear 2x2 product `CTM[0..4] * Tm[0..4]` (`[m0, m1, m2, m3]`).
+    pub dir: [f64; 4],
+}
+
 #[derive(Debug, Clone)]
 pub struct Leaf {
     pub kind: LeafKind,
@@ -288,6 +298,8 @@ pub struct Leaf {
     pub font_object: Option<std::sync::Arc<str>>,
     /// Font metadata JSON object, shared across leaves.
     pub font: std::sync::Arc<Value>,
+    /// Text leaves: effective font size and linear `CTM * Tm` direction, shared across leaves.
+    pub text_transform: Option<std::sync::Arc<TextTransform>>,
     /// Packed walker fields for downstream geometry/renderer consumers.
     pub raw: Raw,
     /// See [`Leaf::clip_shapes`].
@@ -879,19 +891,18 @@ mod leaf_key {
     pub const STROKED: usize = 3;
     pub const CTM: usize = 4;
     pub const MARK_LIST: usize = 5;
-    pub const FONT_METADATA: usize = 6;
-    pub const ARTIFACT: usize = 7;
-    pub const STREAM_OBJECT_ID: usize = 8;
-    pub const RASTER_OPERATOR: usize = 9;
-    pub const OPERATOR: usize = 10;
-    pub const CLIP_LIST: usize = 11;
-    pub const POINTS: usize = 12;
-    pub const TEXT_CLIP: usize = 13;
-    pub const OC_HIDDEN: usize = 14;
-    pub const STREAM_UNPAINTED: usize = 15;
-    pub const CLIP_NULL: usize = 16;
-    pub const RENDER_MODE: usize = 17;
-    pub const COUNT: usize = 18;
+    pub const ARTIFACT: usize = 6;
+    pub const STREAM_OBJECT_ID: usize = 7;
+    pub const RASTER_OPERATOR: usize = 8;
+    pub const OPERATOR: usize = 9;
+    pub const CLIP_LIST: usize = 10;
+    pub const POINTS: usize = 11;
+    pub const TEXT_CLIP: usize = 12;
+    pub const OC_HIDDEN: usize = 13;
+    pub const STREAM_UNPAINTED: usize = 14;
+    pub const CLIP_NULL: usize = 15;
+    pub const RENDER_MODE: usize = 16;
+    pub const COUNT: usize = 17;
     pub const KEYS: [&str; COUNT] = {
         let mut k = [""; COUNT];
         k[KIND] = "kind";
@@ -900,7 +911,6 @@ mod leaf_key {
         k[STROKED] = "stroked";
         k[CTM] = "ctm";
         k[MARK_LIST] = "markList";
-        k[FONT_METADATA] = "fontMetadata";
         k[ARTIFACT] = "artifact";
         k[STREAM_OBJECT_ID] = "streamObjectId";
         k[RASTER_OPERATOR] = "rasterOperator";
@@ -1038,12 +1048,16 @@ fn leaf_from_record_ref(
     positions: &[Option<usize>; leaf_key::COUNT],
     clips: &[ClipList],
     marks: &[MarkList],
-    fonts: &mut FontShare,
-    string_count: usize,
+    no_marks: &MarkList,
+    none_font: &SharedFont,
+    page_fonts: &[SharedFont],
+    page_transforms: &[std::sync::Arc<TextTransform>],
+    text_op: (usize, u32, u32),
     text_geom: &crate::walker::TextGeometry,
     geom: Option<crate::walker::TextGeometryLeaf>,
 ) -> Option<Leaf> {
     use leaf_key::*;
+    let (string_count, font_meta_id, transform_id) = text_op;
     let field = |k: usize| -> Option<&[u8]> { positions[k].map(|i| rec.value_bytes(i)) };
     let field_str = |k: usize| -> Option<&str> {
         field(k).and_then(|b| crate::leafcode::View::new(b).as_str())
@@ -1102,11 +1116,16 @@ fn leaf_from_record_ref(
     let clip_list = field(CLIP_LIST).and_then(|b| crate::leafcode::View::new(b).u64());
     let mark_list = field(MARK_LIST).and_then(|b| crate::leafcode::View::new(b).u64());
     let marks = mark_list.and_then(|list| marks.get(list as usize));
-    let marks = marks.unwrap_or(&fonts.no_marks).clone();
-    let (font, font_object) = if kind == LeafKind::Text {
-        fonts.get(field(FONT_METADATA))
+    let marks = marks.unwrap_or(no_marks).clone();
+    let ((font, font_object), text_transform) = if kind == LeafKind::Text {
+        let shared = page_fonts
+            .get(font_meta_id as usize)
+            .unwrap_or(none_font)
+            .clone();
+        let transform = page_transforms.get(transform_id as usize).cloned();
+        (shared, transform)
     } else {
-        fonts.none_font()
+        (none_font.clone(), None)
     };
     let glyph_rects = geom
         .filter(|_| kind == LeafKind::Text)
@@ -1136,6 +1155,7 @@ fn leaf_from_record_ref(
             .map(lopdf::content::operator_name),
         font_object,
         font,
+        text_transform,
         raw: Raw::default(),
         clips: clip_list.and_then(|list| clips.get(list as usize).cloned()),
         strings: Runs::default(),
@@ -2141,6 +2161,8 @@ impl PageBuilder {
                 leaves: mut batch,
                 text_operands: text_ops,
                 text_geometry: text_geom,
+                font_metas,
+                text_transforms,
                 clips,
                 marks,
                 sequences: marked,
@@ -2152,6 +2174,14 @@ impl PageBuilder {
                 unread_sequences,
                 appearances,
             }) => {
+                let page_fonts: Vec<SharedFont> = font_metas
+                    .iter()
+                    .map(|bytes| self.fonts.get(Some(bytes)))
+                    .collect();
+                let none_font = self.fonts.none_font();
+                let no_marks = self.fonts.no_marks.clone();
+                let page_transforms: Vec<Arc<TextTransform>> =
+                    text_transforms.into_iter().map(Arc::new).collect();
                 let kl_count = batch.key_lists().len();
                 let leaf_pos_table: Vec<[Option<usize>; leaf_key::COUNT]> = batch
                     .key_lists()
@@ -2182,9 +2212,12 @@ impl PageBuilder {
                         let pos_ref = &leaf_pos_table;
                         let clip_ref = &clips;
                         let mark_ref = &marks;
+                        let no_marks_ref = &no_marks;
+                        let none_font_ref = &none_font;
+                        let page_fonts_ref = &page_fonts;
+                        let page_transforms_ref = &page_transforms;
                         let ops_ref = &text_ops;
                         let geom_ref = &text_geom;
-                        let all_fonts = &self.fonts.all;
                         let chunks: Vec<(Vec<Leaf>, Vec<usize>, Vec<usize>)> =
                             std::thread::scope(|scope| {
                                 let mut handles = Vec::with_capacity(par_workers);
@@ -2195,14 +2228,14 @@ impl PageBuilder {
                                     }
                                     let end = (start + chunk_size).min(batch_len);
                                     handles.push(scope.spawn(move || {
-                                        let mut local_fonts = FontShare::sharing(all_fonts);
                                         let mut ops_cursor = ops_ref.cursor_at(start);
                                         let mut geom_cursor = geom_ref.cursor_at(start);
                                         let mut local_leaves = Vec::with_capacity(end - start);
                                         let mut local_indices = Vec::with_capacity(end - start);
                                         let mut local_dropped = Vec::new();
                                         for i in start..end {
-                                            let strings = ops_ref.next_for_leaf(i, &mut ops_cursor);
+                                            let (strings, font_id, transform_id) =
+                                                ops_ref.next_for_leaf(i, &mut ops_cursor);
                                             let geom = geom_ref.next_for_leaf(i, &mut geom_cursor);
                                             let rec = batch_ref.get(i);
                                             let lpos = &pos_ref[rec.key_list_id()];
@@ -2211,8 +2244,11 @@ impl PageBuilder {
                                                 lpos,
                                                 clip_ref,
                                                 mark_ref,
-                                                &mut local_fonts,
-                                                strings.len(),
+                                                no_marks_ref,
+                                                none_font_ref,
+                                                page_fonts_ref,
+                                                page_transforms_ref,
+                                                (strings.len(), font_id, transform_id),
                                                 geom_ref,
                                                 geom,
                                             ) else {
@@ -2240,7 +2276,8 @@ impl PageBuilder {
                             }
                             for (l, &i) in chunk_leaves.iter_mut().zip(&chunk_indices) {
                                 if l.kind == LeafKind::Text {
-                                    let strings = text_ops.next_for_leaf(i, &mut ops_cursor);
+                                    let (strings, _, _) =
+                                        text_ops.next_for_leaf(i, &mut ops_cursor);
                                     let geom = text_geom.next_for_leaf(i, &mut geom_cursor);
                                     let kept = geom.and_then(|g| text_geom.kept_of(g));
                                     let rec = batch.get(i);
@@ -2274,7 +2311,8 @@ impl PageBuilder {
                     let mut ops_cursor = 0usize;
                     let mut geom_cursor = 0usize;
                     for i in 0..batch_len {
-                        let strings = text_ops.next_for_leaf(i, &mut ops_cursor);
+                        let (strings, font_id, transform_id) =
+                            text_ops.next_for_leaf(i, &mut ops_cursor);
                         let geom = text_geom.next_for_leaf(i, &mut geom_cursor);
                         let rec = batch.get(i);
                         let kl = rec.key_list_id();
@@ -2284,8 +2322,11 @@ impl PageBuilder {
                             lpos,
                             &clips,
                             &marks,
-                            &mut self.fonts,
-                            strings.len(),
+                            &no_marks,
+                            &none_font,
+                            &page_fonts,
+                            &page_transforms,
+                            (strings.len(), font_id, transform_id),
                             &text_geom,
                             geom,
                         ) else {
@@ -2443,24 +2484,22 @@ impl PageBuilder {
                     // Fields already extracted onto typed `Leaf` members do not need to be
                     // hashed or retained inside `packed::Data`. On pages without
                     // text, the paths behind it are not read either.
-                    const EXTRACTED_KEYS: [&str; 10] = [
+                    const EXTRACTED_KEYS: [&str; 9] = [
                         "kind",
                         "bounds",
                         "markList",
                         "artifact",
-                        "fontMetadata",
                         "clipList",
                         "operator",
                         "rasterOperator",
                         "points",
                         "textClip",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 15] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 14] = [
                         "kind",
                         "bounds",
                         "markList",
                         "artifact",
-                        "fontMetadata",
                         "clipList",
                         "operator",
                         "rasterOperator",

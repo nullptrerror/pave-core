@@ -1322,6 +1322,12 @@ fn is_whitespace_glyph(text: Option<&str>, nul: bool) -> bool {
 
 /// Effective rendered font size in PDF points (1/72 inch) from `Tf * Tm * CTM` (ISO 32000-1, 9.4.4).
 pub fn effective_font_size_pt(leaf: &Leaf) -> f64 {
+    if let Some(t) = &leaf.text_transform {
+        let scale_y = t.dir[2].hypot(t.dir[3]);
+        let scale_x = t.dir[0].hypot(t.dir[1]);
+        let scale = if scale_y > 1e-9 { scale_y } else { scale_x };
+        return t.font_size * scale;
+    }
     let font_size = leaf.raw.get_f64("fontSize").unwrap_or(12.0).abs();
     let ctm = leaf.raw.get_mat("ctm").unwrap_or(IDENTITY);
     let tm = leaf.raw.get_mat("textMatrix").unwrap_or(IDENTITY);

@@ -2544,18 +2544,36 @@ impl MarkStack {
     }
 }
 
+#[derive(Clone, Copy)]
+struct TextLeafOp {
+    leaf_index: u32,
+    entry_start: u32,
+    entry_end: u32,
+    font_meta_id: u32,
+    transform_id: u32,
+}
+
 /// The strings that the text leaves of a page show, in one list and not in the leaves' records.
 #[derive(Default)]
 pub(crate) struct TextOperands {
     bytes: Vec<u8>,
     /// `(byte_start, byte_len, group_index)` for each string operand of a text operator.
     entries: Vec<(u32, u32, u32)>,
-    /// `(leaf_batch_index, entry_start, entry_end)` in ascending leaf index order.
-    leaves: Vec<(u32, u32, u32)>,
+    /// Per-text-leaf operand ranges and sidecar font/transform IDs in ascending leaf index order.
+    leaves: Vec<TextLeafOp>,
+    #[cfg(test)]
+    text_matrices: Vec<Option<[f64; 6]>>,
 }
 
 impl TextOperands {
-    fn push_show(&mut self, leaf_index: usize, show: &Object) {
+    fn push_show(
+        &mut self,
+        leaf_index: usize,
+        show: &Object,
+        font_meta_id: u32,
+        transform_id: u32,
+        #[cfg(test)] text_matrix: Option<[f64; 6]>,
+    ) {
         let entry_start = self.entries.len() as u32;
         match show {
             Object::String(b, _) => {
@@ -2589,34 +2607,55 @@ impl TextOperands {
             _ => {}
         }
         let entry_end = self.entries.len() as u32;
-        self.leaves
-            .push((leaf_index as u32, entry_start, entry_end));
+        self.leaves.push(TextLeafOp {
+            leaf_index: leaf_index as u32,
+            entry_start,
+            entry_end,
+            font_meta_id,
+            transform_id,
+        });
+        #[cfg(test)]
+        self.text_matrices.push(text_matrix);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[inline]
     pub(crate) fn cursor_at(&self, start_leaf: usize) -> usize {
         self.leaves
-            .partition_point(|&(idx, _, _)| (idx as usize) < start_leaf)
+            .partition_point(|e| (e.leaf_index as usize) < start_leaf)
     }
 
-    /// The entries of the strings of leaf `leaf_index`, none if it is no text. `cursor` moves
-    /// along the leaves, which are asked for in ascending order.
+    /// The entries, font metadata id, and text transform id of leaf `leaf_index` (`u32::MAX` when
+    /// not a text leaf). `cursor` moves along the leaves, which are asked for in ascending order.
     pub(crate) fn next_for_leaf(
         &self,
         leaf_index: usize,
         cursor: &mut usize,
-    ) -> std::ops::Range<usize> {
-        while (self.leaves.get(*cursor)).is_some_and(|leaf| (leaf.0 as usize) < leaf_index) {
+    ) -> (std::ops::Range<usize>, u32, u32) {
+        while (self.leaves.get(*cursor)).is_some_and(|leaf| (leaf.leaf_index as usize) < leaf_index)
+        {
             *cursor += 1;
         }
         match self.leaves.get(*cursor) {
-            Some(&(leaf, start, end)) if leaf as usize == leaf_index => {
+            Some(&op) if op.leaf_index as usize == leaf_index => {
                 *cursor += 1;
-                start as usize..end as usize
+                (
+                    op.entry_start as usize..op.entry_end as usize,
+                    op.font_meta_id,
+                    op.transform_id,
+                )
             }
-            _ => 0..0,
+            _ => (0..0, u32::MAX, u32::MAX),
         }
+    }
+
+    #[cfg(test)]
+    fn font_meta_and_matrix(&self, leaf_index: usize) -> Option<(u32, Option<[f64; 6]>)> {
+        let pos = self
+            .leaves
+            .binary_search_by_key(&(leaf_index as u32), |e| e.leaf_index)
+            .ok()?;
+        Some((self.leaves[pos].font_meta_id, self.text_matrices[pos]))
     }
 
     #[inline]
@@ -2865,8 +2904,8 @@ enum CachedPatternRef {
     Resource(Value),
 }
 
-/// A font's widths and its encoded `fontMetadata`.
-type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, std::rc::Rc<[u8]>);
+/// A font's widths, its sidecar `font_metas` index, and whether it carries an `objectId`.
+type FontCacheEntry = (Option<std::sync::Arc<FontWidths>>, u32, bool);
 type DocumentFontsCache = FastMap<ObjectId, Option<std::sync::Arc<FontWidths>>>;
 type ColorSpaceCacheEntry = (StateSpace, ColorValues);
 type PatternCacheEntry = Option<(CachedPatternRef, Matrix, Option<std::rc::Rc<[u8]>>)>;
@@ -2986,6 +3025,12 @@ struct Walker<'a> {
     text_operands: TextOperands,
     /// Run rectangles, glyph boxes, and kept-string indices for text leaves.
     text_geometry: TextGeometry,
+    /// Deduplicated encoded `fontMetadata` payloads referenced by `TextLeafOp::font_meta_id`.
+    font_metas: Vec<Box<[u8]>>,
+    /// Deduplicated `(fontSize, CTM[0..4] * Tm[0..4])` transforms referenced by `TextLeafOp::transform_id`.
+    text_transforms: Vec<crate::content_model::TextTransform>,
+    text_transform_map: FastMap<[u64; 5], u32>,
+    last_text_transform: Option<([u64; 5], u32)>,
     /// Document-level cached readings shared across pages (`DocumentReading`).
     reading: &'a DocumentReading,
     /// Every marked-content sequence with an MCID, painted or not: `(stream, mcid)`.
@@ -3053,6 +3098,10 @@ impl<'a> Walker<'a> {
             codes_scratch: Vec::new(),
             text_operands: TextOperands::default(),
             text_geometry: TextGeometry::default(),
+            font_metas: Vec::new(),
+            text_transforms: Vec::new(),
+            text_transform_map: FastMap::default(),
+            last_text_transform: None,
             sequences: Vec::new(),
             state_violation: None,
             unread: Vec::new(),
@@ -3062,6 +3111,59 @@ impl<'a> Walker<'a> {
             sequence_count: 0,
             invalid_colours: Vec::new(),
         }
+    }
+
+    fn intern_font_meta(&mut self, metadata: &Value) -> (u32, bool) {
+        let has_object_id = metadata.get("objectId").and_then(Value::as_str).is_some();
+        let bytes = encoded(metadata);
+        let id = self.font_metas.len() as u32;
+        self.font_metas.push(bytes.to_vec().into_boxed_slice());
+        (id, has_object_id)
+    }
+
+    #[inline]
+    fn intern_text_transform(&mut self, state: &State) -> u32 {
+        let font_size = if state.font_size.is_finite() {
+            state.font_size.abs()
+        } else {
+            12.0
+        };
+        let ctm = if state.ctm.iter().all(|v| v.is_finite()) {
+            state.ctm
+        } else {
+            IDENTITY
+        };
+        let tm = if state.text_known && state.text_matrix.iter().all(|v| v.is_finite()) {
+            state.text_matrix
+        } else {
+            IDENTITY
+        };
+        let dir = [
+            ctm[0] * tm[0] + ctm[2] * tm[1],
+            ctm[1] * tm[0] + ctm[3] * tm[1],
+            ctm[0] * tm[2] + ctm[2] * tm[3],
+            ctm[1] * tm[2] + ctm[3] * tm[3],
+        ];
+        let key = [
+            font_size.to_bits(),
+            dir[0].to_bits(),
+            dir[1].to_bits(),
+            dir[2].to_bits(),
+            dir[3].to_bits(),
+        ];
+        if let Some((last_key, id)) = self.last_text_transform {
+            if last_key == key {
+                return id;
+            }
+        }
+        let id = *self.text_transform_map.entry(key).or_insert_with(|| {
+            let next = self.text_transforms.len() as u32;
+            self.text_transforms
+                .push(crate::content_model::TextTransform { font_size, dir });
+            next
+        });
+        self.last_text_transform = Some((key, id));
+        id
     }
 
     /// The widths of a font, read once for each font object of the document.
@@ -3394,7 +3496,7 @@ impl<'a> Walker<'a> {
             r.set_bool("artifact", artifact);
             let path_needs_ctm = stream.is_some()
                 || ((paint_flags & 2) != 0 && state.rare.as_deref().is_some_and(|r| r.dashed));
-            if kind != "path" || path_needs_ctm {
+            if !matches!(kind, "path" | "text") || path_needs_ctm {
                 r.set_f64_slice("ctm", &state.ctm);
             }
             if bounds.is_some() {
@@ -5503,8 +5605,9 @@ impl<'a> Walker<'a> {
                                 let font_obj = Object::Reference(font_id);
                                 let metadata = font_object_metadata(self.doc, &font_obj, None)?;
                                 let widths = self.font_widths_for_object(&font_obj)?;
+                                let (meta_id, has_obj_id) = self.intern_font_meta(&metadata);
                                 self.fonts_by_id
-                                    .insert(font_id, (widths, encoded(&metadata)));
+                                    .insert(font_id, (widths, meta_id, has_obj_id));
                             }
                             self.fonts_by_id[&font_id].clone()
                         } else {
@@ -5531,8 +5634,12 @@ impl<'a> Walker<'a> {
                                         )?;
                                         let widths =
                                             self.font_widths(resources, state.font.as_deref())?;
-                                        self.fonts
-                                            .insert(font_key.clone(), (widths, encoded(&metadata)));
+                                        let (meta_id, has_obj_id) =
+                                            self.intern_font_meta(&metadata);
+                                        self.fonts.insert(
+                                            font_key.clone(),
+                                            (widths, meta_id, has_obj_id),
+                                        );
                                     }
                                     let entry = self.fonts[&font_key].clone();
                                     self.last_font =
@@ -5541,7 +5648,7 @@ impl<'a> Walker<'a> {
                                 }
                             }
                         };
-                        let (font_widths_opt, metadata) = font_entry;
+                        let (font_widths_opt, font_meta_id, has_object_id) = font_entry;
                         // Declared-width glyph cells (advance x Ascent/Descent), including spaces.
                         // Each string of a TJ array produces its own run; textBounds is their union.
                         // `text_run_strings` is which of the operator's strings each run is (strings
@@ -5563,28 +5670,43 @@ impl<'a> Walker<'a> {
                             self.text_clips = self.text_clips.saturating_add(1);
                             state.next_text_clip = self.text_clips;
                         }
-                        self.text_operands.push_show(self.leaves.len(), show);
-                        self.leaf("text", stream.as_deref(), marks, &state, None, 3, |r| {
-                            r.set_str("operator", op.operator);
-                            if state.font.is_some() {
-                                r.set_opt_str("fontName", state.font.as_deref());
-                            }
-                            r.set_encoded("fontMetadata", &metadata);
-                            r.set_f64("fontSize", state.font_size);
-                            if state.text_known {
-                                r.set_opt_f64_slice(
-                                    "textMatrix",
-                                    state.text_known.then_some(state.text_matrix.as_slice()),
-                                );
-                            }
-                            r.set_i64("renderMode", state.render_mode);
-                            if matches!(state.render_mode, 1 | 2 | 5 | 6) {
-                                r.set_f64("lineWidth", state.line_width * scale_of(state.ctm));
-                            }
-                            if matches!(state.render_mode, 4..=7) {
-                                r.set_i64("textClip", state.next_text_clip.into());
-                            }
-                        });
+                        let transform_id = self.intern_text_transform(&state);
+                        self.text_operands.push_show(
+                            self.leaves.len(),
+                            show,
+                            font_meta_id,
+                            transform_id,
+                            #[cfg(test)]
+                            state.text_known.then_some(state.text_matrix),
+                        );
+                        let text_paint = if matches!(state.render_mode, 1 | 2 | 5 | 6) {
+                            3
+                        } else {
+                            1
+                        };
+                        self.leaf(
+                            "text",
+                            stream.as_deref(),
+                            marks,
+                            &state,
+                            None,
+                            text_paint,
+                            |r| {
+                                r.set_str("operator", op.operator);
+                                if !has_object_id && state.font.is_some() {
+                                    r.set_opt_str("fontName", state.font.as_deref());
+                                }
+                                if state.render_mode != 0 {
+                                    r.set_i64("renderMode", state.render_mode);
+                                }
+                                if matches!(state.render_mode, 1 | 2 | 5 | 6) {
+                                    r.set_f64("lineWidth", state.line_width * scale_of(state.ctm));
+                                }
+                                if matches!(state.render_mode, 4..=7) {
+                                    r.set_i64("textClip", state.next_text_clip.into());
+                                }
+                            },
+                        );
                         match end_matrix {
                             Some(after) => state.text_matrix = after,
                             None => state.text_known = false,
@@ -6043,6 +6165,10 @@ pub(crate) struct PageWalk {
     pub text_operands: TextOperands,
     /// Run rectangles, glyph boxes, and kept-string indices for text leaves.
     pub text_geometry: TextGeometry,
+    /// Deduplicated encoded `fontMetadata` payloads referenced by `text_operands`.
+    pub font_metas: Vec<Box<[u8]>>,
+    /// Deduplicated `(fontSize, CTM[0..4] * Tm[0..4])` transforms referenced by `text_operands`.
+    pub text_transforms: Vec<crate::content_model::TextTransform>,
     /// The clip paths that apply to a leaf, by the number that it has as `clipList`.
     pub clips: Vec<ClipList>,
     /// The marks around leaves and sequences, by the number that these have as `markList`.
@@ -6210,6 +6336,8 @@ pub(crate) fn walk_page(
         leaves: walker.leaves,
         text_operands: walker.text_operands,
         text_geometry: walker.text_geometry,
+        font_metas: walker.font_metas,
+        text_transforms: walker.text_transforms,
         sequences: walker.sequences,
         state_violation: walker.state_violation,
         syntax_defects: walker.stream_syntax_defects,
@@ -6620,10 +6748,21 @@ mod tests {
             .enumerate()
             .map(|(i, leaf)| {
                 let mut v = leaf.to_value();
-                if let (Some(runs), Some(obj)) =
-                    (walk.text_geometry.run_rects_value(i), v.as_object_mut())
-                {
-                    obj.insert("textRuns".to_string(), runs);
+                if let Some(obj) = v.as_object_mut() {
+                    if let Some(runs) = walk.text_geometry.run_rects_value(i) {
+                        obj.insert("textRuns".to_string(), runs);
+                    }
+                    if let Some((font_id, tm)) = walk.text_operands.font_meta_and_matrix(i) {
+                        if let Some(bytes) = walk.font_metas.get(font_id as usize) {
+                            obj.insert(
+                                "fontMetadata".to_string(),
+                                crate::leafcode::decode(&mut &**bytes),
+                            );
+                        }
+                        if let Some(m) = tm {
+                            obj.insert("textMatrix".to_string(), json!(m));
+                        }
+                    }
                 }
                 v
             })
