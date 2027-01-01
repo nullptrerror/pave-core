@@ -8484,6 +8484,177 @@ fixtures! { place;
         d.text(p5, 0, 186.0, 480.0, 12.0, "Code B");
         d.finish()
     };
+    "drawn-icon-stacked-glyphs" => "three composite icons built from overlapping symbol glyphs tagged as separate text elements instead of a Figure (warning triangle with exclamation mark and CAUTION label, hollow circle with interior letter, and solid circle with contrasting mark inside a table cell)", || {
+        let mut d = basic();
+        let sym_font = d.type0_font(Some(name("Identity")));
+        d.add_font(0, "S1", sym_font);
+        let cmap = concat!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-Icon def /CMapType 2 def\n",
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+            "3 beginbfchar <0003> <25B2> <0004> <25CB> <0005> <25CF> endbfchar\n",
+            "endcmap CMapName currentdict /CMap defineresource pop end end"
+        );
+        let tu = d
+            .d
+            .add_object(Stream::new(dictionary! {}, cmap.as_bytes().to_vec()));
+        d.d.get_dictionary_mut(sym_font).unwrap().set("ToUnicode", tu);
+
+        // 1. Solid black triangle ▲ + contrasting white ! in separate P tags + CAUTION label below.
+        let p_tri = d.elem(None, "P");
+        let m_tri = d.mcid(p_tri, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_tri}>> BDC q 0 g BT /S1 24 Tf 72 590 Td <0003> Tj ET Q EMC"),
+        );
+        let p_bang = d.elem(None, "P");
+        let m_bang = d.mcid(p_bang, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_bang}>> BDC q 1 g BT /F1 10 Tf 76 595 Td (!) Tj ET Q EMC"),
+        );
+        let p_cap = d.elem(None, "P");
+        let m_cap = d.mcid(p_cap, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_cap}>> BDC q 0 g BT /F1 4.5 Tf 70 579 Td (CAUTION) Tj ET Q EMC"),
+        );
+        let p_body = d.elem(None, "P");
+        d.text(
+            p_body,
+            0,
+            110.0,
+            594.0,
+            11.0,
+            "Verify every field before submitting.",
+        );
+
+        // 2. Stroked hollow circle ○ + black "i" painted inside it in a separate P (no caption).
+        let p_ring = d.elem(None, "P");
+        let m_ring = d.mcid(p_ring, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_ring}>> BDC q 0 G 0.5 w BT /S1 24 Tf 1 Tr 72 530 Td <0004> Tj ET Q EMC"),
+        );
+        let p_info = d.elem(None, "P");
+        let m_info = d.mcid(p_info, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_info}>> BDC q 0 g BT /F1 10 Tf 76 535 Td (i) Tj ET Q EMC"),
+        );
+
+        // 3. Solid black circle ● + contrasting white "?" inside a tagged table cell.
+        let tbl = d.elem(None, "Table");
+        let tr0 = d.elem(Some(tbl), "TR");
+        let th0 = d.elem(Some(tr0), "TH");
+        d.set(th0, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th0, 0, 72.0, 480.0, 11.0, "Icon");
+        let th1 = d.elem(Some(tr0), "TH");
+        d.set(th1, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text(th1, 0, 140.0, 480.0, 11.0, "Meaning");
+        let tr1 = d.elem(Some(tbl), "TR");
+        let td0 = d.elem(Some(tr1), "TD");
+        let p_dot = d.elem(Some(td0), "P");
+        let m_dot = d.mcid(p_dot, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_dot}>> BDC q 0 g BT /S1 24 Tf 72 440 Td <0005> Tj ET Q EMC"),
+        );
+        let p_q = d.elem(Some(td0), "P");
+        let m_q = d.mcid(p_q, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_q}>> BDC q 1 g BT /F1 10 Tf 76 445 Td (?) Tj ET Q EMC"),
+        );
+        let td1 = d.elem(Some(tr1), "TD");
+        d.text(td1, 0, 140.0, 446.0, 11.0, "Help information");
+        d.finish()
+    };
+    "drawn-icon-controls" => "valid look-alikes for stacked glyph icons: wrapped in a Figure with Alt, given ActualText, backdrop marked as Artifact, symbol placed beside text without overlapping, and ordinary letter backdrop", || {
+        let mut d = basic();
+        let sym_font = d.type0_font(Some(name("Identity")));
+        d.add_font(0, "S1", sym_font);
+        let cmap = concat!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-IconCtrl def /CMapType 2 def\n",
+            "1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+            "2 beginbfchar <0003> <25B2> <0005> <25CF> endbfchar\n",
+            "endcmap CMapName currentdict /CMap defineresource pop end end"
+        );
+        let tu = d
+            .d
+            .add_object(Stream::new(dictionary! {}, cmap.as_bytes().to_vec()));
+        d.d.get_dictionary_mut(sym_font).unwrap().set("ToUnicode", tu);
+
+        // 1. Stacked glyphs properly wrapped inside a Figure with /Alt and /BBox.
+        let fig = d.elem(None, "Figure");
+        d.set(fig, "Alt", text_string("Caution"));
+        d.set(
+            fig,
+            "A",
+            dictionary! { "O" => "Layout", "BBox" => rect([72.0, 584.0, 96.0, 616.0]) },
+        );
+        let fm = d.mcid(fig, 0);
+        d.draw(
+            0,
+            &format!("/Figure <</MCID {fm}>> BDC q 0 g BT /S1 24 Tf 72 590 Td <0003> Tj ET 1 g BT /F1 10 Tf 76 595 Td (!) Tj ET Q EMC"),
+        );
+
+        // 2. Stacked glyphs inside a Div carrying /ActualText.
+        let div = d.elem(None, "Div");
+        d.set(div, "ActualText", text_string("Caution"));
+        let p_a = d.elem(Some(div), "P");
+        let m_a = d.mcid(p_a, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_a}>> BDC q 0 g BT /S1 24 Tf 140 590 Td <0003> Tj ET Q EMC"),
+        );
+        let p_b = d.elem(Some(div), "P");
+        let m_b = d.mcid(p_b, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_b}>> BDC q 1 g BT /F1 10 Tf 144 595 Td (!) Tj ET Q EMC"),
+        );
+
+        // 3. Backdrop symbol marked as Artifact with only the label tagged.
+        d.draw(
+            0,
+            "/Artifact BMC q 0 g BT /S1 24 Tf 210 590 Td <0003> Tj ET Q EMC",
+        );
+        let p_c = d.elem(None, "P");
+        let m_c = d.mcid(p_c, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_c}>> BDC q 1 g BT /F1 10 Tf 214 595 Td (!) Tj ET Q EMC"),
+        );
+
+        // 4. Large symbol placed beside (not overlapping) a short numeral in a separate P.
+        let p_side_s = d.elem(None, "P");
+        let m_side_s = d.mcid(p_side_s, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_side_s}>> BDC q 0 g BT /S1 24 Tf 72 520 Td <0005> Tj ET Q EMC"),
+        );
+        let p_side_t = d.elem(None, "P");
+        let m_side_t = d.mcid(p_side_t, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_side_t}>> BDC q 0 g BT /F1 11 Tf 108 526 Td (1) Tj ET Q EMC"),
+        );
+
+        // 5. Ordinary letter backdrop (not a geometric/dingbat icon symbol).
+        let p_letter_s = d.elem(None, "P");
+        let m_letter_s = d.mcid(p_letter_s, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_letter_s}>> BDC q 0 g BT /F1 24 Tf 210 520 Td (M) Tj ET Q EMC"),
+        );
+        let p_letter_t = d.elem(None, "P");
+        let m_letter_t = d.mcid(p_letter_t, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m_letter_t}>> BDC q 1 g BT /F1 10 Tf 214 525 Td (!) Tj ET Q EMC"),
+        );
+        d.finish()
+    };
     "contrast-picture-formats" => "texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding)", pictures::texts_on_pictures;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
     "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);

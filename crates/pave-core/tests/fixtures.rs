@@ -7781,6 +7781,20 @@ fn drawn_checkboxes_are_flagged_without_affecting_controls() {
     }
 }
 
+#[test]
+fn drawn_icon_stacked_glyphs_are_flagged_without_affecting_controls() {
+    assert_eq!(
+        listed("drawn-icon/stacked-glyphs", "drawn-icon-stacked-glyphs").len(),
+        3
+    );
+    assert!(findings_of("drawn-icon", "drawn-icon-controls").is_empty());
+    for name in ["drawn-icon-stacked-glyphs", "drawn-icon-controls"] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
+}
+
 /// The pictures behind the texts are read in every format, and give a contrast.
 #[test]
 fn texts_on_pictures_have_a_contrast() {

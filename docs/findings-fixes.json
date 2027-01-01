@@ -135,6 +135,7 @@
     "figure-bbox": "Give the Figure a Layout attribute `/BBox` with its box on the page.",
     "tagged-drawing": "Mark them as an artifact, if they only decorate the page. If they show something, put them into a Figure with an `/Alt`.",
     "drawn-checkbox": "Use interactive PDF check box form fields, or tag each drawn check box as a Figure (or Span) with `/Alt` or `/ActualText` stating whether it is checked or unchecked.",
+    "drawn-icon": "Tag the composite icon as a single Figure with `/Alt` describing its meaning (or mark decorative shapes as artifacts and keep only the meaningful label).",
     "tagged-image": "Put the image into a Figure with an `/Alt`, or mark it as an artifact.",
     "formula-alt/missing": "Write the formula in words into `/Alt`.",
     "formula-alt/blank-replacement": "Write the formula into `/ActualText`, or remove this entry and write an `/Alt`.",

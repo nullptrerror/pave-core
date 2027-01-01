@@ -1173,6 +1173,44 @@
         "why": "Drawn In-home/Out-of-home check boxes (In-home checked with an X) inside the residence paragraph have no form field or text alternative."
       }
     ],
+    "drawn-icon/stacked-glyphs": [
+      {
+        "file": "pdfcpu/pdfcpu/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf",
+        "page": 2,
+        "bounds": [
+          318,
+          525,
+          340,
+          550
+        ],
+        "is": "right",
+        "why": "The CAUTION warning sign on IRS Form W-4 is built by stacking a filled triangle glyph and an exclamation mark in separate paragraph tags instead of a Figure."
+      },
+      {
+        "file": "codeforamerica/vita-min/app/lib/pdfs/f8879.pdf",
+        "page": 2,
+        "bounds": [
+          38,
+          513,
+          70,
+          549
+        ],
+        "is": "right",
+        "why": "The left-column CAUTION warning sign on IRS Form 8879 is built by stacking a filled triangle glyph and an exclamation mark in separate paragraph tags instead of a Figure."
+      },
+      {
+        "file": "codeforamerica/vita-min/app/lib/pdfs/f8879.pdf",
+        "page": 2,
+        "bounds": [
+          225,
+          519,
+          257,
+          555
+        ],
+        "is": "right",
+        "why": "The right-column CAUTION warning sign on IRS Form 8879 is built by stacking a filled triangle glyph and an exclamation mark in separate paragraph tags instead of a Figure."
+      }
+    ],
     "drawn-text/no-alternative": [
       {
         "file": "mozilla/pdf.js/test/pdfs/bug1703683_page2_reduced.pdf",

@@ -8,7 +8,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, Leaf, LeafKind, Mark, PageContent};
 use crate::context::ValidationContext;
 use crate::fasthash::FastMap;
-use crate::models::{Bounds, Occurrence};
+use crate::models::{quoted, Bounds, Occurrence};
 use crate::packed::PageKeySlots;
 use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, get_str};
 use crate::render::image::Transparent;
@@ -388,6 +388,7 @@ pub fn check_readable(
     let is_told = check_drawn_text(model, pages, readable, collector);
     check_tagged_drawings(model, pages, readable, &is_told, collector);
     check_drawn_checkboxes(ctx, model, pages, readable, collector);
+    check_stacked_glyph_icons(model, pages, readable, collector);
 }
 
 /// Structure types whose elements should hold text.
@@ -2013,6 +2014,409 @@ fn check_drawn_checkboxes(
     }
 }
 
+/// Returns whether `c` (or a Zapf Dingbats glyph) is a geometric/pictographic symbol capable of
+/// serving as the backdrop shape of a composite glyph icon (e.g. `▲`, `●`, `■`, `◆`, `○`, `△`).
+#[inline]
+fn is_icon_base_symbol(c: char, is_dingbat: bool) -> bool {
+    is_dingbat
+        || matches!(
+            c as u32,
+            0x25A0..=0x25FF
+                | 0x2600..=0x27BF
+                | 0x2B00..=0x2BFF
+                | 0xE000..=0xF8FF
+                | 0x1F300..=0x1FAFF
+        )
+}
+
+/// Returns whether `c` is a hollow outline geometric shape that can visibly enclose an interior
+/// glyph even when both share the same ink colour.
+#[inline]
+fn is_hollow_icon_symbol(c: char) -> bool {
+    matches!(
+        c,
+        '□' | '▢'
+            | '○'
+            | '◌'
+            | '◯'
+            | '△'
+            | '▽'
+            | '◁'
+            | '▷'
+            | '◇'
+            | '☆'
+            | '⬡'
+            | '⬠'
+            | '⬜'
+            | '⭘'
+    )
+}
+
+#[inline]
+fn colors_clearly_distinct(a: [f64; 3], b: [f64; 3]) -> bool {
+    (a[0] - b[0])
+        .abs()
+        .max((a[1] - b[1]).abs())
+        .max((a[2] - b[2]).abs())
+        >= 0.25
+}
+
+fn elements_related(model: &StructureModel, a: usize, b: usize) -> bool {
+    a == b || model.ancestors(a).any(|anc| anc == b) || model.ancestors(b).any(|anc| anc == a)
+}
+
+fn icon_leaf_color(leaf: &Leaf, slots: &mut PageKeySlots) -> Option<[f64; 3]> {
+    let mode = leaf.raw.get_i64("renderMode").unwrap_or(0);
+    if matches!(mode, 3 | 7) {
+        return None;
+    }
+    if matches!(mode, 1 | 5) {
+        let a = slots.get_f64(&leaf.raw, CB_STROKE_ALPHA).unwrap_or(1.0);
+        if a <= 0.2 {
+            return None;
+        }
+        return slots.get_rgb(&leaf.raw, CB_STROKE_COLOR);
+    }
+    let a = slots.get_f64(&leaf.raw, CB_FILL_ALPHA).unwrap_or(1.0);
+    if a <= 0.2 {
+        return None;
+    }
+    slots.get_rgb(&leaf.raw, CB_FILL_COLOR)
+}
+
+/// `drawn-icon/stacked-glyphs` (Quality): warns when a composite pictogram or warning icon is
+/// built from layered font glyphs (such as a large geometric symbol `▲` with an overlapping `!`
+/// painted on top in a contrasting colour) and tagged as separate text elements without a
+/// `Figure` tag or text alternative (`/Alt` / `/ActualText`).
+fn check_stacked_glyph_icons(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    collector: &mut IssueCollector,
+) {
+    if model.elements.is_empty() {
+        return;
+    }
+    let is_eligible_elem = |idx: usize| -> bool {
+        if readable.stands_for[idx] & (NAME | PICTURE) != 0 {
+            return false;
+        }
+        let role = model.elements[idx].mapped.as_str();
+        if !matches!(
+            role,
+            "P" | "Span"
+                | "Div"
+                | "H"
+                | "H1"
+                | "H2"
+                | "H3"
+                | "H4"
+                | "H5"
+                | "H6"
+                | "TD"
+                | "TH"
+                | "LI"
+                | "LBody"
+                | "Lbl"
+                | "Caption"
+                | "Note"
+                | "Quote"
+                | "BlockQuote"
+        ) {
+            return false;
+        }
+        !model
+            .ancestors(idx)
+            .any(|a| matches!(model.elements[a].mapped.as_str(), "Form" | "Artifact"))
+    };
+
+    for page in pages {
+        if page.leaves.is_empty() {
+            continue;
+        }
+        // Fast zero-alloc pre-scan: skip pages that have no large tagged geometric/dingbat symbol.
+        let mut has_base_candidate = false;
+        'prescan: for leaf in page.painted() {
+            if leaf.kind != LeafKind::Text || leaf.artifact || leaf.invisible || !is_shown(leaf) {
+                continue;
+            }
+            for s in 0..leaf.string_count() {
+                let (Some(glyphs), Some(rects)) = (leaf.strings.get(s), leaf.glyph_rects.get(s))
+                else {
+                    continue;
+                };
+                for (g, r) in glyphs.iter().zip(rects.iter()) {
+                    if g.is_blank() || !r.is_finite() {
+                        continue;
+                    }
+                    let Some(t) = g.text.as_deref() else {
+                        continue;
+                    };
+                    let mut chars = t.chars();
+                    let (Some(ch), None) = (chars.next(), chars.next()) else {
+                        continue;
+                    };
+                    if !is_icon_base_symbol(ch, g.is_dingbat) {
+                        continue;
+                    }
+                    let b = r.in_order();
+                    let (w, h) = (b.width(), b.height());
+                    if (10.0..=96.0).contains(&w)
+                        && (10.0..=96.0).contains(&h)
+                        && (0.5..=2.0).contains(&(w / h))
+                    {
+                        has_base_candidate = true;
+                        break 'prescan;
+                    }
+                }
+            }
+        }
+        if !has_base_candidate {
+            continue;
+        }
+
+        struct ElemPageText {
+            elem: usize,
+            text: String,
+            non_ws_chars: usize,
+            bounds: Bounds,
+            color: Option<[f64; 3]>,
+            first_paint: usize,
+            last_paint: usize,
+            first_char: Option<char>,
+            is_dingbat: bool,
+            has_stroke_only: bool,
+        }
+
+        let mut slots = PageKeySlots::new(CB_PATH_KEYS);
+        let mut by_elem: FastMap<usize, ElemPageText> = FastMap::default();
+        for (paint_idx, leaf) in page.painted().enumerate() {
+            if leaf.kind != LeafKind::Text || leaf.artifact || leaf.invisible || !is_shown(leaf) {
+                continue;
+            }
+            let Some(owner) = leaf
+                .marks
+                .iter()
+                .rev()
+                .find(|m| m.mcid.is_some())
+                .and_then(|m| m.owner.as_deref())
+            else {
+                continue;
+            };
+            if !model.owner_attached(owner) {
+                continue;
+            }
+            let Some(elem) = model.index_of(owner) else {
+                continue;
+            };
+            if !is_eligible_elem(elem) {
+                continue;
+            }
+            let Some(color) = icon_leaf_color(leaf, &mut slots) else {
+                continue;
+            };
+            let mode = leaf.raw.get_i64("renderMode").unwrap_or(0);
+            let stroke_only = matches!(mode, 1 | 5);
+            for s in 0..leaf.string_count() {
+                let Some(glyphs) = leaf.strings.get(s) else {
+                    continue;
+                };
+                let rects = leaf.glyph_rects.get(s);
+                for (gi, g) in glyphs.iter().enumerate() {
+                    if g.is_blank() {
+                        continue;
+                    }
+                    let Some(t) = g.text.as_deref() else {
+                        continue;
+                    };
+                    let rect = rects
+                        .and_then(|rs| rs.get(gi).copied())
+                        .or_else(|| leaf.bounds(s));
+                    let Some(rect) = rect.filter(|b| b.is_finite()).map(Bounds::in_order) else {
+                        continue;
+                    };
+                    let entry = by_elem.entry(elem).or_insert_with(|| ElemPageText {
+                        elem,
+                        text: String::new(),
+                        non_ws_chars: 0,
+                        bounds: rect,
+                        color: Some(color),
+                        first_paint: paint_idx,
+                        last_paint: paint_idx,
+                        first_char: None,
+                        is_dingbat: false,
+                        has_stroke_only: stroke_only,
+                    });
+                    if entry.non_ws_chars <= 24 {
+                        for ch in t.chars() {
+                            if !ch.is_whitespace() {
+                                if entry.first_char.is_none() {
+                                    entry.first_char = Some(ch);
+                                    entry.is_dingbat = g.is_dingbat;
+                                }
+                                entry.non_ws_chars += 1;
+                                entry.text.push(ch);
+                            } else if !entry.text.is_empty() && !entry.text.ends_with(' ') {
+                                entry.text.push(' ');
+                            }
+                        }
+                    } else {
+                        entry.non_ws_chars += 1;
+                    }
+                    entry.bounds = union(Some(entry.bounds), rect).unwrap_or(rect);
+                    entry.last_paint = entry.last_paint.max(paint_idx);
+                    entry.has_stroke_only &= stroke_only;
+                }
+            }
+        }
+
+        let mut elems: Vec<ElemPageText> = by_elem.into_values().collect();
+        elems.sort_unstable_by_key(|e| (e.first_paint, e.elem));
+
+        let mut bases: Vec<usize> = Vec::new();
+        for (idx, e) in elems.iter().enumerate() {
+            if e.non_ws_chars != 1 {
+                continue;
+            }
+            let Some(ch) = e.first_char else {
+                continue;
+            };
+            if !is_icon_base_symbol(ch, e.is_dingbat) {
+                continue;
+            }
+            let (w, h) = (e.bounds.width(), e.bounds.height());
+            if (10.0..=96.0).contains(&w)
+                && (10.0..=96.0).contains(&h)
+                && (0.5..=2.0).contains(&(w / h))
+            {
+                bases.push(idx);
+            }
+        }
+        if bases.is_empty() {
+            continue;
+        }
+
+        for &base_i in &bases {
+            let base = &elems[base_i];
+            let base_ch = base.first_char.unwrap();
+            let base_hollow = is_hollow_icon_symbol(base_ch) || base.has_stroke_only;
+            let base_area = base.bounds.width() * base.bounds.height();
+            let Some(base_color) = base.color else {
+                continue;
+            };
+
+            let mut matched_overlay: Option<usize> = None;
+            for (ov_i, ov) in elems.iter().enumerate() {
+                if ov_i == base_i || !(1..=3).contains(&ov.non_ws_chars) {
+                    continue;
+                }
+                if elements_related(model, base.elem, ov.elem) {
+                    continue;
+                }
+                let (ow, oh) = (ov.bounds.width(), ov.bounds.height());
+                let ov_area = ow * oh;
+                if ov_area <= 0.0
+                    || ov_area >= 0.85 * base_area
+                    || ow > base.bounds.width() + 1.0
+                    || oh > base.bounds.height() + 1.0
+                {
+                    continue;
+                }
+                let cx = 0.5 * (ov.bounds.left + ov.bounds.right);
+                let cy = 0.5 * (ov.bounds.bottom + ov.bounds.top);
+                if cx < base.bounds.left
+                    || cx > base.bounds.right
+                    || cy < base.bounds.bottom
+                    || cy > base.bounds.top
+                {
+                    continue;
+                }
+                let iw = (base.bounds.right.min(ov.bounds.right)
+                    - base.bounds.left.max(ov.bounds.left))
+                .max(0.0);
+                let ih = (base.bounds.top.min(ov.bounds.top)
+                    - base.bounds.bottom.max(ov.bounds.bottom))
+                .max(0.0);
+                if iw * ih < 0.70 * ov_area {
+                    continue;
+                }
+                let Some(ov_color) = ov.color else {
+                    continue;
+                };
+                let layered_contrast = ov.last_paint > base.first_paint
+                    && colors_clearly_distinct(base_color, ov_color);
+                if !(base_hollow || layered_contrast) {
+                    continue;
+                }
+                matched_overlay = Some(ov_i);
+                break;
+            }
+            let Some(ov_i) = matched_overlay else {
+                continue;
+            };
+            let ov = &elems[ov_i];
+            let mut area = union(Some(base.bounds), ov.bounds).unwrap_or(base.bounds);
+
+            // Include an optional compact label sitting directly below the stacked symbol
+            // (such as "CAUTION" under "▲" + "!" in warning signs).
+            let mut caption_text: Option<&str> = None;
+            for (cap_i, cap) in elems.iter().enumerate() {
+                if cap_i == base_i || cap_i == ov_i || !(2..=18).contains(&cap.non_ws_chars) {
+                    continue;
+                }
+                if elements_related(model, base.elem, cap.elem)
+                    || elements_related(model, ov.elem, cap.elem)
+                {
+                    continue;
+                }
+                let t = cap.text.trim();
+                let words = t.split_whitespace().count();
+                let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+                if words > 2 || letters < 2 {
+                    continue;
+                }
+                let ch_h = cap.bounds.height();
+                if ch_h > 0.55 * base.bounds.height() {
+                    continue;
+                }
+                let below = cap.bounds.top <= base.bounds.bottom + 4.0
+                    && cap.bounds.top >= base.bounds.bottom - 0.60 * base.bounds.height();
+                let aligned_x = cap.bounds.left >= base.bounds.left - 6.0
+                    && cap.bounds.right <= base.bounds.right + 6.0;
+                if below && aligned_x {
+                    area = union(Some(area), cap.bounds).unwrap_or(area);
+                    caption_text = Some(t);
+                    break;
+                }
+            }
+
+            let detail = match caption_text {
+                Some(label) => format!(
+                    "Stacked symbol {} and {} with label {} are tagged as separate text elements instead of a Figure",
+                    quoted(base.text.trim()),
+                    quoted(ov.text.trim()),
+                    quoted(label)
+                ),
+                None => format!(
+                    "Stacked symbol {} and {} are tagged as separate text elements instead of a Figure",
+                    quoted(base.text.trim()),
+                    quoted(ov.text.trim())
+                ),
+            };
+            let first_elem = base.elem.min(ov.elem);
+            collector.add_issue(
+                "drawn-icon/stacked-glyphs",
+                "Icon made of stacked symbol glyphs is tagged as separate text elements without a Figure",
+                "warning",
+                &["quality"],
+                Occurrence::at(Some(page.page_number), Some(area))
+                    .in_element(first_elem)
+                    .about(detail),
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2057,5 +2461,24 @@ mod tests {
             &tiny,
             Bounds::new(14.0, 24.0, 16.0, 26.0)
         ));
+    }
+
+    #[test]
+    fn stacked_glyph_icon_helpers() {
+        assert!(is_icon_base_symbol('▲', false));
+        assert!(is_icon_base_symbol('○', false));
+        assert!(is_icon_base_symbol('●', false));
+        assert!(is_icon_base_symbol('A', true));
+        assert!(!is_icon_base_symbol('A', false));
+        assert!(!is_icon_base_symbol('!', false));
+
+        assert!(is_hollow_icon_symbol('○'));
+        assert!(is_hollow_icon_symbol('△'));
+        assert!(!is_hollow_icon_symbol('▲'));
+        assert!(!is_hollow_icon_symbol('●'));
+
+        assert!(colors_clearly_distinct([1.0, 1.0, 1.0], [0.0, 0.0, 0.0]));
+        assert!(colors_clearly_distinct([0.55, 0.0, 0.0], [0.0, 0.0, 0.0]));
+        assert!(!colors_clearly_distinct([0.1, 0.1, 0.1], [0.0, 0.0, 0.0]));
     }
 }
