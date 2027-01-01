@@ -264,7 +264,7 @@ impl Scanner {
             run!(c, check_running_headers(model, content, ctx.part));
             run!(c, check_reading_order(ctx, model, content));
             run!(c, check_threads(ctx, model, content));
-            run!(c, check_paragraphs(model, content, ctx.part));
+            run!(c, check_paragraphs(ctx, model, content, ctx.part));
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));
         };

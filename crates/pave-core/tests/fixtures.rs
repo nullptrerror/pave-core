@@ -3720,6 +3720,17 @@ fn several_paragraphs_in_a_part_are_a_warning() {
         findings_of("paragraph-text", "paragraph-text-question-list-controls"),
         []
     );
+    assert_eq!(
+        contexts("paragraph-text/several", "paragraph-text-checkbox-break"),
+        [(
+            1,
+            "Another paragraph starts with \"Screen reader user\"".to_string(),
+        )]
+    );
+    assert_eq!(
+        findings_of("paragraph-text", "paragraph-text-checkbox-controls"),
+        []
+    );
 }
 
 /// Words with a blank as their /ActualText are silent.

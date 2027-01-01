@@ -7560,6 +7560,85 @@ fixtures! { place;
     "paragraph-text-in-table-controls" => "valid look-alike table cells: multi-line TH, adjacent rows whose cells must not pair, non-sentence citation lists, and separate complete P elements", paragraphs::in_table_controls;
     "paragraph-text-question-list" => "single paragraphs holding four or more stacked standalone questions, with and without a trailing response column", paragraphs::question_list;
     "paragraph-text-question-list-controls" => "valid look-alikes for stacked questions: three stacked questions, wrapped multi-line prose with questions, and separate paragraphs per question", paragraphs::question_list_controls;
+    "paragraph-text-checkbox-break" => "a single P element combining a field hint sentence with an outdented bold checkbox option label beside a Btn checkbox widget", || {
+        let mut d = Doc::new();
+        let bold = text_contrast::named_font(&mut d, "PaveBox-Bold", 700);
+        d.add_font(0, "B", bold);
+        let h1 = d.elem(None, "H1");
+        d.text_in(h1, 0, "B", 72.0, 740.0, 14.0, &pdf_str("Contact Form"));
+        let p = d.elem(None, "P");
+        d.text_in(p, 0, "F1", 185.0, 500.0, 11.0, &pdf_str("Use 10+4 ZIP code format."));
+        d.text_in(p, 0, "B", 144.0, 480.0, 11.0, &pdf_str("Screen reader user"));
+        let form = d.elem(None, "Form");
+        let cb = dictionary! {
+            "Subtype" => "Widget",
+            "FT" => "Btn",
+            "T" => text_string("sr_user"),
+            "TU" => text_string("Screen reader user"),
+            "Rect" => rect([124.0, 478.0, 138.0, 492.0]),
+            "F" => 4,
+        };
+        let id = d.annot(0, cb, Some(form));
+        d.fields.push(id.into());
+        d.finish()
+    };
+    "paragraph-text-checkbox-controls" => "valid checkbox-label paragraphs that must stay quiet: wrapped two-line checkbox label, colon-ended lead-in before checkbox, separate P elements, and sentence above push button", || {
+        let mut d = Doc::new();
+        let bold = text_contrast::named_font(&mut d, "PaveBox-Bold", 700);
+        d.add_font(0, "B", bold);
+        let h1 = d.elem(None, "H1");
+        d.text_in(h1, 0, "B", 72.0, 740.0, 14.0, &pdf_str("Control Cases"));
+        // 1. Wrapped two-line checkbox label (checkbox beside line 1, not line 2).
+        let p1 = d.elem(None, "P");
+        d.text_in(p1, 0, "F1", 100.0, 660.0, 11.0, &pdf_str("Receive email updates about new notices."));
+        d.text_in(p1, 0, "F1", 100.0, 644.0, 11.0, &pdf_str("Optional frequency preference"));
+        let f1 = d.elem(None, "Form");
+        let cb1 = dictionary! {
+            "Subtype" => "Widget", "FT" => "Btn",
+            "T" => text_string("opt1"), "TU" => text_string("Receive email updates"),
+            "Rect" => rect([80.0, 658.0, 94.0, 672.0]), "F" => 4,
+        };
+        let id1 = d.annot(0, cb1, Some(f1));
+        d.fields.push(id1.into());
+        // 2. Colon-ended lead-in before checkbox option.
+        let p2 = d.elem(None, "P");
+        d.text_in(p2, 0, "F1", 100.0, 590.0, 11.0, &pdf_str("Choose the notification format:"));
+        d.text_in(p2, 0, "B", 100.0, 570.0, 11.0, &pdf_str("Plain text"));
+        let f2 = d.elem(None, "Form");
+        let cb2 = dictionary! {
+            "Subtype" => "Widget", "FT" => "Btn",
+            "T" => text_string("opt2"), "TU" => text_string("Plain text"),
+            "Rect" => rect([80.0, 568.0, 94.0, 582.0]), "F" => 4,
+        };
+        let id2 = d.annot(0, cb2, Some(f2));
+        d.fields.push(id2.into());
+        // 3. Separate P elements for hint and checkbox label.
+        let p3a = d.elem(None, "P");
+        d.text_in(p3a, 0, "F1", 185.0, 510.0, 11.0, &pdf_str("Use 10+4 ZIP code format."));
+        let p3b = d.elem(None, "P");
+        d.text_in(p3b, 0, "B", 144.0, 490.0, 11.0, &pdf_str("Screen reader user"));
+        let f3 = d.elem(None, "Form");
+        let cb3 = dictionary! {
+            "Subtype" => "Widget", "FT" => "Btn",
+            "T" => text_string("opt3"), "TU" => text_string("Screen reader user"),
+            "Rect" => rect([124.0, 488.0, 138.0, 502.0]), "F" => 4,
+        };
+        let id3 = d.annot(0, cb3, Some(f3));
+        d.fields.push(id3.into());
+        // 4. Push button (Ff bit 17 = 65536), not a checkbox.
+        let p4 = d.elem(None, "P");
+        d.text_in(p4, 0, "F1", 185.0, 430.0, 11.0, &pdf_str("Review entries before sending."));
+        d.text_in(p4, 0, "B", 144.0, 410.0, 11.0, &pdf_str("Submit form"));
+        let f4 = d.elem(None, "Form");
+        let btn = dictionary! {
+            "Subtype" => "Widget", "FT" => "Btn", "Ff" => 65536,
+            "T" => text_string("submit_btn"), "TU" => text_string("Submit form"),
+            "Rect" => rect([124.0, 408.0, 138.0, 422.0]), "F" => 4,
+        };
+        let id4 = d.annot(0, btn, Some(f4));
+        d.fields.push(id4.into());
+        d.finish()
+    };
     "note-text-several" => "single Note elements holding multiple consecutive footnotes: superscript notes with a trailing blank paragraph, a multi-page Endnote spanning two pages, and plain-size punctuated notes", notes::several;
     "note-text-controls" => "valid single-note look-alikes: single note, multi-paragraph note, separated Notes, Note with explicit Lbl and sub-list, numbered sub-lists inside a note, unnumbered intro, years, and numeric prose", notes::controls;
     "note-tagging-untagged" => "untagged footnotes tagged as plain paragraphs below matching superscript callouts: a smaller-font colon-separated note and a lower-half superscript note", notes::untagged;
