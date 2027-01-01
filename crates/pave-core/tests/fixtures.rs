@@ -2295,6 +2295,15 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-period-link-controls", vec![]),
+        (
+            "heading-text-section-series",
+            vec![
+                "\"Amendment 1\" is bold",
+                "\"Amendment 2\" is bold",
+                "\"Amendment 3\" is bold",
+            ],
+        ),
+        ("heading-text-section-series-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();
