@@ -238,13 +238,36 @@ fn direct_note_parts(model: &StructureModel, note_idx: usize) -> (usize, Vec<usi
     (lbl_count, p_kids)
 }
 
+enum LeadScan {
+    Empty,
+    NonNoteStart,
+    Pieces(Vec<TextPiece>),
+}
+
 /// Extracts leading visible text pieces from paragraph `p_idx` in forward structure order,
 /// descending through inline wrappers while skipping nested lists, tables, figures, and notes.
 fn leading_pieces(model: &StructureModel, p_idx: usize, pages: &[PageContent]) -> Vec<TextPiece> {
+    let mut stack = Vec::new();
+    let mut scratch = String::new();
+    match leading_pieces_scan(model, p_idx, pages, false, &mut stack, &mut scratch) {
+        LeadScan::Pieces(pieces) => pieces,
+        LeadScan::Empty | LeadScan::NonNoteStart => Vec::new(),
+    }
+}
+
+fn leading_pieces_scan(
+    model: &StructureModel,
+    p_idx: usize,
+    pages: &[PageContent],
+    require_note_start: bool,
+    stack: &mut Vec<(usize, usize)>,
+    scratch: &mut String,
+) -> LeadScan {
     const MAX_ELEMENTS: usize = 200;
     const MAX_PIECES: usize = 48;
     let mut out = Vec::new();
-    let mut stack: Vec<(usize, usize)> = vec![(p_idx, 0)];
+    stack.clear();
+    stack.push((p_idx, 0));
     let mut visited = 0usize;
     let mut alpha_seen = 0usize;
 
@@ -289,31 +312,115 @@ fn leading_pieces(model: &StructureModel, p_idx: usize, pages: &[PageContent]) -
                     if leaf.kind != LeafKind::Text || leaf.artifact {
                         continue;
                     }
-                    let fs = effective_font_size_pt(leaf);
+                    let mut fs = None;
                     for i in 0..leaf.string_count() {
                         let Some(raw_rect) = leaf.bounds(i).map(Bounds::in_order) else {
                             continue;
                         };
-                        let text: String = leaf_text(leaf, i).collect();
-                        if trimmed(&text).is_empty() {
+                        scratch.clear();
+                        scratch.extend(leaf_text(leaf, i));
+                        let t = trimmed(scratch);
+                        if t.is_empty() {
                             continue;
                         }
-                        alpha_seen += text.chars().filter(|c| c.is_alphabetic()).count();
+                        if out.is_empty()
+                            && require_note_start
+                            && !matches!(t.as_bytes().first(), Some(b'1'..=b'9' | b'(' | b'['))
+                        {
+                            return LeadScan::NonNoteStart;
+                        }
+                        let fs = *fs.get_or_insert_with(|| effective_font_size_pt(leaf));
+                        alpha_seen += scratch.chars().filter(|c| c.is_alphabetic()).count();
                         out.push(TextPiece {
                             page: *page_num,
                             bounds: turned(&raw_rect, page.rotation),
                             fs,
-                            text,
+                            text: scratch.clone(),
                         });
                         if out.len() >= MAX_PIECES || (out.len() >= 4 && alpha_seen >= 24) {
-                            return out;
+                            return LeadScan::Pieces(out);
                         }
                     }
                 }
             }
         }
     }
-    out
+    if out.is_empty() {
+        LeadScan::Empty
+    } else {
+        LeadScan::Pieces(out)
+    }
+}
+
+/// Fast zero-allocation check for whether a cell contains at least one non-empty visible text piece.
+fn cell_has_text(
+    model: &StructureModel,
+    p_idx: usize,
+    pages: &[PageContent],
+    stack: &mut Vec<(usize, usize)>,
+    scratch: &mut String,
+) -> bool {
+    const MAX_ELEMENTS: usize = 200;
+    stack.clear();
+    stack.push((p_idx, 0));
+    let mut visited = 0usize;
+
+    while let Some((el, next)) = stack.pop() {
+        let element = &model.elements[el];
+        let Some(&kid) = element.kids.get(next) else {
+            continue;
+        };
+        stack.push((el, next + 1));
+        match kid {
+            Kid::Element(child) => {
+                visited += 1;
+                if visited > MAX_ELEMENTS {
+                    break;
+                }
+                let role = model.elements[child].mapped.as_str();
+                if matches!(
+                    role,
+                    "Span" | "Link" | "Reference" | "Quote" | "Code" | "NonStruct" | "Div"
+                ) {
+                    stack.push((child, 0));
+                }
+            }
+            Kid::Content(ci) => {
+                let Some(ContentRef::Mcid {
+                    page: Some(page_num),
+                    stream,
+                    mcid,
+                    ..
+                }) = element.content.get(ci)
+                else {
+                    continue;
+                };
+                let Some(page) = page_by_number(pages, *page_num) else {
+                    continue;
+                };
+                let Some(leaf_ids) = page.sequence_leaves(*stream, *mcid) else {
+                    continue;
+                };
+                for &leaf_id in leaf_ids {
+                    let leaf = &page.leaves[leaf_id];
+                    if leaf.kind != LeafKind::Text || leaf.artifact {
+                        continue;
+                    }
+                    for i in 0..leaf.string_count() {
+                        if leaf.bounds(i).is_none() {
+                            continue;
+                        }
+                        scratch.clear();
+                        scratch.extend(leaf_text(leaf, i));
+                        if !trimmed(scratch).is_empty() {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Parses a positive note integer (`1..=999`, no leading zero).
@@ -649,17 +756,11 @@ struct PageNoteContext {
 /// Scans a page's non-artifact text runs to compute its modal body font size and locate genuine
 /// raised smaller-font superscript footnote callouts (excluding notes, formulas, and unit powers).
 fn page_note_context(model: &StructureModel, page: &PageContent) -> PageNoteContext {
-    struct Run {
-        bounds: Bounds,
-        fs: f64,
-        text: String,
-        excluded: bool,
-    }
-
-    let mut runs: Vec<Run> = Vec::new();
-    let mut fs_counts: Vec<(i64, usize)> = Vec::new();
-    let mut owner_excluded: FastMap<usize, bool> = FastMap::default();
-
+    // Fast zero-allocation pre-scan: a page can only have a raised superscript footnote reference
+    // (`sup.fs <= 0.78 * host.fs`) if some text run with an ASCII digit 1..=9 has a font size at
+    // most 78% of the largest non-blank text run on the page.
+    let mut max_fs: f64 = 0.0;
+    let mut min_digit_fs: f64 = f64::INFINITY;
     for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text || leaf.artifact {
             continue;
@@ -668,22 +769,111 @@ fn page_note_context(model: &StructureModel, page: &PageContent) -> PageNoteCont
         if fs <= 0.0 {
             continue;
         }
-        let excluded = leaf
-            .mcid_mark()
-            .and_then(|m| m.owner.as_deref())
-            .and_then(|o| model.index_of(o))
-            .is_some_and(|idx| {
-                *owner_excluded.entry(idx).or_insert_with(|| {
-                    has_ancestor_role(model, idx, &["Note", "FENote", "Formula", "Artifact"])
-                })
-            });
+        let mut has_non_ws = false;
+        let mut has_digit = false;
+        for i in 0..leaf.string_count() {
+            if leaf.bounds(i).is_none() {
+                continue;
+            }
+            for s in leaf_text(leaf, i) {
+                for b in s.bytes() {
+                    if !b.is_ascii_whitespace() {
+                        has_non_ws = true;
+                        if (b'1'..=b'9').contains(&b) {
+                            has_digit = true;
+                        }
+                    }
+                }
+            }
+            if has_non_ws && has_digit {
+                break;
+            }
+        }
+        if has_non_ws {
+            max_fs = max_fs.max(fs);
+        }
+        if has_digit {
+            min_digit_fs = min_digit_fs.min(fs);
+        }
+    }
+    if max_fs <= 0.0 || min_digit_fs > 0.78 * max_fs {
+        return PageNoteContext {
+            usual_fs: 0.0,
+            refs: FastMap::default(),
+        };
+    }
+
+    enum RunText {
+        Single(usize, usize),
+        Merged(String),
+    }
+
+    struct Run {
+        bounds: Bounds,
+        fs: f64,
+        text: RunText,
+        text_len: usize,
+        excluded: bool,
+    }
+
+    fn run_str<'a>(page: &PageContent, text: &'a RunText, buf: &'a mut String) -> &'a str {
+        match text {
+            RunText::Merged(s) => s.as_str(),
+            RunText::Single(li, si) => {
+                buf.clear();
+                buf.extend(leaf_text(&page.leaves[*li], *si));
+                buf.as_str()
+            }
+        }
+    }
+
+    let mut runs: Vec<Run> = Vec::new();
+    let mut fs_counts: Vec<(i64, usize)> = Vec::new();
+    let mut owner_excluded: FastMap<usize, bool> = FastMap::default();
+    let mut last_marks: Option<(*const _, bool)> = None;
+    let mut scratch = String::new();
+
+    for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
+        if leaf.kind != LeafKind::Text || leaf.artifact {
+            continue;
+        }
+        let fs = effective_font_size_pt(leaf);
+        if fs <= 0.0 {
+            continue;
+        }
+        let marks_ptr = std::sync::Arc::as_ptr(&leaf.marks);
+        let excluded = match last_marks {
+            Some((ptr, val)) if std::ptr::eq(ptr, marks_ptr) => val,
+            _ => {
+                let val = leaf
+                    .mcid_mark()
+                    .and_then(|m| m.owner.as_deref())
+                    .and_then(|o| model.index_of(o))
+                    .is_some_and(|idx| {
+                        *owner_excluded.entry(idx).or_insert_with(|| {
+                            has_ancestor_role(
+                                model,
+                                idx,
+                                &["Note", "FENote", "Formula", "Artifact"],
+                            )
+                        })
+                    });
+                last_marks = Some((marks_ptr, val));
+                val
+            }
+        };
         let tenths = (10.0 * fs).round() as i64;
         for i in 0..leaf.string_count() {
             let Some(raw) = leaf.bounds(i).map(Bounds::in_order) else {
                 continue;
             };
-            let text: String = leaf_text(leaf, i).collect();
-            let non_ws = text.chars().filter(|c| !c.is_whitespace()).count();
+            scratch.clear();
+            scratch.extend(leaf_text(leaf, i));
+            let non_ws = if scratch.is_ascii() {
+                scratch.bytes().filter(|b| !b.is_ascii_whitespace()).count()
+            } else {
+                scratch.chars().filter(|c| !c.is_whitespace()).count()
+            };
             if non_ws == 0 {
                 continue;
             }
@@ -700,16 +890,26 @@ fn page_note_context(model: &StructureModel, page: &PageContent) -> PageNoteCont
                     && prev.excluded == excluded
                     && bounds.left >= prev.bounds.right - 0.25 * fs
                     && bounds.left - prev.bounds.right <= 0.25 * fs;
-                if same_line && prev.text.len() + text.len() <= 64 {
+                if same_line && prev.text_len + scratch.len() <= 64 {
                     prev.bounds = union(Some(prev.bounds), bounds).unwrap_or(bounds);
-                    prev.text.push_str(&text);
+                    match &mut prev.text {
+                        RunText::Single(li, si) => {
+                            let mut merged = String::with_capacity(prev.text_len + scratch.len());
+                            merged.extend(leaf_text(&page.leaves[*li], *si));
+                            merged.push_str(&scratch);
+                            prev.text = RunText::Merged(merged);
+                        }
+                        RunText::Merged(s) => s.push_str(&scratch),
+                    }
+                    prev.text_len += scratch.len();
                     continue;
                 }
             }
             runs.push(Run {
                 bounds,
                 fs,
-                text,
+                text: RunText::Single(leaf_idx, i),
+                text_len: scratch.len(),
                 excluded,
             });
         }
@@ -725,17 +925,49 @@ fn page_note_context(model: &StructureModel, page: &PageContent) -> PageNoteCont
         return PageNoteContext { usual_fs, refs };
     }
 
-    for (idx, sup) in runs.iter().enumerate() {
-        if sup.excluded {
+    // Collect candidate superscripts first; skip sorting hosts if none exist.
+    let mut sups: Vec<(usize, u32, bool)> = Vec::new();
+    for (idx, run) in runs.iter().enumerate() {
+        if run.excluded || run.fs > 0.78 * max_fs {
             continue;
         }
-        let Some((num, delimited)) = parse_sup_ref(&sup.text) else {
+        if let Some((num, delimited)) = parse_sup_ref(run_str(page, &run.text, &mut scratch)) {
+            sups.push((idx, num, delimited));
+        }
+    }
+    if sups.is_empty() {
+        return PageNoteContext { usual_fs, refs };
+    }
+
+    // Index non-excluded runs by bottom coordinate so each superscript only inspects runs on its
+    // own vertical band instead of scanning the entire page quadratically.
+    let mut max_host_h: f64 = 0.0;
+    let mut by_bottom: Vec<(f64, usize)> = Vec::with_capacity(runs.len());
+    for (j, host) in runs.iter().enumerate() {
+        if host.excluded || host.fs <= 0.0 {
             continue;
-        };
-        // Find the closest preceding/same-line host text run immediately to the left of `sup`.
-        let mut best_host: Option<(f64, &Run)> = None;
-        for (j, host) in runs.iter().enumerate() {
-            if j == idx || host.excluded || host.fs <= 0.0 || sup.fs > 0.78 * host.fs {
+        }
+        let h_h = host.bounds.height().max(host.fs);
+        max_host_h = max_host_h.max(h_h);
+        by_bottom.push((host.bounds.bottom, j));
+    }
+    by_bottom.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+    for (idx, num, delimited) in sups {
+        let sup = &runs[idx];
+        let min_bottom = sup.bounds.top - 1.6 * max_host_h;
+        let max_bottom = sup.bounds.bottom;
+        let lo = by_bottom.partition_point(|&(b, _)| b < min_bottom);
+        let hi = by_bottom.partition_point(|&(b, _)| b <= max_bottom);
+        // Find the closest preceding/same-line host text run immediately to the left of `sup`,
+        // preserving exact first-index tie-breaking.
+        let mut best_host: Option<(f64, usize, &Run)> = None;
+        for &(_, j) in &by_bottom[lo..hi] {
+            if j == idx {
+                continue;
+            }
+            let host = &runs[j];
+            if sup.fs > 0.78 * host.fs {
                 continue;
             }
             let h_h = host.bounds.height().max(host.fs);
@@ -753,14 +985,17 @@ fn page_note_context(model: &StructureModel, page: &PageContent) -> PageNoteCont
             if dx < -0.5 * host.fs || dx > max_dx {
                 continue;
             }
-            if !is_valid_ref_host(&host.text, delimited) {
+            if !is_valid_ref_host(run_str(page, &host.text, &mut scratch), delimited) {
                 continue;
             }
-            if best_host.is_none_or(|(best_dx, _)| dx.abs() < best_dx) {
-                best_host = Some((dx.abs(), host));
+            let dx_abs = dx.abs();
+            if best_host.is_none_or(|(best_dx, best_j, _)| {
+                dx_abs < best_dx || (dx_abs == best_dx && j < best_j)
+            }) {
+                best_host = Some((dx_abs, j, host));
             }
         }
-        if let Some((_, host)) = best_host {
+        if let Some((_, _, host)) = best_host {
             refs.entry(num)
                 .and_modify(|info| {
                     info.top_y = info.top_y.max(sup.bounds.bottom);
@@ -944,118 +1179,166 @@ pub(crate) fn check_untagged_notes(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    let mut page_ctx: FastMap<u32, PageNoteContext> = FastMap::default();
-    for page in pages {
-        let ctx = page_note_context(model, page);
-        if !ctx.refs.is_empty() {
-            page_ctx.insert(page.page_number, ctx);
-        }
-    }
-    if page_ctx.is_empty() {
-        return;
-    }
-
-    // Track A: standalone smaller-font `P` footnotes strictly below their matching superscript callout.
     const EXCLUDED_P_ANCESTORS: &[&str] = &[
         "Note", "FENote", "L", "LI", "Table", "TOC", "TOCI", "H", "H1", "H2", "H3", "H4", "H5",
         "H6", "Caption", "Formula",
     ];
-    struct PCandidate {
-        elem: usize,
-        bounds: Bounds,
-        note: UntaggedNoteCandidate,
-        matched: bool,
-        smaller: bool,
-    }
-    let mut p_by_page: BTreeMap<u32, Vec<PCandidate>> = BTreeMap::new();
-    for idx in 0..model.elements.len() {
-        if model.elements[idx].mapped != "P" {
-            continue;
-        }
-        let Some(pg) = model.first_page(idx) else {
-            continue;
-        };
-        let Some(pctx) = page_ctx.get(&pg) else {
-            continue;
-        };
-        if has_ancestor_role(model, idx, EXCLUDED_P_ANCESTORS) {
-            continue;
-        }
-        let pieces = leading_pieces(model, idx, pages);
-        let Some(note) = parse_untagged_note(&pieces) else {
-            continue;
-        };
-        let Some(raw_bounds) = model.pages(idx).bounds_on(pg) else {
-            continue;
-        };
-        let Some(page) = page_by_number(pages, pg) else {
-            continue;
-        };
-        let t_bounds = turned(&raw_bounds, page.rotation);
-        let page_area = page
-            .crop_box
-            .or(page.media_box)
-            .map(|b| turned(&b.in_order(), page.rotation));
-        let in_lower_half = page_area.is_some_and(|a| t_bounds.top <= a.bottom + 0.52 * a.height());
-        let matched = pctx.refs.get(&note.num).is_some_and(|r| {
-            t_bounds.top < r.top_y - 2.0
-                && (note.body_fs <= 0.85 * r.host_fs
-                    || (note.style == MarkerStyle::Super && in_lower_half))
-        });
-        let smaller = pctx.usual_fs > 0.0
-            && (note.body_fs <= 0.85 * pctx.usual_fs
-                || (note.style == MarkerStyle::Super && in_lower_half));
-        p_by_page.entry(pg).or_default().push(PCandidate {
-            elem: idx,
-            bounds: raw_bounds,
-            note,
-            matched,
-            smaller,
-        });
+    let n = model.elements.len();
+    if n == 0 || pages.is_empty() {
+        return;
     }
 
-    for (pg, cands) in p_by_page {
-        for (i, c) in cands.iter().enumerate() {
-            if !c.matched || !c.smaller {
-                continue;
-            }
-            // Reject numbered lists where a neighbouring aligned paragraph carries an unmatched
-            // sequential number (`N+1` or `N-1`) with the same marker style.
-            let has_unmatched_neighbor = cands.iter().enumerate().any(|(j, other)| {
-                j != i
-                    && !other.matched
-                    && other.note.style == c.note.style
-                    && (other.note.left - c.note.left).abs() <= 24.0
-                    && (other.note.num == c.note.num + 1
-                        || c.note.num > 1 && other.note.num + 1 == c.note.num)
-            });
-            if has_unmatched_neighbor {
-                continue;
-            }
-            let context = format!(
-                "Note {} ({}) is tagged as P",
-                c.note.num,
-                quoted(&c.note.preview)
-            );
-            let place = Occurrence::at(Some(pg), Some(c.bounds))
-                .in_element(c.elem)
-                .about(context);
-            collector.add_issue(
-                "note-tagging/untagged",
-                "Footnote is not tagged as a Note",
-                "warning",
-                &["quality"],
-                model.named(c.elem, place),
-            );
+    // Precompute excluded-ancestor masks in one O(n) pass (elements are stored in preorder).
+    let mut in_note = vec![false; n];
+    let mut excluded_p = vec![false; n];
+    let mut has_candidate_p = false;
+    let mut has_candidate_table = false;
+    for idx in 0..n {
+        let el = &model.elements[idx];
+        debug_assert!(el.parent.is_none_or(|p| p < idx));
+        let role = el.mapped.as_str();
+        let own_note = matches!(role, "Note" | "FENote");
+        in_note[idx] = own_note || el.parent.is_some_and(|p| in_note[p]);
+        let own_excl = own_note || EXCLUDED_P_ANCESTORS.contains(&role);
+        excluded_p[idx] = own_excl || el.parent.is_some_and(|p| excluded_p[p]);
+        if role == "P" && !excluded_p[idx] {
+            has_candidate_p = true;
+        } else if role == "Table" && !in_note[idx] {
+            has_candidate_table = true;
         }
+    }
+    if !has_candidate_p && !has_candidate_table {
+        return;
+    }
+
+    // Lazily compute superscript callout context only for pages that actually contain a candidate
+    // footnote paragraph or table row.
+    let mut page_ctx: FastMap<u32, Option<PageNoteContext>> = FastMap::default();
+    fn get_ctx<'a>(
+        page_ctx: &'a mut FastMap<u32, Option<PageNoteContext>>,
+        model: &StructureModel,
+        pages: &[PageContent],
+        pg: u32,
+    ) -> Option<&'a PageNoteContext> {
+        page_ctx
+            .entry(pg)
+            .or_insert_with(|| {
+                let page = page_by_number(pages, pg)?;
+                let ctx = page_note_context(model, page);
+                (!ctx.refs.is_empty()).then_some(ctx)
+            })
+            .as_ref()
+    }
+
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    let mut scratch = String::new();
+
+    // Track A: standalone smaller-font `P` footnotes strictly below their matching superscript callout.
+    if has_candidate_p {
+        struct PCandidate {
+            elem: usize,
+            bounds: Bounds,
+            note: UntaggedNoteCandidate,
+            matched: bool,
+            smaller: bool,
+        }
+        let mut p_by_page: BTreeMap<u32, Vec<PCandidate>> = BTreeMap::new();
+        for (idx, &is_excl) in excluded_p.iter().enumerate() {
+            if model.elements[idx].mapped != "P" || is_excl {
+                continue;
+            }
+            let Some(pg) = model.first_page(idx) else {
+                continue;
+            };
+            if page_ctx.get(&pg).is_some_and(Option::is_none) {
+                continue;
+            }
+            let LeadScan::Pieces(pieces) =
+                leading_pieces_scan(model, idx, pages, true, &mut stack, &mut scratch)
+            else {
+                continue;
+            };
+            let Some(note) = parse_untagged_note(&pieces) else {
+                continue;
+            };
+            let Some(pctx) = get_ctx(&mut page_ctx, model, pages, pg) else {
+                continue;
+            };
+            let Some(raw_bounds) = model.pages(idx).bounds_on(pg) else {
+                continue;
+            };
+            let Some(page) = page_by_number(pages, pg) else {
+                continue;
+            };
+            let t_bounds = turned(&raw_bounds, page.rotation);
+            let page_area = page
+                .crop_box
+                .or(page.media_box)
+                .map(|b| turned(&b.in_order(), page.rotation));
+            let in_lower_half =
+                page_area.is_some_and(|a| t_bounds.top <= a.bottom + 0.52 * a.height());
+            let matched = pctx.refs.get(&note.num).is_some_and(|r| {
+                t_bounds.top < r.top_y - 2.0
+                    && (note.body_fs <= 0.85 * r.host_fs
+                        || (note.style == MarkerStyle::Super && in_lower_half))
+            });
+            let smaller = pctx.usual_fs > 0.0
+                && (note.body_fs <= 0.85 * pctx.usual_fs
+                    || (note.style == MarkerStyle::Super && in_lower_half));
+            p_by_page.entry(pg).or_default().push(PCandidate {
+                elem: idx,
+                bounds: raw_bounds,
+                note,
+                matched,
+                smaller,
+            });
+        }
+
+        for (pg, cands) in p_by_page {
+            for (i, c) in cands.iter().enumerate() {
+                if !c.matched || !c.smaller {
+                    continue;
+                }
+                // Reject numbered lists where a neighbouring aligned paragraph carries an unmatched
+                // sequential number (`N+1` or `N-1`) with the same marker style.
+                let has_unmatched_neighbor = cands.iter().enumerate().any(|(j, other)| {
+                    j != i
+                        && !other.matched
+                        && other.note.style == c.note.style
+                        && (other.note.left - c.note.left).abs() <= 24.0
+                        && (other.note.num == c.note.num + 1
+                            || c.note.num > 1 && other.note.num + 1 == c.note.num)
+                });
+                if has_unmatched_neighbor {
+                    continue;
+                }
+                let context = format!(
+                    "Note {} ({}) is tagged as P",
+                    c.note.num,
+                    quoted(&c.note.preview)
+                );
+                let place = Occurrence::at(Some(pg), Some(c.bounds))
+                    .in_element(c.elem)
+                    .about(context);
+                collector.add_issue(
+                    "note-tagging/untagged",
+                    "Footnote is not tagged as a Note",
+                    "warning",
+                    &["quality"],
+                    model.named(c.elem, place),
+                );
+            }
+        }
+    }
+
+    if !has_candidate_table {
+        return;
     }
 
     // Track B: consecutive footnote rows (`>= 2` sequential notes) tagged as `TR`/`TD` rows in a
     // `Table` strictly below matching superscript callouts on the same page.
-    for table_idx in 0..model.elements.len() {
-        if model.elements[table_idx].mapped != "Table"
-            || has_ancestor_role(model, table_idx, &["Note", "FENote"])
-        {
+    for (table_idx, &inside_note) in in_note.iter().enumerate() {
+        if model.elements[table_idx].mapped != "Table" || inside_note {
             continue;
         }
         let mut rows: Vec<usize> = Vec::new();
@@ -1118,21 +1401,63 @@ pub(crate) fn check_untagged_notes(
         };
 
         for row_idx in rows {
-            let mut non_empty_cells: Vec<(usize, Vec<TextPiece>)> = Vec::new();
+            let mut non_empty_cells: Vec<Vec<TextPiece>> = Vec::new();
+            let mut has_third = false;
+            let mut rejected_first = false;
             for cell in model.kid_elements(row_idx) {
                 if !matches!(model.elements[cell].mapped.as_str(), "TD" | "TH") {
                     continue;
                 }
-                let pieces = leading_pieces(model, cell, pages);
-                if !pieces.is_empty() {
-                    non_empty_cells.push((cell, pieces));
+                if non_empty_cells.len() == 2 {
+                    if cell_has_text(model, cell, pages, &mut stack, &mut scratch) {
+                        has_third = true;
+                        break;
+                    }
+                    continue;
+                }
+                let require_note_start = active.is_none() && non_empty_cells.is_empty();
+                match leading_pieces_scan(
+                    model,
+                    cell,
+                    pages,
+                    require_note_start,
+                    &mut stack,
+                    &mut scratch,
+                ) {
+                    LeadScan::Empty => {}
+                    LeadScan::NonNoteStart => {
+                        rejected_first = true;
+                        break;
+                    }
+                    LeadScan::Pieces(pieces) => {
+                        if non_empty_cells.is_empty()
+                            && active.is_none()
+                            && page_ctx.get(&pieces[0].page).is_some_and(Option::is_none)
+                        {
+                            rejected_first = true;
+                            break;
+                        }
+                        non_empty_cells.push(pieces);
+                    }
                 }
             }
-            if non_empty_cells.is_empty() {
+            if rejected_first || non_empty_cells.is_empty() {
                 continue;
             }
-            let pg = non_empty_cells[0].1[0].page;
-            let Some(pctx) = page_ctx.get(&pg) else {
+            let pg = non_empty_cells[0][0].page;
+            let parsed = if has_third {
+                None
+            } else {
+                match non_empty_cells.len() {
+                    1 => parse_untagged_note(&non_empty_cells[0]),
+                    2 => parse_two_cell_note_row(&non_empty_cells[0], &non_empty_cells[1]),
+                    _ => None,
+                }
+            };
+            if active.is_none() && parsed.is_none() {
+                continue;
+            }
+            let Some(pctx) = get_ctx(&mut page_ctx, model, pages, pg) else {
                 flush(active.take(), collector);
                 continue;
             };
@@ -1143,12 +1468,6 @@ pub(crate) fn check_untagged_notes(
                 continue;
             };
             let t_row = turned(&raw_row_bounds, page.rotation);
-
-            let parsed = match non_empty_cells.len() {
-                1 => parse_untagged_note(&non_empty_cells[0].1),
-                2 => parse_two_cell_note_row(&non_empty_cells[0].1, &non_empty_cells[1].1),
-                _ => None,
-            };
 
             if let Some(note) = parsed {
                 let matched = pctx.refs.get(&note.num).is_some_and(|r| {
@@ -1195,9 +1514,9 @@ pub(crate) fn check_untagged_notes(
                         });
                     }
                 }
-            } else if non_empty_cells.len() == 1 {
+            } else if !has_third && non_empty_cells.len() == 1 {
                 // Allow a wrapped continuation row aligned with the footnote body column.
-                let first_p = &non_empty_cells[0].1[0];
+                let first_p = &non_empty_cells[0][0];
                 let is_cont = active.as_ref().is_some_and(|run| {
                     run.page == pg
                         && (first_p.bounds.left - run.body_left).abs() <= 12.0
