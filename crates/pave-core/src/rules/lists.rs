@@ -1598,11 +1598,7 @@ fn check_detached_numbered_lists(
         "step", "phase", "stage", "item", "part", "point", "goal", "tip", "rule",
     ];
 
-    let is_excluded = |idx: usize| -> bool {
-        std::iter::once(idx)
-            .chain(model.ancestors(idx))
-            .any(|a| EXCLUDED_ROLES.contains(&model.elements[a].mapped.as_str()))
-    };
+    let mut valid_p: Option<Vec<Option<usize>>> = None;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum MarkerKind {
@@ -1660,47 +1656,112 @@ fn check_detached_numbered_lists(
         None
     };
 
+    let mut buf = String::new();
+    let mut p_lines: FastMap<usize, Vec<(Bounds, Bounds, String)>> = FastMap::default();
+
     for page in pages {
+        // Fast zero-allocation pre-check: a detached numbered list (`1..=N`, `N >= 3`) requires
+        // at least one narrow (`<= 28 pt`) non-artifact text string containing `'1'` (for `"1"`,
+        // `"1."`, or `"1)"`, even if split across adjacent strings).
+        let has_narrow_one = page.leaves.iter().any(|leaf| {
+            if leaf.kind != LeafKind::Text || leaf.artifact {
+                return false;
+            }
+            for i in 0..leaf.string_count() {
+                let Some(raw) = leaf.bounds(i).map(Bounds::in_order) else {
+                    continue;
+                };
+                if turned(&raw, page.rotation).width() > 28.0 {
+                    continue;
+                }
+                let mut has_one = false;
+                let mut valid = true;
+                for piece in crate::rules::artifacted::text(leaf, i) {
+                    for c in piece.chars() {
+                        if c == '1' {
+                            has_one = true;
+                        } else if !(c == '.'
+                            || c == ')'
+                            || c.is_whitespace()
+                            || matches!(c, '\0' | '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{feff}'))
+                        {
+                            valid = false;
+                            break;
+                        }
+                    }
+                    if !valid {
+                        break;
+                    }
+                }
+                if has_one && valid {
+                    return true;
+                }
+            }
+            false
+        });
+        if !has_narrow_one {
+            continue;
+        }
+
+        // Lazily precompute `valid_p[elem]` = Some(enclosing non-excluded `P`) in O(n) once per
+        // document only if at least one page has a narrow `'1'` candidate.
+        let p_table = valid_p.get_or_insert_with(|| {
+            let n = model.elements.len();
+            let mut excluded = vec![false; n];
+            let mut nearest_p = vec![None; n];
+            for idx in 0..n {
+                let el = &model.elements[idx];
+                let own_excl = EXCLUDED_ROLES.contains(&el.mapped.as_str());
+                excluded[idx] = own_excl || el.parent.is_some_and(|p| excluded[p]);
+                nearest_p[idx] = if el.mapped == "P" {
+                    Some(idx)
+                } else {
+                    el.parent.and_then(|p| nearest_p[p])
+                };
+            }
+            nearest_p
+                .into_iter()
+                .map(|p| p.filter(|&p_idx| !excluded[p_idx]))
+                .collect()
+        });
+
         // Collect per-P non-artifact visual lines on this page.
-        let mut p_lines: FastMap<usize, Vec<(Bounds, Bounds, String)>> = FastMap::default();
-        let mut excluded_cache: FastMap<usize, bool> = FastMap::default();
+        p_lines.clear();
+        let mut last_marks: Option<(
+            *const std::sync::Arc<crate::content_model::Mark>,
+            Option<usize>,
+        )> = None;
 
         for leaf in &page.leaves {
             if leaf.kind != LeafKind::Text || leaf.artifact {
                 continue;
             }
-            let Some(owner) = leaf
-                .mcid_mark()
-                .and_then(|m| m.owner.as_deref())
-                .and_then(|o| model.index_of(o))
-            else {
+            let marks_ptr = leaf.marks.as_ptr();
+            let p_elem = match last_marks {
+                Some((known, p)) if known == marks_ptr => p,
+                _ => {
+                    let p = leaf
+                        .mcid_mark()
+                        .and_then(|m| m.owner.as_deref())
+                        .and_then(|o| model.index_of(o))
+                        .and_then(|owner| p_table[owner]);
+                    last_marks = Some((marks_ptr, p));
+                    p
+                }
+            };
+            let Some(p_elem) = p_elem else {
                 continue;
             };
-            // Resolve enclosing P (up through inline Span).
-            let p_elem = if model.elements[owner].mapped == "P" {
-                owner
-            } else {
-                let Some(p) = model
-                    .ancestors(owner)
-                    .find(|&a| model.elements[a].mapped == "P")
-                else {
-                    continue;
-                };
-                p
-            };
-            let excl = *excluded_cache
-                .entry(p_elem)
-                .or_insert_with(|| is_excluded(p_elem));
-            if excl {
-                continue;
-            }
             let lines = p_lines.entry(p_elem).or_default();
             for i in 0..leaf.string_count() {
                 let Some(raw) = leaf.bounds(i).map(Bounds::in_order) else {
                     continue;
                 };
-                let text: String = crate::rules::artifacted::text(leaf, i).collect();
-                if trimmed(&text).is_empty() {
+                buf.clear();
+                for piece in crate::rules::artifacted::text(leaf, i) {
+                    buf.push_str(piece);
+                }
+                if trimmed(&buf).is_empty() {
                     continue;
                 }
                 let tb = turned(&raw, page.rotation);
@@ -1711,17 +1772,17 @@ fn check_detached_numbered_lists(
                     if same_line {
                         if tb.left - last_tb.right > 0.15 * h
                             && !last_txt.ends_with(char::is_whitespace)
-                            && !text.starts_with(char::is_whitespace)
+                            && !buf.starts_with(char::is_whitespace)
                         {
                             last_txt.push(' ');
                         }
                         *last_raw = union(Some(*last_raw), raw).unwrap_or(raw);
                         *last_tb = union(Some(*last_tb), tb).unwrap_or(tb);
-                        last_txt.push_str(&text);
+                        last_txt.push_str(&buf);
                         continue;
                     }
                 }
-                lines.push((raw, tb, text));
+                lines.push((raw, tb, buf.clone()));
             }
         }
 
@@ -1729,11 +1790,12 @@ fn check_detached_numbered_lists(
             continue;
         }
 
-        // Collect standalone step-keyword paragraphs (`Step`, `Phase`, etc.), candidate markers,
-        // and candidate prose descriptions.
-        let mut keywords: Vec<(Bounds, Bounds, String, String)> = Vec::new();
+        // Collect standalone step-keyword paragraphs (`Step`, `Phase`, etc.) and candidate markers
+        // first; only build prose descriptions if the page has at least FEWEST_NUMBERED markers
+        // starting at 1.
+        let mut keywords: Vec<(Bounds, Bounds, String)> = Vec::new();
         let mut markers: Vec<Marker> = Vec::new();
-        let mut descs: Vec<Desc> = Vec::new();
+        let mut single_line_marker_elems: FastSet<usize> = FastSet::default();
 
         for (&elem, lines) in &p_lines {
             let full_raw = lines.iter().fold(None, |acc, (r, _, _)| union(acc, *r));
@@ -1745,7 +1807,7 @@ fn check_detached_numbered_lists(
                 let s = trimmed(&lines[0].2);
                 let lower = s.to_ascii_lowercase();
                 if STEP_KEYWORDS.contains(&lower.as_str()) && tb.width() <= 60.0 {
-                    keywords.push((raw, tb, lower, s.to_string()));
+                    keywords.push((raw, tb, lower));
                 }
                 if let Some((value, kind, label)) = parse_marker_line(s) {
                     if tb.width() <= 28.0 {
@@ -1759,7 +1821,7 @@ fn check_detached_numbered_lists(
                             kw_bounds: None,
                             kw_text: None,
                         });
-                        continue;
+                        single_line_marker_elems.insert(elem);
                     }
                 }
             } else {
@@ -1783,25 +1845,6 @@ fn check_detached_numbered_lists(
                     }
                 }
             }
-
-            let joined: String = lines
-                .iter()
-                .map(|(_, _, t)| trimmed(t))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let letters = joined.chars().filter(|c| c.is_alphabetic()).count();
-            let digits = joined.chars().filter(char::is_ascii_digit).count();
-            let words = joined
-                .split_whitespace()
-                .filter(|w| w.chars().any(char::is_alphabetic))
-                .count();
-            let is_prose = letters >= 10 && words >= 2 && letters >= digits * 2;
-            descs.push(Desc {
-                elem,
-                raw,
-                tb,
-                is_prose,
-            });
         }
 
         // Attach matching step keywords to bare-digit markers and drop bare markers without one.
@@ -1810,13 +1853,13 @@ fn check_detached_numbered_lists(
                 return true;
             }
             let h = m.tb.height().max(8.0);
-            let matched = keywords.iter().find(|(_, ktb, _, _)| {
+            let matched = keywords.iter().find(|(_, ktb, _)| {
                 let overlap = ktb.top.min(m.tb.top) - ktb.bottom.max(m.tb.bottom);
                 overlap >= 0.45 * ktb.height().min(h)
                     && m.tb.left >= ktb.right - 2.0
                     && m.tb.left - ktb.right <= 24.0
             });
-            if let Some((kraw, _, klower, _)) = matched {
+            if let Some((kraw, _, klower)) = matched {
                 m.kw_bounds = Some(*kraw);
                 m.kw_text = Some(klower.clone());
                 true
@@ -1827,6 +1870,42 @@ fn check_detached_numbered_lists(
 
         if markers.len() < FEWEST_NUMBERED || !markers.iter().any(|m| m.value == 1) {
             continue;
+        }
+
+        let mut descs: Vec<Desc> = Vec::with_capacity(p_lines.len());
+        for (&elem, lines) in &p_lines {
+            if single_line_marker_elems.contains(&elem) {
+                continue;
+            }
+            let full_raw = lines.iter().fold(None, |acc, (r, _, _)| union(acc, *r));
+            let full_tb = lines.iter().fold(None, |acc, (_, t, _)| union(acc, *t));
+            let (Some(raw), Some(tb)) = (full_raw, full_tb) else {
+                continue;
+            };
+            let mut letters = 0usize;
+            let mut digits = 0usize;
+            let mut words = 0usize;
+            for (_, _, t) in lines {
+                let s = trimmed(t);
+                for c in s.chars() {
+                    if c.is_alphabetic() {
+                        letters += 1;
+                    } else if c.is_ascii_digit() {
+                        digits += 1;
+                    }
+                }
+                words += s
+                    .split_whitespace()
+                    .filter(|w| w.chars().any(char::is_alphabetic))
+                    .count();
+            }
+            let is_prose = letters >= 10 && words >= 2 && letters >= digits * 2;
+            descs.push(Desc {
+                elem,
+                raw,
+                tb,
+                is_prose,
+            });
         }
 
         // Sort markers top-to-bottom.
