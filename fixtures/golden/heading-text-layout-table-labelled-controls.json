@@ -1,0 +1,290 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "heading-text-layout-table-labelled-controls.pdf",
+    "pages": 1,
+    "sizeBytes": 14548
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 266,
+        "warned": 3,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 162,
+        "warned": 3,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 12,
+        "warned": 6,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "table-cells/one-line",
+      "caption": "Table has only one row or column and no header cells; a person has to check that it is a table",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 15-004",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "1": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 686.0,
+            "right": 486.0,
+            "top": 758.0
+          },
+          "context": "One column with 4 cells",
+          "element": {
+            "path": "Document/Table[1]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 652.0,
+            "right": 90.0,
+            "top": 678.0
+          },
+          "context": "One column with 2 cells",
+          "element": {
+            "path": "Document/Table[2]",
+            "objectNumber": 22
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 548.0,
+            "right": 486.0,
+            "top": 618.0
+          },
+          "context": "One column with 4 cells",
+          "element": {
+            "path": "Document/Table[3]",
+            "objectNumber": 27
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 532.0,
+            "right": 138.0,
+            "top": 542.0
+          },
+          "context": "One cell",
+          "element": {
+            "path": "Document/Table[4]",
+            "objectNumber": 37
+          }
+        }
+      ]
+    },
+    {
+      "id": "table-shape/irregular-row",
+      "caption": "Table row spans a different number of columns than the rest of the table",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 464.0,
+            "right": 486.0,
+            "top": 488.0
+          },
+          "context": "Spans 1 column instead of 2",
+          "element": {
+            "path": "Document/Table[5]/TR[1]",
+            "objectNumber": 41
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 448.0,
+            "right": 54.0,
+            "top": 458.0
+          },
+          "context": "Spans 1 column instead of 2",
+          "element": {
+            "path": "Document/Table[5]/TR[2]",
+            "objectNumber": 44
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 386.0,
+            "right": 54.0,
+            "top": 396.0
+          },
+          "context": "Spans 1 column instead of 2",
+          "element": {
+            "path": "Document/Table[5]/TR[5]",
+            "objectNumber": 53
+          }
+        }
+      ]
+    },
+    {
+      "id": "table-cells/missing",
+      "caption": "Table has no header cells or no data cells",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 15-001",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 48.0,
+            "bottom": 354.0,
+            "right": 534.0,
+            "top": 488.0
+          },
+          "element": {
+            "path": "Document/Table[5]",
+            "objectNumber": 40
+          }
+        }
+      ]
+    }
+  ]
+}
