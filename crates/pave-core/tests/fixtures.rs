@@ -7533,18 +7533,43 @@ fn links_need_more_than_a_similar_colour() {
 #[test]
 fn unstyled_uri_links_in_styled_lists_are_flagged() {
     let found = listed("link-color/unstyled", "link-color-unstyled");
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0]["element"]["path"], "Document/L/LI[4]/LBody/Link");
-    let ctx = found[0]["context"].as_str().unwrap_or("");
-    assert!(ctx.contains("\"Quarterly appendix\""), "{ctx}");
-    for name in [
-        "link-color-unstyled-controls",
-        "link-color-elsewhere",
-        "link-color-signs",
-    ] {
+    assert_eq!(found.len(), 4, "{found:?}");
+    let paths: Vec<&str> = found
+        .iter()
+        .map(|f| f["element"]["path"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        paths,
+        vec![
+            "Document/L/LI[4]/LBody/Link",
+            "Document/P[2]/Link",
+            "Document/P[3]/Link",
+            "Document/P[4]/Link",
+        ]
+    );
+    let ctx0 = found[0]["context"].as_str().unwrap_or("");
+    assert!(ctx0.contains("\"Quarterly appendix\""), "{ctx0}");
+    let ctx1 = found[1]["context"].as_str().unwrap_or("");
+    assert!(ctx1.contains("\"policy guidance\""), "{ctx1}");
+    let ctx2 = found[2]["context"].as_str().unwrap_or("");
+    assert!(ctx2.contains("\"XML Form Template\""), "{ctx2}");
+    let ctx3 = found[3]["context"].as_str().unwrap_or("");
+    assert!(ctx3.contains("\"global digital health\""), "{ctx3}");
+    for name in ["link-color-unstyled-controls", "link-color-signs"] {
         let hits = listed("link-color/unstyled", name);
         assert!(hits.is_empty(), "{name}: {hits:?}");
     }
+    // `link-color-elsewhere` has one black external URI link embedded directly inside plain prose;
+    // its standalone link, list entry, leaders, index numbers, and TOC entry stay quiet.
+    let elsewhere = listed("link-color/unstyled", "link-color-elsewhere");
+    assert_eq!(elsewhere.len(), 1, "{elsewhere:?}");
+    assert!(
+        elsewhere[0]["context"]
+            .as_str()
+            .unwrap_or("")
+            .contains("\"as black as the rest\""),
+        "{elsewhere:?}"
+    );
 }
 
 /// A visible local link with no destination needs review at the link on the page.

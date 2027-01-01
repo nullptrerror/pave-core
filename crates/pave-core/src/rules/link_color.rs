@@ -49,6 +49,8 @@ struct Link<'d> {
     areas: Vec<Bounds>,
     rect: Bounds,
     has_border: bool,
+    /// Whether the link carries a custom `/AP` appearance stream that may paint a border or box.
+    has_appearance: bool,
     /// The text string of the web address that it leads to.
     address: Option<&'d Object>,
     element: Option<usize>,
@@ -112,6 +114,23 @@ pub fn check_link_colors(
                         QUALITY,
                         place.about(format!(
                             "No colour, underline, border or style distinguishes {} from plain text, unlike other links in the same list",
+                            quoted(&text)
+                        )),
+                    );
+                }
+                Verdict::UnstyledInline { text } => {
+                    let place = Occurrence::at(Some(page.page_number), Some(link.rect));
+                    let place = match link.element {
+                        Some(element) => place.in_element(element),
+                        None => place,
+                    };
+                    collector.add_issue(
+                        "link-color/unstyled",
+                        "Link has no visual cue distinguishing it from surrounding text",
+                        "warning",
+                        QUALITY,
+                        place.about(format!(
+                            "No colour, underline, border or style distinguishes external link {} from adjacent plain text",
                             quoted(&text)
                         )),
                     );
@@ -337,6 +356,7 @@ fn links_of<'d>(
             areas: areas(doc, link, rect),
             rect,
             has_border: has_border(doc, link),
+            has_appearance: get_dict_entry(doc, link, b"AP").is_some(),
             address,
             element,
             is_entry,
@@ -443,6 +463,9 @@ enum Verdict {
         text: String,
     },
     UnstyledInList {
+        text: String,
+    },
+    UnstyledInline {
         text: String,
     },
 }
@@ -740,13 +763,51 @@ impl<'a> PageLinks<'a> {
         }
         let mut list_summaries: FastMap<usize, Vec<ListLinkSummary>> = FastMap::default();
         let mut verdicts = Vec::with_capacity(count);
+        let mut uri_has_literal_addr: FastMap<String, bool> = FastMap::default();
+        let mut elem_has_literal_addr: FastMap<usize, bool> = FastMap::default();
+        let mut inline_candidates: Vec<(usize, String)> = Vec::new();
         for number in 0..count {
             let list = self.links[number].list.filter(|l| by_list[l].len() >= 3);
-            let (verdict, summary) = self.judge_link(number, list.is_some());
+            let (verdict, summary, is_literal_addr) = self.judge_link(number, list.is_some());
+            if is_literal_addr {
+                if let Some(uri) = self.links[number].address.and_then(get_str) {
+                    uri_has_literal_addr.insert(uri.to_lowercase(), true);
+                }
+                if let Some(elem) = self.links[number].element {
+                    elem_has_literal_addr.insert(elem, true);
+                }
+            }
             if let (Some(list), Some(summary)) = (list, summary) {
                 list_summaries.entry(list).or_default().push(summary);
             }
-            verdicts.push(verdict.unwrap_or(Verdict::None));
+            match verdict {
+                Some(Verdict::UnstyledInline { text }) => {
+                    inline_candidates.push((number, text));
+                    verdicts.push(Verdict::None);
+                }
+                Some(v) => verdicts.push(v),
+                None => verdicts.push(Verdict::None),
+            }
+        }
+        let mut reported_inline_elems: crate::fasthash::FastSet<usize> = Default::default();
+        for (number, text) in inline_candidates {
+            let link = &self.links[number];
+            let uri_is_literal = link
+                .address
+                .and_then(get_str)
+                .is_some_and(|u| uri_has_literal_addr.contains_key(&u.to_lowercase()));
+            let elem_is_literal = link
+                .element
+                .is_some_and(|e| elem_has_literal_addr.contains_key(&e));
+            if uri_is_literal || elem_is_literal {
+                continue;
+            }
+            if let Some(elem) = link.element {
+                if !reported_inline_elems.insert(elem) {
+                    continue;
+                }
+            }
+            verdicts[number] = Verdict::UnstyledInline { text };
         }
         for summaries in list_summaries.values() {
             if summaries.len() < 3 {
@@ -798,14 +859,14 @@ impl<'a> PageLinks<'a> {
         &mut self,
         number: usize,
         need_summary: bool,
-    ) -> (Option<Verdict>, Option<ListLinkSummary>) {
+    ) -> (Option<Verdict>, Option<ListLinkSummary>, bool) {
         let link = &self.links[number];
         let inside = std::mem::take(&mut self.inside[number]);
         let Some(&(turns, _)) = inside.first() else {
-            return (None, None);
+            return (None, None, false);
         };
         if link.is_entry || self.work > MOST_WORK || inside.iter().any(|(t, _)| *t != turns) {
-            return (None, None);
+            return (None, None, false);
         }
         let mut inside: Vec<usize> = inside.into_iter().map(|(_, index)| index).collect();
         // From the first line to the last.
@@ -826,7 +887,7 @@ impl<'a> PageLinks<'a> {
         let mut first_look: Option<Look> = None;
         let mut text = String::new();
         let (mut nearest, mut has_sign) = (None, link.has_border);
-        let mut has_cue_shape = link.has_border;
+        let mut has_cue_shape = link.has_border || link.has_appearance;
         let mut saw_neighbor = false;
         let mut all_neighbors_match = true;
         let mut same_color_prose = false;
@@ -856,19 +917,20 @@ impl<'a> PageLinks<'a> {
                 // The area of the link has other text too if there are several colours.
                 let look = self.look(next);
                 let Some(own) = look.color else {
-                    return (None, None);
+                    return (None, None, false);
                 };
                 if first_look.is_none() {
                     first_look = Some(look);
                 }
                 if !is_same(*color.get_or_insert(own), own) {
-                    return (None, None);
+                    return (None, None, false);
                 }
             }
             let Some(near) = self.near(turns, number as u32, line) else {
-                return (None, None);
+                return (None, None, false);
             };
-            let line_has_shape = if need_summary {
+            let is_external = link.address.is_some();
+            let line_has_shape = if need_summary || is_external {
                 let s = self.has_shape(turns, line, &near);
                 has_cue_shape |= s;
                 for (side, end) in near.iter().zip([first, last]) {
@@ -891,14 +953,14 @@ impl<'a> PageLinks<'a> {
             }
             // The numbers of the pages in an entry of an index, such as `Links, 12, 15`.
             if near[0].is_after_comma && !near[1].is_text && is_number(&text[start..]) {
-                return (None, None);
+                return (None, None, false);
             }
             for (side, end) in near.iter().zip([first, last]) {
                 let own = self.look(self.cells[turns][end].leaf);
                 for &leaf in &side.leaves {
                     let other = self.look(leaf);
                     let (Some(a), Some(b)) = (own.color, other.color) else {
-                        return (None, None);
+                        return (None, None, false);
                     };
                     if is_same(a, b) {
                         same_color_prose = true;
@@ -914,6 +976,7 @@ impl<'a> PageLinks<'a> {
                     || line_has_shape.unwrap_or_else(|| self.has_shape(turns, line, &near));
             }
         }
+        let is_addr = is_address(&text, self.links[number].address);
         let summary = if need_summary {
             first_look.zip(color).map(|(look, color)| ListLinkSummary {
                 number,
@@ -921,27 +984,42 @@ impl<'a> PageLinks<'a> {
                 color,
                 has_cue_shape,
                 matches_neighbor: saw_neighbor && all_neighbors_match,
-                is_addr: is_address(&text, self.links[number].address),
+                is_addr,
                 text: text.clone(),
             })
         } else {
             None
         };
+        let is_inline_unstyled = link.address.is_some()
+            && !need_summary
+            && !has_cue_shape
+            && !is_addr
+            && lines.len() <= 3
+            && saw_neighbor
+            && all_neighbors_match
+            && is_substantive_link_text(&text)
+            && !looks_like_domain(&text);
         if same_color_prose {
-            return (None, summary);
+            if is_inline_unstyled {
+                return (Some(Verdict::UnstyledInline { text }), summary, is_addr);
+            }
+            return (None, summary, is_addr);
+        }
+        // Also check external URI links whose only same-line neighbor is non-letter text (e.g. a
+        // section number like "3.4" right beside an unstyled heading link).
+        if is_inline_unstyled && nearest.is_none() {
+            return (Some(Verdict::UnstyledInline { text }), summary, is_addr);
         }
         let Some(ratio) = nearest else {
-            return (None, summary);
+            return (None, summary, is_addr);
         };
-        let is_clear = has_sign
-            || ratio + 1e-4 >= LEAST_RATIO
-            || is_address(&text, self.links[number].address);
+        let is_clear = has_sign || ratio + 1e-4 >= LEAST_RATIO || is_addr;
         let verdict = if is_clear {
             Verdict::Clear
         } else {
             Verdict::OnlyColor { ratio, text }
         };
-        (Some(verdict), summary)
+        (Some(verdict), summary, is_addr)
     }
 
     /// Adds the text of a line to `text`.
@@ -1093,6 +1171,48 @@ fn is_same(a: [f64; 3], b: [f64; 3]) -> bool {
 fn is_number(text: &str) -> bool {
     let mut letters = text.chars().filter(|c| c.is_alphabetic());
     letters.all(|c| "ivxlcdm".contains(c))
+}
+
+/// Whether a link's visible text is substantive prose rather than stray punctuation, a single
+/// trailing letter, a bare number, or a hyphenated URL-tail fragment captured by a misaligned box.
+fn is_substantive_link_text(text: &str) -> bool {
+    let trimmed = text.trim();
+    let Some(first) = trimmed.chars().next() else {
+        return false;
+    };
+    if matches!(
+        first,
+        ')' | ']' | '}' | ',' | ';' | '.' | ':' | '-' | '/' | '\'' | '\u{2019}'
+    ) {
+        return false;
+    }
+    trimmed
+        .split(|c: char| !c.is_alphabetic())
+        .any(|word| word.chars().count() >= 3)
+}
+
+/// Whether `text` is a single whitespace-free bare domain name (such as `example.org` or
+/// `sub.domain.de`) that is recognizable as a web address even without a scheme or `www.` prefix.
+fn looks_like_domain(text: &str) -> bool {
+    let token = text
+        .trim()
+        .trim_start_matches(['(', '[', '<', '"', '\''])
+        .trim_end_matches([')', ']', '>', '"', '\'', '.', ',', ';', ':']);
+    if token.is_empty() || token.chars().any(char::is_whitespace) || !token.contains('.') {
+        return false;
+    }
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.len() < 2 {
+        return false;
+    }
+    let tld = parts[parts.len() - 1];
+    (1..=6).contains(&tld.len())
+        && tld.bytes().all(|b| b.is_ascii_alphabetic())
+        && parts.iter().all(|p| {
+            !p.is_empty()
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
 }
 
 /// Whether a text is an address, which can be recognised as a link by itself.

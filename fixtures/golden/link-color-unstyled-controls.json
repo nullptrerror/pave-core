@@ -4,7 +4,7 @@
   "document": {
     "fileName": "link-color-unstyled-controls.pdf",
     "pages": 1,
-    "sizeBytes": 17488
+    "sizeBytes": 20981
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 348,
+        "passed": 463,
         "warned": 0,
         "failed": 0
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 209,
+        "passed": 287,
         "warned": 0,
         "failed": 0
       },
@@ -96,7 +96,7 @@
     "quality": {
       "status": "passed",
       "counts": {
-        "passed": 33,
+        "passed": 41,
         "warned": 0,
         "failed": 0
       }

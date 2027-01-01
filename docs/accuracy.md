@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**768 of 775 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**777 of 784 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -186,7 +186,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `language-words/other` | 28 | 311 | 15 | 0 | 0 | 0 | 0 | 0 |
 | `link-area/partial` | 6 | 17 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `link-color/similar` | 8 | 82 | 10 | 0 | 1 | 0 | 0 | 0 |
-| `link-color/unstyled` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `link-color/unstyled` | 14 | 47 | 11 | 0 | 0 | 0 | 0 | 0 |
 | `link-destination/missing` | 3 | 39 | 9 | 0 | 0 | 0 | 0 | 0 |
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `list-label/in-body` | 91 | 945 | 20 | 0 | 0 | 0 | 0 | 0 |
@@ -301,7 +301,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 139 (96.5 %) | 0 | 5 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 97 (85.1 %) | 8 | 9 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 98 (86.0 %) | 8 | 8 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 107 (93.0 %) | 2 | 6 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 123 (91.1 %) | 0 | 12 |
 
@@ -312,10 +312,10 @@ On all these pages:
 | A heading has no heading tag. | 123 | 106 | 10 | 7 |
 | A picture with a meaning has no text. | 25 | 17 | 0 | 8 |
 | Readers get other characters than the page shows, or none. | 19 | 16 | 0 | 3 |
-| Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
 | A list has no list tags. | 7 | 5 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
+| Nothing, or only the colour, shows that a text is a link. | 5 | 3 | 0 | 2 |
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | Text is left out for readers. | 6 | 5 | 0 | 1 |
@@ -362,7 +362,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 140 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 484 of 508 | 131 of 508 |
+| All pages: any finding | 485 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -401,7 +401,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 6 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
 | A table has no table tags. | 5 | 0 | 5 | 0 |
-| Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 3 | 0 |
+| Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 4 | 0 |
 | Only the look of a text says something that matters. | 3 | 0 | 2 | 0 |
 | A formula has no Formula tag. | 1 | 0 | 1 | 0 |
 
@@ -445,15 +445,14 @@ This is the list for the next rules.
 | Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
 | Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
 | Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
-| Nothing, or only the colour, shows that a text is a link. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | Nothing shows that the last entry is a link. (108 571 169 583) |
-| Nothing, or only the colour, shows that a text is a link. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | Nothing shows that the heading is a link. (71 279 211 297) |
-| Nothing, or only the colour, shows that a text is a link. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Nothing shows that the numbers of the references are links. (262 687 276 700) |
 | A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
 | A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 10 | The inner lists are next to the items, not in them. (127 45 683 428) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The inner list is not in the item that it belongs to. (108 500 403 614) |
 | A tag has another meaning than its content, or none. | 1 | [complete.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/complete.pdf), p. 5 | The page number is tagged as a quote. (306 201 310 211) |
 | A tag has another meaning than its content, or none. | 1 | [R005_consultazione_ansc.pdf](https://github.com/italia/ansc/blob/852a4564b85a45cdb5f25da24e5df4e18011d619/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf), p. 1 | The headings, the lists and the table are all in one paragraph. (10 60 832 587) |
+| Nothing, or only the colour, shows that a text is a link. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | Nothing shows that the last entry is a link. (108 571 169 583) |
+| Nothing, or only the colour, shows that a text is a link. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Nothing shows that the numbers of the references are links. (262 687 276 700) |
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
@@ -477,7 +476,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Warn when PDFDocEncoding /Alt or /ActualText strings contain Windows-1252 bytes producing wrong characters | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 768 of 768 | 7 of 70 | 139 of 144 | 327 of 364 |
+| 2027-01-01 | Warn when inline external URI links have no visual cue distinguishing them from adjacent plain text | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 777 of 777 | 7 of 70 | 139 of 144 | 328 of 364 |
+| 2027-01-01 | [Warn when PDFDocEncoding /Alt or /ActualText strings contain Windows-1252 bytes producing wrong characters](https://github.com/nullptrerror/pave-core/commit/59f544e) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 768 of 768 | 7 of 70 | 139 of 144 | 327 of 364 |
 | 2027-01-01 | [Warn when an external URI link in a list has no visual cue while sibling URI links in the same list are styled](https://github.com/nullptrerror/pave-core/commit/a6386bd) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 765 of 765 | 7 of 70 | 139 of 144 | 325 of 364 |
 | 2027-01-01 | [Detect centered all-caps section headings in uniform-weight documents without heading tags](https://github.com/nullptrerror/pave-core/commit/f957a61) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 763 of 763 | 7 of 70 | 139 of 144 | 325 of 364 |
 | 2027-01-01 | [Flag plain closing sentences tagged as H2-H6 under larger styled headings without body prose](https://github.com/nullptrerror/pave-core/commit/a50ca28) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |

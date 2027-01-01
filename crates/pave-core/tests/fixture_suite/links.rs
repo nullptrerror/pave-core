@@ -514,8 +514,9 @@ fn decimal_list(d: &mut Doc) -> ObjectId {
     list
 }
 
-/// An external URI link in a list with no colour, underline, border, or style cue while
-/// sibling URI links in the same list are styled blue and underlined.
+/// External URI links with no colour, underline, border, or style cue: inside a list with
+/// styled sibling URI links, inline beside plain prose, beside a section number, and wrapped
+/// across two lines sharing one `Link` structure element (reported once).
 pub fn unstyled_in_list() -> Vec<u8> {
     let mut d = basic();
     let list = decimal_list(&mut d);
@@ -537,6 +538,105 @@ pub fn unstyled_in_list() -> Vec<u8> {
             Some("https://example.org/report"),
         );
     }
+    let step = SIZE * ADVANCE;
+    // Inline unstyled external URI link inside plain prose.
+    let p1 = d.elem(None, "P");
+    let before = "Read the ";
+    let link_text = "policy guidance";
+    let after = " carefully.";
+    let link_x = LEFT + step * before.len() as f32;
+    let link_r = link_x + step * link_text.len() as f32;
+    let after_x = link_r;
+    let m1 = d.mcid(p1, 0);
+    let l1 = d.elem(Some(p1), "Link");
+    let m2 = d.mcid(l1, 0);
+    let m3 = d.mcid(p1, 0);
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {m1}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 500 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {m2}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {link_x} 500 Tm {} Tj ET Q EMC\n\
+             /P <</MCID {m3}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {after_x} 500 Tm {} Tj ET Q EMC\n",
+            pdf_str(before),
+            pdf_str(link_text),
+            pdf_str(after),
+        ),
+    );
+    annotate(
+        &mut d,
+        l1,
+        no_border(),
+        "https://example.org/policy",
+        [link_x, 497.0, link_r, 510.0],
+    );
+
+    // Unstyled external URI link directly beside a plain section number.
+    let p2 = d.elem(None, "P");
+    let num = "3.4 ";
+    let heading_link = "XML Form Template";
+    let h_x = LEFT + step * num.len() as f32;
+    let h_r = h_x + step * heading_link.len() as f32;
+    let hm1 = d.mcid(p2, 0);
+    let hl = d.elem(Some(p2), "Link");
+    let hm2 = d.mcid(hl, 0);
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {hm1}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 468 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {hm2}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {h_x} 468 Tm {} Tj ET Q EMC\n",
+            pdf_str(num),
+            pdf_str(heading_link),
+        ),
+    );
+    annotate(
+        &mut d,
+        hl,
+        no_border(),
+        "https://example.org/template",
+        [h_x, 465.0, h_r, 478.0],
+    );
+
+    // Wrapped two-line unstyled external URI link with two annotations on one Link element -> 1 hit.
+    let p3 = d.elem(None, "P");
+    let w_before = "See the ";
+    let w_line1 = "global digital health";
+    let w_line2 = "strategy report";
+    let w_after = " for details.";
+    let w1_x = LEFT + step * w_before.len() as f32;
+    let w1_r = w1_x + step * w_line1.len() as f32;
+    let w2_r = LEFT + step * w_line2.len() as f32;
+    let wm1 = d.mcid(p3, 0);
+    let wl = d.elem(Some(p3), "Link");
+    let wm2a = d.mcid(wl, 0);
+    let wm2b = d.mcid(wl, 0);
+    let wm3 = d.mcid(p3, 0);
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {wm1}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 436 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {wm2a}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {w1_x} 436 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {wm2b}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 420 Tm {} Tj ET Q EMC\n\
+             /P <</MCID {wm3}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {w2_r} 420 Tm {} Tj ET Q EMC\n",
+            pdf_str(w_before),
+            pdf_str(w_line1),
+            pdf_str(w_line2),
+            pdf_str(w_after),
+        ),
+    );
+    annotate(
+        &mut d,
+        wl,
+        no_border(),
+        "https://example.org/strategy",
+        [w1_x, 433.0, w1_r, 446.0],
+    );
+    annotate(
+        &mut d,
+        wl,
+        no_border(),
+        "https://example.org/strategy",
+        [LEFT, 417.0, w2_r, 430.0],
+    );
     d.finish()
 }
 
@@ -666,5 +766,151 @@ pub fn unstyled_in_list_controls() -> Vec<u8> {
         bordered,
         Some("https://example.org/m3"),
     );
+
+    let step = SIZE * ADVANCE;
+    // Control 5: bare domain name in inline prose.
+    let p5 = d.elem(None, "P");
+    let d_before = "Visit ";
+    let d_domain = "example.org";
+    let d_after = " today.";
+    let d_x = LEFT + step * d_before.len() as f32;
+    let d_r = d_x + step * d_domain.len() as f32;
+    let dm1 = d.mcid(p5, 0);
+    let dl = d.elem(Some(p5), "Link");
+    let dm2 = d.mcid(dl, 0);
+    let dm3 = d.mcid(p5, 0);
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {dm1}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 300 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {dm2}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {d_x} 300 Tm {} Tj ET Q EMC\n\
+             /P <</MCID {dm3}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {d_r} 300 Tm {} Tj ET Q EMC\n",
+            pdf_str(d_before),
+            pdf_str(d_domain),
+            pdf_str(d_after),
+        ),
+    );
+    annotate(
+        &mut d,
+        dl,
+        no_border(),
+        "https://example.org",
+        [d_x, 297.0, d_r, 310.0],
+    );
+
+    // Control 6: wrapped literal URL whose second line is a plain word continuation ("orders.").
+    let p6 = d.elem(None, "P");
+    let u_before = "See ";
+    let u_line1 = "https://example.org/book-";
+    let u_line2 = "orders.";
+    let u_after = " Next sentence.";
+    let u1_x = LEFT + step * u_before.len() as f32;
+    let u1_r = u1_x + step * u_line1.len() as f32;
+    let u2_r = LEFT + step * u_line2.len() as f32;
+    let um1 = d.mcid(p6, 0);
+    let ul = d.elem(Some(p6), "Link");
+    let um2a = d.mcid(ul, 0);
+    let um2b = d.mcid(ul, 0);
+    let um3 = d.mcid(p6, 0);
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {um1}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 268 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {um2a}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {u1_x} 268 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {um2b}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 252 Tm {} Tj ET Q EMC\n\
+             /P <</MCID {um3}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {u2_r} 252 Tm {} Tj ET Q EMC\n",
+            pdf_str(u_before),
+            pdf_str(u_line1),
+            pdf_str(u_line2),
+            pdf_str(u_after),
+        ),
+    );
+    annotate(
+        &mut d,
+        ul,
+        no_border(),
+        "https://example.org/book-orders",
+        [u1_x, 265.0, u1_r, 278.0],
+    );
+    annotate(
+        &mut d,
+        ul,
+        no_border(),
+        "https://example.org/book-orders",
+        [LEFT, 249.0, u2_r, 262.0],
+    );
+
+    // Control 7: inline external link with a custom /AP appearance stream drawing a visible box.
+    let p7 = d.elem(None, "P");
+    let ap_before = "Open ";
+    let ap_text = "boxed guide";
+    let ap_after = " now.";
+    let ap_x = LEFT + step * ap_before.len() as f32;
+    let ap_r = ap_x + step * ap_text.len() as f32;
+    let apm1 = d.mcid(p7, 0);
+    let apl = d.elem(Some(p7), "Link");
+    let apm2 = d.mcid(apl, 0);
+    let apm3 = d.mcid(p7, 0);
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {apm1}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 220 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {apm2}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {ap_x} 220 Tm {} Tj ET Q EMC\n\
+             /P <</MCID {apm3}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {ap_r} 220 Tm {} Tj ET Q EMC\n",
+            pdf_str(ap_before),
+            pdf_str(ap_text),
+            pdf_str(ap_after),
+        ),
+    );
+    let ap_w = ap_r - ap_x;
+    let ap_stream = d.d.add_object(lopdf::Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => numbers(&[0.0, 0.0, ap_w, 13.0]),
+        },
+        format!("0 0.5 0 RG 1 w 0.5 0.5 {} 12 re S", ap_w - 1.0).into_bytes(),
+    ));
+    let mut ap_entries = no_border();
+    ap_entries.set("AP", dictionary! { "N" => ap_stream });
+    annotate(
+        &mut d,
+        apl,
+        ap_entries,
+        "https://example.org/boxed",
+        [ap_x, 217.0, ap_r, 230.0],
+    );
+
+    // Control 8: internal GoTo link inline in plain prose.
+    let p8 = d.elem(None, "P");
+    let g_before = "Refer to ";
+    let g_text = "Section Four";
+    let g_after = " below.";
+    let g_x = LEFT + step * g_before.len() as f32;
+    let g_r = g_x + step * g_text.len() as f32;
+    let gm1 = d.mcid(p8, 0);
+    let gl = d.elem(Some(p8), "Link");
+    let gm2 = d.mcid(gl, 0);
+    let gm3 = d.mcid(p8, 0);
+    d.draw(
+        0,
+        &format!(
+            "/P <</MCID {gm1}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} 188 Tm {} Tj ET Q EMC\n\
+             /Link <</MCID {gm2}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {g_x} 188 Tm {} Tj ET Q EMC\n\
+             /P <</MCID {gm3}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {g_r} 188 Tm {} Tj ET Q EMC\n",
+            pdf_str(g_before),
+            pdf_str(g_text),
+            pdf_str(g_after),
+        ),
+    );
+    let page_ref = d.pages[0];
+    let mut goto_annot = dictionary! {
+        "Subtype" => "Link",
+        "A" => dictionary! { "S" => "GoTo", "D" => vec![page_ref.into(), name("Fit")] },
+        "Contents" => text_string("Jump to Section Four"),
+        "Rect" => rect([g_x, 185.0, g_r, 198.0]),
+    };
+    goto_annot.extend(&no_border());
+    d.annot(0, goto_annot, Some(gl));
     d.finish()
 }
