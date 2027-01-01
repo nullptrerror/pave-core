@@ -1,0 +1,632 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "reading-order-labels-before-values-controls.pdf",
+    "pages": 3,
+    "sizeBytes": 12079
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 234,
+        "warned": 36,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "passed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 172,
+        "warned": 0,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 5,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 36,
+      "pages": {
+        "1": 12,
+        "2": 12,
+        "3": 12
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 538.8,
+            "right": 93.6,
+            "top": 544.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 521.8,
+            "right": 184.2,
+            "top": 532.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 498.8,
+            "right": 97.2,
+            "top": 504.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 481.8,
+            "right": 177.6,
+            "top": 492.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 458.8,
+            "right": 93.6,
+            "top": 464.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 441.8,
+            "right": 184.2,
+            "top": 452.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 418.8,
+            "right": 90.0,
+            "top": 424.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 401.8,
+            "right": 144.6,
+            "top": 412.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 378.8,
+            "right": 86.4,
+            "top": 384.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 361.8,
+            "right": 124.8,
+            "top": 372.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 338.8,
+            "right": 97.2,
+            "top": 344.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 321.8,
+            "right": 124.8,
+            "top": 332.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[1]",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 648.8,
+            "right": 86.4,
+            "top": 654.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 118.0,
+            "bottom": 648.8,
+            "right": 132.4,
+            "top": 654.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 166.0,
+            "bottom": 648.8,
+            "right": 184.0,
+            "top": 654.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 212.0,
+            "bottom": 648.8,
+            "right": 226.4,
+            "top": 654.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 256.0,
+            "bottom": 648.8,
+            "right": 266.8,
+            "top": 654.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 298.0,
+            "bottom": 648.8,
+            "right": 319.6,
+            "top": 654.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 631.8,
+            "right": 85.2,
+            "top": 642.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 118.0,
+            "bottom": 631.8,
+            "right": 151.0,
+            "top": 642.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 166.0,
+            "bottom": 631.8,
+            "right": 179.2,
+            "top": 642.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 212.0,
+            "bottom": 631.8,
+            "right": 231.8,
+            "top": 642.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 256.0,
+            "bottom": 631.8,
+            "right": 269.2,
+            "top": 642.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 298.0,
+            "bottom": 631.8,
+            "right": 324.4,
+            "top": 642.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[2]",
+            "objectNumber": 12
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 538.4,
+            "right": 100.8,
+            "top": 546.4
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 498.4,
+            "right": 105.6,
+            "top": 506.4
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 458.4,
+            "right": 100.8,
+            "top": 466.4
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 418.4,
+            "right": 96.0,
+            "top": 426.4
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 378.4,
+            "right": 91.2,
+            "top": 386.4
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 338.4,
+            "right": 105.6,
+            "top": 346.4
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 524.3,
+            "right": 158.7,
+            "top": 532.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 484.3,
+            "right": 153.6,
+            "top": 492.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 444.3,
+            "right": 158.7,
+            "top": 452.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 404.3,
+            "right": 128.1,
+            "top": 412.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 364.3,
+            "right": 112.8,
+            "top": 372.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        },
+        {
+          "pageNumber": 3,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 324.3,
+            "right": 112.8,
+            "top": 332.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part[3]",
+            "objectNumber": 15
+          }
+        }
+      ]
+    }
+  ]
+}

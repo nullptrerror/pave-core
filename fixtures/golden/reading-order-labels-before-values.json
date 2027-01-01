@@ -1,0 +1,328 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "reading-order-labels-before-values.pdf",
+    "pages": 1,
+    "sizeBytes": 8652
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 90,
+        "warned": 13,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 62,
+        "warned": 1,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "passed",
+      "counts": {
+        "passed": 3,
+        "warned": 0,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "reading-order/labels-before-values",
+      "caption": "Field labels are all read before their values; a person has to check the reading order",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 09-001",
+        "WCAG 2.2, 1.3.2 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 321.8,
+            "right": 184.2,
+            "top": 544.8
+          },
+          "context": "6 field labels (starting with \"CLIENT\") are all read before their values (starting with \"North Plaza Trust\")",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 12,
+      "pages": {
+        "1": 12
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 538.8,
+            "right": 93.6,
+            "top": 544.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 498.8,
+            "right": 97.2,
+            "top": 504.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 458.8,
+            "right": 93.6,
+            "top": 464.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 418.8,
+            "right": 90.0,
+            "top": 424.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 378.8,
+            "right": 86.4,
+            "top": 384.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 338.8,
+            "right": 97.2,
+            "top": 344.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 521.8,
+            "right": 184.2,
+            "top": 532.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 481.8,
+            "right": 177.6,
+            "top": 492.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 441.8,
+            "right": 184.2,
+            "top": 452.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 401.8,
+            "right": 144.6,
+            "top": 412.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 361.8,
+            "right": 124.8,
+            "top": 372.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 321.8,
+            "right": 124.8,
+            "top": 332.8
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 9
+          }
+        }
+      ]
+    }
+  ]
+}

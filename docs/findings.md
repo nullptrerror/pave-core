@@ -532,6 +532,8 @@ Clauses: ISO 14289-1:2014, 7.12; Matterhorn 22-001
   **Fix:** Move the Figure tag to the section where it visually appears so screen readers announce it before the next section heading.
 - `reading-order/in-paragraph` is a warning for PDF/UA and WCAG: Text of a paragraph is read after text that it is above or in front of; a person has to check the reading order.
   **Fix:** Look at the order of the tags, and put them into the order in which a person would read the page.
+- `reading-order/labels-before-values` is a warning for PDF/UA and WCAG: Field labels are all read before their values; a person has to check the reading order.
+  **Fix:** Interleave each field label directly before its own value so screen readers announce every label with the value it describes.
 - `reading-order/line-interrupted` is a warning for PDF/UA and WCAG: Text in a side box is read in the middle of a single line; a person has to check the reading order.
   **Fix:** Move the side box tags before or after the line they interrupt so screen readers read the full line without jumping into the margin.
 - `reading-order/list-items` is a warning for PDF/UA and WCAG: List items in a column are read out of top-to-bottom order; a person has to check the reading order.

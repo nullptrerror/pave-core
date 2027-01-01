@@ -3419,6 +3419,47 @@ fn figure_between_headings_read_after_next_section_is_a_warning() {
 }
 
 #[test]
+fn stacked_field_labels_read_before_values_are_a_warning() {
+    let name = "reading-order-labels-before-values";
+    let found = listed("reading-order/labels-before-values", name);
+    assert_eq!(
+        found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            1,
+            "6 field labels (starting with \"CLIENT\") are all read before their values (starting with \"North Plaza Trust\")"
+                .to_string(),
+            "Document/Part".to_string(),
+        )]
+    );
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "reading-order/labels-before-values")
+        .expect("reading-order/labels-before-values issue");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["pdfua", "wcag"]);
+
+    let controls = "reading-order-labels-before-values-controls";
+    assert!(findings_of("reading-order", controls).is_empty());
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(failures(controls, "pdfua"), Vec::<String>::new());
+    assert_eq!(
+        control_report.results.wcag.status, "passed",
+        "unexpected control issues: {:?}",
+        control_report.issues
+    );
+}
+
+#[test]
 fn combined_notes_in_one_element_are_a_warning() {
     let name = "note-text-several";
     let found = listed("note-text/several", name);

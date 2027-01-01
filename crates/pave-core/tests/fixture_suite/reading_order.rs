@@ -1843,3 +1843,86 @@ pub fn figure_section_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// A compact title-block `Part` container where six small uppercase field labels stacked across
+/// six distinct rows are all tagged before any of their larger values directly below them.
+pub fn labels_before_values() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 720.0, 18.0, "Architectural Drawing Sheet");
+    let block = d.elem(None, "Part");
+    let rows = [
+        (540.0, "CLIENT", "North Plaza Trust"),
+        (500.0, "PROJECT", "Riverfront Annex"),
+        (460.0, "DETAIL", "Ground Floor Plan"),
+        (420.0, "SCALE", "1:200 at A1"),
+        (380.0, "DATE", "Jan 2026"),
+        (340.0, "JOB NO.", "PRJ-4102"),
+    ];
+    for &(y, label, _) in &rows {
+        d.text(block, 0, 72.0, y, 6.0, label);
+    }
+    for &(y, _, value) in &rows {
+        d.text(block, 0, 72.0, y - 16.0, 11.0, value);
+    }
+    d.finish()
+}
+
+/// Valid look-alike field blocks that must not trigger `reading-order/labels-before-values`:
+/// 1. Properly interleaved label-then-value pairs inside a `Part`.
+/// 2. A single-row horizontal header strip (`< 4` distinct vertical rows).
+/// 3. Equal-sized labels and values (`v.fs < 1.2 * l.fs`) and lowercase notes before body text.
+pub fn labels_before_values_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 720.0, 18.0, "Drawing Metadata Controls");
+
+    // 1. Interleaved label + value pairs in reading order.
+    let interleaved = d.elem(None, "Part");
+    let rows = [
+        (540.0, "CLIENT", "North Plaza Trust"),
+        (500.0, "PROJECT", "Riverfront Annex"),
+        (460.0, "DETAIL", "Ground Floor Plan"),
+        (420.0, "SCALE", "1:200 at A1"),
+        (380.0, "DATE", "Jan 2026"),
+        (340.0, "JOB NO.", "PRJ-4102"),
+    ];
+    for &(y, label, value) in &rows {
+        d.text(interleaved, 0, 72.0, y, 6.0, label);
+        d.text(interleaved, 0, 72.0, y - 16.0, 11.0, value);
+    }
+
+    // 2. Single horizontal row of 6 labels above 6 values (< 4 distinct rows) on page 2.
+    let pg2 = d.add_page();
+    let h2 = d.elem(None, "H2");
+    d.text(h2, pg2, 72.0, 720.0, 16.0, "Single Row Strip");
+    let strip = d.elem(None, "Part");
+    let cols = [
+        (72.0, "CODE", "A1"),
+        (118.0, "ZONE", "North"),
+        (166.0, "FLOOR", "02"),
+        (212.0, "UNIT", "14B"),
+        (256.0, "REV", "R3"),
+        (298.0, "STATUS", "Open"),
+    ];
+    for &(x, label, _) in &cols {
+        d.text(strip, pg2, x, 650.0, 6.0, label);
+    }
+    for &(x, _, value) in &cols {
+        d.text(strip, pg2, x, 634.0, 11.0, value);
+    }
+
+    // 3. Same font size for labels and values (no 1.2x step) on page 3.
+    let pg3 = d.add_page();
+    let h3 = d.elem(None, "H2");
+    d.text(h3, pg3, 72.0, 720.0, 16.0, "Uniform Size Block");
+    let same_size = d.elem(None, "Part");
+    for &(y, label, _) in &rows {
+        d.text(same_size, pg3, 72.0, y, 8.0, label);
+    }
+    for &(y, _, value) in &rows {
+        d.text(same_size, pg3, 72.0, y - 14.0, 8.5, value);
+    }
+
+    d.finish()
+}
