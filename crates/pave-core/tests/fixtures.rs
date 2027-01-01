@@ -2149,6 +2149,30 @@ fn a_heading_element_holds_one_heading() {
             "The next heading goes on with Social Security No. of Insured".to_string()
         )]
     );
+    let split_part: Vec<_> = contexts("heading-text/split", "heading-text-split-part-prefix")
+        .into_iter()
+        .map(|(_, ctx)| ctx)
+        .collect();
+    assert_eq!(
+        split_part,
+        [
+            "The next heading goes on with Annual Reporting Requirements",
+            "The next heading goes on with Overview",
+            "The next heading goes on with Child Tax Credit and Other Dependents",
+        ]
+    );
+    assert_eq!(
+        contexts("heading-text/split", "heading-text-split-part-controls"),
+        []
+    );
+    for name in [
+        "heading-text-split-part-prefix",
+        "heading-text-split-part-controls",
+    ] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
 }
 
 /// If the title is larger than all other headings of level 1, those are parts of what it names.

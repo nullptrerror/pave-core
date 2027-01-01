@@ -3856,3 +3856,131 @@ pub fn untagged_body_in_text_controls() -> Vec<u8> {
     );
     d.finish()
 }
+
+/// Same-line split headings whose left half is a standalone section/part designator (`Part I-A`,
+/// `Section 2.`, `1.`) separated by a badge/tab gap from the heading title in a sibling heading
+/// element of the same level.
+pub fn split_part_prefix() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 18.0, &pdf_str("Annual Tax Return"));
+
+    // 1. Div-wrapped H2 "Part I-A" + H2 "Child Tax Credit" separated by an 18pt badge gap.
+    let sect1 = d.elem(None, "Sect");
+    let d1 = d.elem(Some(sect1), "Div");
+    let h_p1 = d.elem(Some(d1), "H2");
+    d.text_in(h_p1, 0, "B", 72.0, 690.0, 12.0, &pdf_str("Part I-A"));
+    let d2 = d.elem(Some(sect1), "Div");
+    let h_t1 = d.elem(Some(d2), "H2");
+    d.text_in(
+        h_t1,
+        0,
+        "B",
+        148.0,
+        690.0,
+        12.0,
+        &pdf_str("Child Tax Credit and Other Dependents"),
+    );
+    d.para(
+        None,
+        0,
+        668.0,
+        "Complete this section before signing the return for the calendar year.",
+    );
+
+    // 2. Period-terminated section designator H2 "Section 2." + H2 "Annual Reporting Requirements".
+    let h_p2 = d.elem(None, "H2");
+    d.text_in(h_p2, 0, "B", 72.0, 610.0, 12.0, &pdf_str("Section 2."));
+    let h_t2 = d.elem(None, "H2");
+    d.text_in(
+        h_t2,
+        0,
+        "B",
+        162.0,
+        610.0,
+        12.0,
+        &pdf_str("Annual Reporting Requirements"),
+    );
+    d.para(
+        None,
+        0,
+        588.0,
+        "Keep supporting schedules with your records for three years after filing.",
+    );
+
+    // 3. Numbered prefix H2 "1." + H2 "Overview" across a tab gap.
+    let h_p3 = d.elem(None, "H2");
+    d.text_in(h_p3, 0, "B", 72.0, 530.0, 12.0, &pdf_str("1."));
+    let h_t3 = d.elem(None, "H2");
+    d.text_in(h_t3, 0, "B", 104.0, 530.0, 12.0, &pdf_str("Overview"));
+    d.para(
+        None,
+        0,
+        508.0,
+        "Review each section carefully and verify all totals before submitting.",
+    );
+    d.finish()
+}
+
+/// Valid look-alikes for same-line section-prefix split headings that must stay quiet:
+/// - two sibling part headers side by side (`Part I` beside `Part II`);
+/// - two non-prefix headings across a tab gap (`Summary` beside `Details`);
+/// - a part prefix separated by a wide column gap (`> 3x` height) from an unrelated heading;
+/// - a two-word non-designator heading (`Part Time` beside `Schedule`);
+/// - a properly unified single heading (`Part III: Final Certification`).
+pub fn split_part_prefix_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 18.0, &pdf_str("Annual Tax Return"));
+
+    // 1. Two sibling part designators side by side.
+    let h_a1 = d.elem(None, "H2");
+    d.text_in(h_a1, 0, "B", 72.0, 690.0, 12.0, &pdf_str("Part I"));
+    let h_a2 = d.elem(None, "H2");
+    d.text_in(h_a2, 0, "B", 134.0, 690.0, 12.0, &pdf_str("Part II"));
+
+    // 2. Two non-prefix headings separated by a tab gap (> 0.35x height).
+    let h_b1 = d.elem(None, "H2");
+    d.text_in(h_b1, 0, "B", 72.0, 640.0, 12.0, &pdf_str("Summary"));
+    let h_b2 = d.elem(None, "H2");
+    d.text_in(h_b2, 0, "B", 142.0, 640.0, 12.0, &pdf_str("Details"));
+
+    // 3. Part designator separated by a wide column gap (> 3x height).
+    let h_c1 = d.elem(None, "H2");
+    d.text_in(h_c1, 0, "B", 72.0, 590.0, 12.0, &pdf_str("Part I"));
+    let h_c2 = d.elem(None, "H2");
+    d.text_in(
+        h_c2,
+        0,
+        "B",
+        240.0,
+        590.0,
+        12.0,
+        &pdf_str("Unrelated Column"),
+    );
+
+    // 4. Non-designator two-word heading starting with "Part" ("Part Time" beside "Schedule").
+    let h_d1 = d.elem(None, "H2");
+    d.text_in(h_d1, 0, "B", 72.0, 540.0, 12.0, &pdf_str("Part Time"));
+    let h_d2 = d.elem(None, "H2");
+    d.text_in(h_d2, 0, "B", 154.0, 540.0, 12.0, &pdf_str("Schedule"));
+
+    // 5. Properly unified single heading.
+    let h_e = d.elem(None, "H2");
+    d.text_in(
+        h_e,
+        0,
+        "B",
+        72.0,
+        490.0,
+        12.0,
+        &pdf_str("Part III: Final Certification"),
+    );
+    d.para(
+        None,
+        0,
+        468.0,
+        "Sign and date the return before mailing it to the processing center.",
+    );
+    d.finish()
+}

@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**783 of 790 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**785 of 792 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -182,7 +182,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `heading-text/in-paragraph` | 123 | 1253 | 31 | 2 | 4 | 1 | 0 | 0 |
 | `heading-text/in-text` | 19 | 70 | 14 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
-| `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
+| `heading-text/split` | 12 | 31 | 11 | 0 | 1 | 2 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `language-words/other` | 28 | 311 | 15 | 0 | 0 | 0 | 0 | 0 |
@@ -476,7 +476,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Warn when composite icons built from stacked symbol glyphs are tagged as separate text elements without a Figure | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 783 of 783 | 7 of 70 | 139 of 144 | 330 of 364 |
+| 2027-01-01 | Detect same-line split headings whose left heading holds a standalone section or part designator | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 785 of 785 | 7 of 70 | 139 of 144 | 330 of 364 |
+| 2027-01-01 | [Warn when composite icons built from stacked symbol glyphs are tagged as separate text elements without a Figure](https://github.com/nullptrerror/pave-core/commit/48b24e6) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 783 of 783 | 7 of 70 | 139 of 144 | 330 of 364 |
 | 2027-01-01 | [Warn when check boxes are drawn as shapes beside text without a form field or text alternative](https://github.com/nullptrerror/pave-core/commit/8b6e7a9) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 780 of 780 | 7 of 70 | 139 of 144 | 329 of 364 |
 | 2027-01-01 | [Warn when inline external URI links have no visual cue distinguishing them from adjacent plain text](https://github.com/nullptrerror/pave-core/commit/65b5d50) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 777 of 777 | 7 of 70 | 139 of 144 | 328 of 364 |
 | 2027-01-01 | [Warn when PDFDocEncoding /Alt or /ActualText strings contain Windows-1252 bytes producing wrong characters](https://github.com/nullptrerror/pave-core/commit/59f544e) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 768 of 768 | 7 of 70 | 139 of 144 | 327 of 364 |

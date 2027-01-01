@@ -310,6 +310,104 @@ fn is_heading_prefix(text: &str) -> bool {
     (all_upper || all_lower) && (2..=5).contains(&core.len())
 }
 
+/// Whether `token` (after trimming enclosing punctuation) is a short section designator code such
+/// as `"1"`, `"2.1"`, `"A"`, `"I"`, `"IV"`, `"I-A"`, `"II-B"`, or `"2A"`.
+fn is_designator_code(token: &str) -> bool {
+    let core = token
+        .trim_start_matches(['(', '['])
+        .trim_end_matches(['.', ')', ']', ':', '-', '–', '—']);
+    if core.is_empty() || core.len() > 8 || core.contains("..") || core.contains("--") {
+        return false;
+    }
+    if !core
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return false;
+    }
+    let is_roman = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 5
+            && (s.bytes().all(|b| matches!(b, b'I' | b'V' | b'X' | b'L'))
+                || s.bytes().all(|b| matches!(b, b'i' | b'v' | b'x' | b'l')))
+    };
+    let is_single_letter = |s: &str| s.len() == 1 && s.bytes().all(|b| b.is_ascii_alphabetic());
+    let is_number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let is_num_letter = |s: &str| {
+        s.len() >= 2
+            && s.bytes().next().is_some_and(|b| b.is_ascii_digit())
+            && s.bytes().last().is_some_and(|b| b.is_ascii_alphabetic())
+            && s[..s.len() - 1].bytes().all(|b| b.is_ascii_digit())
+    };
+    core.split(['.', '-']).all(|part| {
+        is_number(part) || is_roman(part) || is_single_letter(part) || is_num_letter(part)
+    })
+}
+
+/// Whether `text` is a standalone section/part designator heading such as `"Part I"`, `"Part I-A"`,
+/// `"Section 2"`, `"Chapter 4"`, or `"Appendix B"` with no trailing title words.
+fn is_section_designator(text: &str) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "part",
+        "section",
+        "sec",
+        "chapter",
+        "ch",
+        "article",
+        "art",
+        "step",
+        "schedule",
+        "appendix",
+        "annex",
+        "exhibit",
+        "module",
+        "unit",
+        "phase",
+        "stage",
+        "partie",
+        "chapitre",
+        "teil",
+        "kapitel",
+        "abschnitt",
+        "parte",
+        "sección",
+        "seccion",
+        "sezione",
+        "capítulo",
+        "capitulo",
+        "capitolo",
+    ];
+    let s = trimmed(text);
+    if s.is_empty() || s.len() > 20 {
+        return false;
+    }
+    let mut parts = s.split_whitespace();
+    let (Some(kw), Some(code), None) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let kw_clean = kw.trim_end_matches('.').to_lowercase();
+    KEYWORDS.contains(&kw_clean.as_str()) && is_designator_code(code)
+}
+
+/// Whether two single-line same-level headings sit on the same horizontal row within a section
+/// badge/tab gap (`<= 3.0x` height) with compatible line heights, where the left heading is a
+/// standalone prefix/designator (such as `"Part I"` or `"Part I-A"`).
+fn continues_beside_prefix(left: &Line, right: &Line) -> bool {
+    if left.page != right.page {
+        return false;
+    }
+    let (hl, hr) = (left.bounds.height(), right.bounds.height());
+    let min_h = hl.min(hr);
+    let max_h = hl.max(hr);
+    if min_h <= 0.0 || right.bounds.right <= left.bounds.right || (max_h - min_h) > 0.4 * max_h {
+        return false;
+    }
+    let overlap =
+        left.bounds.top.min(right.bounds.top) - left.bounds.bottom.max(right.bounds.bottom);
+    let gap = right.bounds.left - left.bounds.right;
+    overlap >= 0.5 * min_h && gap >= -0.35 * min_h && gap <= 3.0 * min_h
+}
+
 /// Checks whether a large heading (`>= 14 pt` and `>= 1.3x` body size) has an immediately preceding
 /// line directly above it on the same page in the exact same font and size belonging to a different
 /// non-heading element (e.g. a two-line title whose first line was left in a `P` or `Figure`).
@@ -1031,7 +1129,7 @@ pub(crate) fn check_heading_text(
             if !is_heading(first_el) || level(first_el) != level(next_el) {
                 continue;
             }
-            let (Some((_, line)), Some((below, _))) = (
+            let (Some((first_start, line)), Some((below, _))) = (
                 text_ends(model, first_el, pages),
                 text_ends(model, next_el, pages),
             ) else {
@@ -1041,8 +1139,22 @@ pub(crate) fn check_heading_text(
             let text = trimmed(&text);
             let own = start_of_text(model, first_el, pages, 4 * QUOTED);
             let own_trimmed = trimmed(&own);
+            let own_full = start_of_text(model, first_el, pages, 4 * LONGEST);
+            let own_full_trimmed = trimmed(&own_full);
+            let single_line_first = first_start.page == line.page
+                && (first_start.bounds.bottom - line.bounds.bottom).abs()
+                    <= 0.25 * line.bounds.height().max(1.0);
+            let own_is_prefix =
+                is_heading_prefix(own_full_trimmed) || is_section_designator(own_full_trimmed);
+            let text_is_prefix = is_heading_prefix(text) || is_section_designator(text);
             let vertical = goes_on(&line, &below);
-            let horizontal = !vertical && continues_beside(&line, &below, false);
+            let horizontal = !vertical
+                && (continues_beside(&line, &below, false)
+                    || (single_line_first
+                        && own_is_prefix
+                        && !text_is_prefix
+                        && text.chars().filter(|c| c.is_alphabetic()).count() >= 2
+                        && continues_beside_prefix(&line, &below)));
             if !vertical && !horizontal {
                 continue;
             }
@@ -1050,14 +1162,13 @@ pub(crate) fn check_heading_text(
             // word: "Part G", "Part H". Complete sentences ending in '.', '!', or '?' also do not
             // continue into a second heading. On the same touching line ("Form" + "1040"), a
             // number continues the title unless both halves are standalone prefixes.
-            let own_full = start_of_text(model, first_el, pages, 4 * LONGEST);
             let is_next = is_same_word(own_trimmed, text)
-                || ends_complete_sentence(trimmed(&own_full))
+                || (!own_is_prefix && ends_complete_sentence(own_full_trimmed))
                 || (vertical
                     && (text.starts_with(char::is_numeric)
                         || text.contains('\t')
                         || has_column_gap(model, next_el, pages)))
-                || (horizontal && is_heading_prefix(own_trimmed) && is_heading_prefix(text));
+                || (horizontal && own_is_prefix && text_is_prefix);
             if is_next {
                 continue;
             }
@@ -1132,6 +1243,40 @@ mod tests {
             "A..B",
         ] {
             assert!(!is_heading_prefix(no), "expected non-prefix: {no}");
+        }
+    }
+
+    #[test]
+    fn section_designator_matches_prefix_labels_only() {
+        for ok in [
+            "Part I",
+            "Part I-A",
+            "Part I-B",
+            "Part II:",
+            "Part 1.",
+            "Section 2",
+            "Sec. 3.1",
+            "Chapter IV",
+            "Appendix A",
+            "Step 2A",
+            "Schedule B",
+            "Teil 2",
+            "Partie I",
+        ] {
+            assert!(is_section_designator(ok), "expected designator: {ok}");
+        }
+        for no in [
+            "",
+            "Part",
+            "Part Time",
+            "Section Chief",
+            "Article Summary",
+            "Part I Overview",
+            "Step by Step",
+            "Overview",
+            "Form 8879",
+        ] {
+            assert!(!is_section_designator(no), "expected non-designator: {no}");
         }
     }
 }
