@@ -179,7 +179,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/row-column` | 3 | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | `heading-start/empty` | 4 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 123 | 1253 | 31 | 2 | 4 | 1 | 0 | 0 |
+| `heading-text/in-paragraph` | 123 | 1252 | 31 | 2 | 4 | 1 | 0 | 0 |
 | `heading-text/in-text` | 20 | 74 | 15 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 12 | 31 | 11 | 0 | 1 | 2 | 0 | 0 |
@@ -475,7 +475,7 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect bold or larger section headings trapped inside row-merged multi-column paragraphs | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 786 of 786 | 7 of 70 | 139 of 144 | 334 of 364 |
+| 2027-01-01 | [Detect bold or larger section headings trapped inside row-merged multi-column paragraphs](https://github.com/nullptrerror/pave-core/commit/92d2c82) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 786 of 786 | 7 of 70 | 139 of 144 | 334 of 364 |
 | 2027-01-01 | [Detect same-line split headings whose left heading holds a standalone section or part designator](https://github.com/nullptrerror/pave-core/commit/efe1934) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 785 of 785 | 7 of 70 | 139 of 144 | 330 of 364 |
 | 2027-01-01 | [Warn when composite icons built from stacked symbol glyphs are tagged as separate text elements without a Figure](https://github.com/nullptrerror/pave-core/commit/48b24e6) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 783 of 783 | 7 of 70 | 139 of 144 | 330 of 364 |
 | 2027-01-01 | [Warn when check boxes are drawn as shapes beside text without a form field or text alternative](https://github.com/nullptrerror/pave-core/commit/8b6e7a9) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 780 of 780 | 7 of 70 | 139 of 144 | 329 of 364 |

@@ -2683,6 +2683,7 @@ fixtures! { structure;
     "heading-text-split-controls" => "valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading", headings::split_controls;
     "heading-text-split-part-prefix" => "same-line split headings whose left heading holds a standalone section/part designator (Part I-A, Section 2., 1.) separated by a badge/tab gap from the title in a sibling same-level heading", headings::split_part_prefix;
     "heading-text-split-part-controls" => "valid look-alikes for same-line section-prefix split headings: sibling Part I and Part II headers, non-prefix column headers, wide-gap column headings, Part Time beside Schedule, and a unified single heading", headings::split_part_prefix_controls;
+    "heading-text-widget-subcaption" => "a small bold hint centered tightly beneath an interactive Widget box above larger body prose stays quiet while a body-sized bold heading beneath a Widget still triggers heading-text/in-paragraph", headings::widget_subcaption;
     "heading-text-split-columns" => "a heading directly above a two-column header row stays quiet while a single-column stacked split heading still triggers heading-text/split", || {
         let mut d = basic();
         let h1 = d.elem(None, "H3");

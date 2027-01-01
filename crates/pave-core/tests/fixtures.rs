@@ -7843,6 +7843,22 @@ fn column_merged_headings_are_flagged_without_affecting_controls() {
     }
 }
 
+#[test]
+fn widget_subcaption_is_not_flagged_as_heading() {
+    let found = listed(
+        "heading-text/in-paragraph",
+        "heading-text-widget-subcaption",
+    );
+    let contexts: Vec<&str> = found.iter().filter_map(|o| o["context"].as_str()).collect();
+    assert_eq!(contexts, vec!["\"Certification Statement\" is bold"]);
+    for standard in ["pdfua", "wcag"] {
+        assert_eq!(
+            failures("heading-text-widget-subcaption", standard),
+            Vec::<String>::new()
+        );
+    }
+}
+
 /// The pictures behind the texts are read in every format, and give a contrast.
 #[test]
 fn texts_on_pictures_have_a_contrast() {
