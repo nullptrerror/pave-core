@@ -118,8 +118,23 @@ struct Paragraph<'a> {
     prev_sentence_line: Option<(usize, Bounds, bool)>,
     /// Bold or outdented checkbox-option label line following a sentence line in the same paragraph
     checkbox_second: Option<Line<'a>>,
+    /// Hanging-indent paragraph state across consecutive lines on the current page
+    hanging: Option<HangingState<'a>>,
+    /// Outdented first line of a second hanging-indent paragraph on the current page
+    hanging_second: Option<Line<'a>>,
     /// Whether this element needs bottom-to-top prose-run tracking (non-`P` top-level containers)
     track_upward: bool,
+}
+
+struct HangingState<'a> {
+    page: usize,
+    direction: Direction,
+    height: f64,
+    prev_bounds: Bounds,
+    prev_ended: bool,
+    /// `(indent_left, prev_right, outdented_line)` once an outdented line follows an indented
+    /// sentence-ending line; confirmed when the next line returns to `indent_left`.
+    candidate: Option<(f64, f64, Line<'a>)>,
 }
 
 struct UpwardRun {
@@ -263,6 +278,8 @@ impl<'a> Paragraph<'a> {
             question_second: None,
             prev_sentence_line: None,
             checkbox_second: None,
+            hanging: None,
+            hanging_second: None,
             track_upward,
         }
     }
@@ -321,6 +338,93 @@ impl<'a> Paragraph<'a> {
             } else {
                 None
             };
+    }
+
+    /// Detects a hanging-indent paragraph break inside one paragraph element: an indented line
+    /// ending a sentence, followed by an outdented sentence-starting line whose next continuation
+    /// line returns to the same hanging-indent left margin (such as bibliographies or transcript
+    /// appearance entries merged in one `P` without extra vertical spacing).
+    fn record_hanging_last(&mut self) {
+        if self.hanging_second.is_some() || self.is_from_right {
+            self.hanging = None;
+            return;
+        }
+        let line = self.last.as_ref().unwrap_or(&self.first);
+        if !line.first.direction.is_along_side() || line.has_columns {
+            self.hanging = None;
+            return;
+        }
+        let h = line.first.height();
+        let page = line.first.page;
+        let dir = line.first.direction;
+        let b = line.bounds;
+
+        if let Some(state) = &mut self.hanging {
+            if let Some((indent_left, prev_right, cand_line)) = state.candidate.take() {
+                let dist = cand_line.bounds.bottom - b.bottom;
+                let indent = indent_left - cand_line.bounds.left;
+                let same_geom = state.page == page
+                    && state.direction.is_like(dir)
+                    && (h - state.height).abs() <= 1.0
+                    && dist > 0.0
+                    && dist <= FURTHEST[1] * h;
+                let returns_to_indent = same_geom
+                    && (b.left - indent_left).abs() <= 0.35 * h.max(2.0)
+                    && b.left - cand_line.bounds.left >= 0.8 * h;
+                if returns_to_indent && line.first.is_lowercase() {
+                    let cand_mid = 0.5 * (cand_line.bounds.left + cand_line.bounds.right);
+                    let cur_mid = 0.5 * (b.left + b.right);
+                    let prev_mid = 0.5 * (indent_left + prev_right);
+                    let is_centered = (cur_mid - cand_mid).abs() <= 0.5 * indent
+                        && (prev_mid - cand_mid).abs() <= 0.5 * indent;
+                    let is_right_aligned = (b.right - cand_line.bounds.right).abs()
+                        <= 0.35 * h.max(2.0)
+                        && (prev_right - cand_line.bounds.right).abs() <= 0.35 * h.max(2.0);
+                    if !is_centered && !is_right_aligned {
+                        self.hanging_second = Some(cand_line);
+                        self.hanging = None;
+                        return;
+                    }
+                }
+            }
+        }
+
+        let txt = line.text();
+        let ends = ends_sentence(&txt) && words(&txt).take(2).count() == 2;
+        let next_candidate = self.hanging.as_ref().and_then(|state| {
+            if !state.prev_ended {
+                return None;
+            }
+            let dist = state.prev_bounds.bottom - b.bottom;
+            let indent = state.prev_bounds.left - b.left;
+            let ok = state.page == page
+                && state.direction.is_like(dir)
+                && (h - state.height).abs() <= 1.0
+                && dist > 0.0
+                && dist <= FURTHEST[1] * h
+                && indent >= 0.8 * h
+                && indent <= 6.0 * h
+                && line.first.starts_sentence()
+                && !ends
+                && !ends_sentence(&txt)
+                && !starts_with_label(&txt)
+                && words(&txt).take(3).count() == 3;
+            ok.then(|| {
+                (
+                    state.prev_bounds.left,
+                    state.prev_bounds.right,
+                    line.clone(),
+                )
+            })
+        });
+        self.hanging = Some(HangingState {
+            page,
+            direction: dir,
+            height: h,
+            prev_bounds: b,
+            prev_ended: ends,
+            candidate: next_candidate,
+        });
     }
 
     /// Tracks consecutive left-aligned single-line questions stacked inside one paragraph element
@@ -469,6 +573,7 @@ impl<'a> Paragraph<'a> {
         } else {
             self.record_question_last();
             self.record_checkbox_last(model, page_checkboxes);
+            self.record_hanging_last();
         }
         let line = self.last();
         let height = next.first.height();
@@ -493,6 +598,7 @@ impl<'a> Paragraph<'a> {
     fn end_page(&mut self, model: &StructureModel, page_checkboxes: &[Vec<Bounds>]) {
         self.record_question_last();
         self.record_checkbox_last(model, page_checkboxes);
+        self.record_hanging_last();
         let is_second = |line: &&Line| {
             let Some(at) = line.starts_after.filter(|_| !line.has_columns) else {
                 return false;
@@ -526,8 +632,14 @@ impl<'a> Paragraph<'a> {
         let second = furthest.or(self.last.as_ref().filter(is_second));
         let question_second = self.question_second.take();
         let checkbox_second = self.checkbox_second.take();
-        self.seconds
-            .extend(second.cloned().or(question_second).or(checkbox_second));
+        let hanging_second = self.hanging_second.take();
+        self.seconds.extend(
+            second
+                .cloned()
+                .or(question_second)
+                .or(checkbox_second)
+                .or(hanging_second),
+        );
         if let Some(last) = &mut self.last {
             last.starts_after = None;
         }
@@ -536,6 +648,7 @@ impl<'a> Paragraph<'a> {
         self.least = f64::MAX;
         self.question_run = None;
         self.prev_sentence_line = None;
+        self.hanging = None;
     }
 
     fn last(&self) -> &Line<'a> {

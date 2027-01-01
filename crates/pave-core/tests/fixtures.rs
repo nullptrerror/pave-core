@@ -3731,6 +3731,14 @@ fn several_paragraphs_in_one_element_are_a_warning() {
         contexts("paragraph-text/several", "paragraph-text-bare-item"),
         [(1, "Another paragraph starts with \"1.\"".to_string())]
     );
+    assert_eq!(
+        contexts("paragraph-text/several", "paragraph-text-hanging-indent"),
+        [(
+            1,
+            "Another paragraph starts with \"Miller, R. T. and Chen, L. (2021). Community transit access\""
+                .to_string()
+        )]
+    );
 }
 
 /// Split sentences and merged paragraphs inside table data cells (`TD`) are warnings, isolated per

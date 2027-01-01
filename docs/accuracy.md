@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**744 of 751 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**745 of 752 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -202,7 +202,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `note-text/several` | 14 | 38 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `off-page-content/tagged` | 2 | 2 | 1 | 0 | 0 | 7 | 0 | 0 |
 | `pagination-subtype/missing` | 20 | 407 | 10 | 0 | 0 | 0 | 0 | 0 |
-| `paragraph-text/several` | 25 | 60 | 16 | 0 | 0 | 0 | 0 | 0 |
+| `paragraph-text/several` | 27 | 65 | 17 | 0 | 0 | 0 | 0 | 0 |
 | `paragraph-text/split` | 35 | 114 | 20 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/across-columns` | 4 | 5 | 5 | 0 | 0 | 1 | 0 | 0 |
 | `reading-order/fields-before-labels` | 4 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
@@ -297,7 +297,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 137 (95.1 %) | 0 | 7 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 92 (80.7 %) | 11 | 11 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 93 (81.6 %) | 11 | 10 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 102 (88.7 %) | 5 | 8 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 114 (84.4 %) | 7 | 14 |
 
@@ -315,7 +315,6 @@ On all these pages:
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 30 | 0 | 1 |
-| The tags do not say where the paragraphs are. | 16 | 15 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | Text is left out for readers. | 6 | 5 | 0 | 1 |
 | The rows or columns of a table are not those that the page shows. | 6 | 5 | 0 | 1 |
@@ -324,6 +323,7 @@ On all these pages:
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
 | The text is read in another order than a person would. | 20 | 20 | 0 | 0 |
 | A decoration is tagged as content. | 17 | 17 | 0 | 0 |
+| The tags do not say where the paragraphs are. | 16 | 16 | 0 | 0 |
 | The name of a form field does not say what belongs into it. | 13 | 13 | 0 | 0 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 12 | 0 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 11 | 0 | 0 |
@@ -358,7 +358,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 138 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 477 of 508 | 131 of 508 |
+| All pages: any finding | 478 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -390,7 +390,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | The number or sign of an item is part of its text. | 28 | 0 | 28 | 0 |
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
 | The text is read in another order than a person would. | 20 | 0 | 20 | 0 |
-| The tags do not say where the paragraphs are. | 16 | 0 | 15 | 0 |
+| The tags do not say where the paragraphs are. | 16 | 0 | 16 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 11 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
 | A list has no list tags. | 7 | 0 | 5 | 0 |
@@ -465,7 +465,6 @@ This is the list for the next rules.
 | A tag has another meaning than its content, or none. | 1 | [R005_consultazione_ansc.pdf](https://github.com/italia/ansc/blob/852a4564b85a45cdb5f25da24e5df4e18011d619/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf), p. 1 | The headings, the lists and the table are all in one paragraph. (10 60 832 587) |
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
-| The tags do not say where the paragraphs are. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The paragraphs start and end in the middle of a sentence. (126 249 536 727) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
@@ -487,7 +486,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Warn when mathematical formulas typeset in math fonts or alphanumerics are tagged as plain text | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 744 of 744 | 7 of 70 | 137 of 144 | 308 of 364 |
+| 2027-01-01 | Detect hanging-indent paragraph boundaries inside one paragraph element in paragraph-text/several | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 309 of 364 |
+| 2027-01-01 | [Warn when mathematical formulas typeset in math fonts or alphanumerics are tagged as plain text](https://github.com/nullptrerror/pave-core/commit/a3f4bf4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 744 of 744 | 7 of 70 | 137 of 144 | 308 of 364 |
 | 2027-01-01 | [Scope localized XObject unread errors to their enclosing marked-content sequences](https://github.com/nullptrerror/pave-core/commit/6e28b3a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 307 of 364 |
 | 2027-01-01 | [Warn when compact field labels in a container are all read before their larger values](https://github.com/nullptrerror/pave-core/commit/3a2c9c0) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 306 of 364 |
 | 2027-01-01 | [Detect sentence-ending lines combined with bold or outdented checkbox labels in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/db2a6c4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 738 of 738 | 7 of 70 | 137 of 144 | 305 of 364 |
