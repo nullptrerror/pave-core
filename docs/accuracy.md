@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**738 of 745 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**741 of 748 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -207,6 +207,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `reading-order/fields-before-labels` | 4 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/fields-upwards` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/figure-section` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `reading-order/labels-before-values` | 1 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/line-interrupted` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/list-items` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/paired-columns` | 1 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
@@ -296,7 +297,7 @@ The figures above say how often a finding is right. These say how much of what i
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 137 (95.1 %) | 0 | 7 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 91 (79.8 %) | 11 | 12 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 101 (87.8 %) | 5 | 9 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 102 (88.7 %) | 5 | 8 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 113 (83.7 %) | 7 | 15 |
 
 On all these pages:
@@ -313,7 +314,6 @@ On all these pages:
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 30 | 0 | 1 |
-| The text is read in another order than a person would. | 20 | 19 | 0 | 1 |
 | A decoration is tagged as content. | 17 | 16 | 0 | 1 |
 | The tags do not say where the paragraphs are. | 16 | 15 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
@@ -323,6 +323,7 @@ On all these pages:
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
 | The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
+| The text is read in another order than a person would. | 20 | 20 | 0 | 0 |
 | The name of a form field does not say what belongs into it. | 13 | 13 | 0 | 0 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 12 | 0 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 11 | 0 | 0 |
@@ -463,7 +464,6 @@ This is the list for the next rules.
 | A tag has another meaning than its content, or none. | 1 | [R005_consultazione_ansc.pdf](https://github.com/italia/ansc/blob/852a4564b85a45cdb5f25da24e5df4e18011d619/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf), p. 1 | The headings, the lists and the table are all in one paragraph. (10 60 832 587) |
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
-| The text is read in another order than a person would. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | All names in the box are read before all values. (1450 40 1645 420) |
 | A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
 | The tags do not say where the paragraphs are. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The paragraphs start and end in the middle of a sentence. (126 249 536 727) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
@@ -488,7 +488,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect sentence-ending lines combined with bold or outdented checkbox labels in paragraph-text/several | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 738 of 738 | 7 of 70 | 137 of 144 | 305 of 364 |
+| 2027-01-01 | Warn when compact field labels in a container are all read before their larger values | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 306 of 364 |
+| 2027-01-01 | [Detect sentence-ending lines combined with bold or outdented checkbox labels in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/db2a6c4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 738 of 738 | 7 of 70 | 137 of 144 | 305 of 364 |
 | 2027-01-01 | [Detect untagged multi-column fillable form grids under shared column headers](https://github.com/nullptrerror/pave-core/commit/fd1074d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 738 of 738 | 7 of 70 | 137 of 144 | 304 of 364 |
 | 2027-01-01 | [Detect detached aligned numbered and step lists paired with separate description paragraphs](https://github.com/nullptrerror/pave-core/commit/29d4699) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 136 of 144 | 304 of 364 |
 | 2027-01-01 | [Warn when bottom-of-page or table footnotes are tagged as plain paragraphs or table rows instead of Note/FENote (note-tagging/untagged)](https://github.com/nullptrerror/pave-core/commit/54f81f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 134 of 144 | 304 of 364 |

@@ -7443,6 +7443,8 @@ fixtures! { place;
     "reading-order-line-interrupted-controls" => "valid look-alike layouts: sidebar tagged cleanly before a line, two-column flow ending at the same baseline, and scattered diagram boxes jumping upwards between same-y edge labels", reading_order::line_interrupted_controls;
     "reading-order-figure-section" => "a substantial Figure visually sitting between two tagged headings in the same column yet tagged after the later heading and its section body", reading_order::figure_section;
     "reading-order-figure-section-controls" => "valid figure placements: figure tagged in visual order between headings, top-of-page float above the first heading, and horizontally disjoint side-column figure", reading_order::figure_section_controls;
+    "reading-order-labels-before-values" => "a compact Part container where six stacked uppercase field labels are all read before their larger values", reading_order::labels_before_values;
+    "reading-order-labels-before-values-controls" => "valid field-block controls: interleaved label-value pairs, a single-row horizontal header strip, and uniform-size labels and values", reading_order::labels_before_values_controls;
     "reading-order-across" => "two columns that are tagged across: each row of the page as a paragraph, and all rows as one paragraph", reading_order::across_columns;
     "reading-order-across-three" => "three side-by-side contact columns tagged line by line across paragraphs instead of column by column", || {
         let mut d = basic();

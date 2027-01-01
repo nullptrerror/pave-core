@@ -13,6 +13,7 @@ use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::{get_dict_entry, get_rect_resolved, get_str, inherited_field_entry};
 use crate::rules::annotations::{is_type, shown_on_page, widget_name};
 use crate::rules::artifacted::text;
+use crate::rules::contrast::effective_font_size_pt;
 use crate::rules::lists::start_of_text;
 use crate::rules::paragraphs::is_from_right;
 use crate::structure_model::{ContentRef, Element, Kid, StructureModel};
@@ -130,6 +131,285 @@ pub fn check_reading_order(
     check_list_reading_order(model, pages, standards, collector);
     check_figure_between_headings(model, pages, standards, collector);
     check_image_paragraphs_reading_order(model, pages, standards, collector);
+    check_labels_before_values_reading_order(model, pages, standards, collector);
+}
+
+/// Checks single non-`P` container elements (such as CAD/drawing title blocks or form header boxes
+/// tagged in a single `Part`/`Sect`/`Div`) where five or more small uppercase field labels across
+/// at least four distinct vertical rows are all read before any of their corresponding larger
+/// adjacent/below values (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+fn check_labels_before_values_reading_order(
+    model: &StructureModel,
+    pages: &[PageContent],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    struct TextRun {
+        order: usize,
+        bounds: Bounds,
+        place: Bounds,
+        fs: f64,
+        text: String,
+    }
+
+    let mut per_owner: FastMap<(usize, usize), Vec<TextRun>> = FastMap::default();
+    let mut seq_order = 0usize;
+    each_sequence(model, pages, |page_idx, leaves, element| {
+        if model.elements[element].mapped == "P" {
+            return;
+        }
+        let page = &pages[page_idx];
+        let rot = page.rotation;
+        let runs = per_owner.entry((page_idx, element)).or_default();
+        for &li in leaves {
+            let leaf = &page.leaves[li];
+            if leaf.kind != LeafKind::Text || leaf.artifact || leaf.invisible {
+                continue;
+            }
+            let fs = effective_font_size_pt(leaf);
+            if !fs.is_finite() || fs < 3.0 {
+                continue;
+            }
+            for s in 0..leaf.string_count() {
+                let Some(place) = leaf.bounds(s).map(Bounds::in_order) else {
+                    continue;
+                };
+                if !place.is_finite() {
+                    continue;
+                }
+                let raw: String = text(leaf, s).collect();
+                let trimmed = raw.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let bounds = turned(&place, rot);
+                // Merge immediately adjacent pieces on the same line & font size.
+                let merged = runs.last_mut().filter(|prev| {
+                    (prev.fs - fs).abs() <= 0.35
+                        && (prev.bounds.bottom - bounds.bottom).abs() <= 0.4 * fs
+                        && bounds.left >= prev.bounds.right - 0.3 * fs
+                        && bounds.left - prev.bounds.right <= 0.8 * fs
+                });
+                if let Some(prev) = merged {
+                    if bounds.left - prev.bounds.right > 0.15 * fs
+                        && !prev.text.ends_with(' ')
+                        && !trimmed.starts_with(' ')
+                    {
+                        prev.text.push(' ');
+                    }
+                    prev.text.push_str(trimmed);
+                    prev.bounds = union(Some(prev.bounds), bounds).unwrap_or(prev.bounds);
+                    prev.place = union(Some(prev.place), place).unwrap_or(prev.place);
+                } else {
+                    runs.push(TextRun {
+                        order: seq_order,
+                        bounds,
+                        place,
+                        fs,
+                        text: trimmed.to_string(),
+                    });
+                    seq_order += 1;
+                }
+            }
+        }
+    });
+
+    let is_small_label = |r: &TextRun| -> bool {
+        if r.fs > 8.5 {
+            return false;
+        }
+        let non_ws = r.text.chars().filter(|c| !c.is_whitespace()).count();
+        if !(2..=22).contains(&non_ws) || r.text.split_whitespace().count() > 3 {
+            return false;
+        }
+        if r.text.ends_with([',', ';', '?', '!']) {
+            return false;
+        }
+        let mut letters = 0usize;
+        let mut upper = 0usize;
+        for c in r.text.chars() {
+            if c.is_alphabetic() {
+                letters += 1;
+                if c.is_uppercase() {
+                    upper += 1;
+                }
+            }
+        }
+        letters >= 2 && upper * 4 >= letters * 3
+    };
+
+    let mut keys: Vec<(usize, usize)> = per_owner
+        .iter()
+        .filter(|(_, v)| v.len() >= 10)
+        .map(|(&k, _)| k)
+        .collect();
+    keys.sort_unstable();
+
+    for key @ (page_idx, element) in keys {
+        let Some(runs) = per_owner.get(&key) else {
+            continue;
+        };
+        let label_indices: Vec<usize> = runs
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| is_small_label(r))
+            .map(|(i, _)| i)
+            .collect();
+        if label_indices.len() < 5 {
+            continue;
+        }
+        // Build candidate (label, value) pairs where value is clearly larger and placed
+        // immediately below or immediately to the right of the label, and read later.
+        let mut candidates: Vec<(f64, usize, usize)> = Vec::new();
+        for &li in &label_indices {
+            let l = &runs[li];
+            for (vi, v) in runs.iter().enumerate() {
+                if v.order <= l.order || v.fs < 1.2 * l.fs {
+                    continue;
+                }
+                let v_non_ws = v.text.chars().filter(|c| !c.is_whitespace()).count();
+                if v_non_ws < 2 || !v.text.chars().any(char::is_alphanumeric) {
+                    continue;
+                }
+                let v_h = v.fs.max(8.0);
+                // Directly below label:
+                let dy_below = l.bounds.bottom - v.bounds.top;
+                let below = (-1.0..=3.5 * v_h).contains(&dy_below)
+                    && (v.bounds.left - l.bounds.left).abs() <= 35.0
+                    && v.bounds.left < l.bounds.right + 35.0
+                    && l.bounds.left < v.bounds.right + 10.0;
+                // Immediately to the right of label on the same vertical band:
+                let dx_right = v.bounds.left - l.bounds.right;
+                let l_mid = 0.5 * (l.bounds.bottom + l.bounds.top);
+                let v_mid = 0.5 * (v.bounds.bottom + v.bounds.top);
+                let right = (-1.0..=50.0).contains(&dx_right) && (l_mid - v_mid).abs() <= 0.8 * v_h;
+                if below || right {
+                    let dist = if below {
+                        dy_below.max(0.0) + 0.5 * (v.bounds.left - l.bounds.left).abs()
+                    } else {
+                        dx_right.max(0.0) + 2.0 * (l_mid - v_mid).abs()
+                    };
+                    candidates.push((dist, li, vi));
+                }
+            }
+        }
+        if candidates.len() < 5 {
+            continue;
+        }
+        crate::fasthash::shell_sort_by(&mut candidates, |a, b| {
+            a.0.total_cmp(&b.0)
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+        });
+        // Greedy 1-to-1 nearest match.
+        let mut used_l: FastSet<usize> = FastSet::default();
+        let mut used_v: FastSet<usize> = FastSet::default();
+        let mut pairs: Vec<(usize, usize)> = Vec::new();
+        for (_, li, vi) in candidates {
+            if used_l.insert(li) && used_v.insert(vi) {
+                pairs.push((li, vi));
+            }
+        }
+        if pairs.len() < 5 {
+            continue;
+        }
+        // Cluster pairs into spatially compact boxes (<= 320 x 480 pt) with matching label font size.
+        let mut visited = vec![false; pairs.len()];
+        for start in 0..pairs.len() {
+            if visited[start] {
+                continue;
+            }
+            let base_fs = runs[pairs[start].0].fs;
+            let mut cluster = vec![start];
+            visited[start] = true;
+            let mut ci = 0;
+            while ci < cluster.len() {
+                let (la, va) = pairs[cluster[ci]];
+                let ba = union(Some(runs[la].bounds), runs[va].bounds).unwrap();
+                for other in 0..pairs.len() {
+                    if visited[other] {
+                        continue;
+                    }
+                    let (lb, vb) = pairs[other];
+                    if (runs[lb].fs - base_fs).abs() > 0.5 {
+                        continue;
+                    }
+                    let bb = union(Some(runs[lb].bounds), runs[vb].bounds).unwrap();
+                    let dx = (ba.left - bb.right).max(bb.left - ba.right).max(0.0);
+                    let dy = (ba.bottom - bb.top).max(bb.bottom - ba.top).max(0.0);
+                    if dx <= 120.0 && dy <= 90.0 {
+                        visited[other] = true;
+                        cluster.push(other);
+                    }
+                }
+                ci += 1;
+            }
+            if cluster.len() < 5 {
+                continue;
+            }
+            let mut cluster_pairs: Vec<(usize, usize)> =
+                cluster.into_iter().map(|idx| pairs[idx]).collect();
+            // Keep maximal subset where every label is read strictly before every value:
+            // sort by label order and check if the full cluster has max(label.order) < min(val.order).
+            let max_l = cluster_pairs
+                .iter()
+                .map(|&(li, _)| runs[li].order)
+                .max()
+                .unwrap();
+            let min_v = cluster_pairs
+                .iter()
+                .map(|&(_, vi)| runs[vi].order)
+                .min()
+                .unwrap();
+            if max_l >= min_v {
+                continue;
+            }
+            let mut box_bounds: Option<Bounds> = None;
+            let mut place_bounds: Option<Bounds> = None;
+            let mut ys: Vec<f64> = Vec::with_capacity(cluster_pairs.len());
+            for &(li, vi) in &cluster_pairs {
+                box_bounds = union(box_bounds, runs[li].bounds);
+                box_bounds = union(box_bounds, runs[vi].bounds);
+                place_bounds = union(place_bounds, runs[li].place);
+                place_bounds = union(place_bounds, runs[vi].place);
+                ys.push(0.5 * (runs[li].bounds.bottom + runs[li].bounds.top));
+            }
+            let Some(bb) = box_bounds else { continue };
+            if bb.width() > 320.0 || bb.height() > 480.0 {
+                continue;
+            }
+            crate::fasthash::shell_sort_by(&mut ys, |a, b| a.total_cmp(b));
+            let mut distinct_rows = 0usize;
+            let mut prev_y = f64::NEG_INFINITY;
+            for y in ys {
+                if y - prev_y >= 6.0 {
+                    distinct_rows += 1;
+                    prev_y = y;
+                }
+            }
+            if distinct_rows < 4 {
+                continue;
+            }
+            cluster_pairs.sort_by_key(|&(li, _)| runs[li].order);
+            let first_l = &runs[cluster_pairs[0].0].text;
+            cluster_pairs.sort_by_key(|&(_, vi)| runs[vi].order);
+            let first_v = &runs[cluster_pairs[0].1].text;
+            let count = cluster_pairs.len();
+            let place =
+                Occurrence::at(Some(pages[page_idx].page_number), place_bounds).in_element(element);
+            collector.add_issue(
+                "reading-order/labels-before-values",
+                "Field labels are all read before their values; a person has to check the reading order",
+                "warning",
+                standards,
+                place.about(format!(
+                    "{count} field labels (starting with {}) are all read before their values (starting with {})",
+                    quoted(first_l),
+                    quoted(first_v)
+                )),
+            );
+        }
+    }
 }
 
 /// Checks consecutive sibling `P` elements whose visible content is solely small single-line

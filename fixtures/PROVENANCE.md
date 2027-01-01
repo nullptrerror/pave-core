@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **729**
+Total fixtures: **731**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -480,6 +480,8 @@ Total fixtures: **729**
 | `pdfs/reading-order-form-fields.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four pages of forms whose fields are tagged out of order: fields before left labels, fields before above labels, a column of fields from bottom to top, and the same on a page with /Rotate 90 |
 | `pdfs/reading-order-in-paragraph-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs in a good order: with a large initial letter, a raised number, a second column, single characters that go up the page, and Hebrew letters from the right to the left |
 | `pdfs/reading-order-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | paragraphs whose parts are in the wrong order: a line after the one below it, also on a page with /Rotate 90, and words of a line that come from its end to its start, also in a line that is slanted |
+| `pdfs/reading-order-labels-before-values-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid field-block controls: interleaved label-value pairs, a single-row horizontal header strip, and uniform-size labels and values |
+| `pdfs/reading-order-labels-before-values.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a compact Part container where six stacked uppercase field labels are all read before their larger values |
 | `pdfs/reading-order-line-interrupted-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike layouts: sidebar tagged cleanly before a line, two-column flow ending at the same baseline, and scattered diagram boxes jumping upwards between same-y edge labels |
 | `pdfs/reading-order-line-interrupted.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages where a stacked narrow margin sidebar interrupts a single horizontal line between its left and right halves |
 | `pdfs/reading-order-list-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike lists: ordered nested list, two-column list, horizontal inline list, full-width opener with column siblings, and multi-page list |

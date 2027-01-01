@@ -6092,6 +6092,44 @@
         "is": "right"
       }
     ],
+    "reading-order/labels-before-values": [
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer pdf - 322_High_Holborn_building_Brochure.pdf",
+        "page": 1,
+        "bounds": [
+          1455,
+          53,
+          1630,
+          313
+        ],
+        "element": "Document/Part[1]/Part",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer pdf - 322_High_Holborn_building_Brochure.pdf",
+        "page": 2,
+        "bounds": [
+          1455,
+          53,
+          1633,
+          313
+        ],
+        "element": "Document/Part[2]/Part",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer pdf - 322_High_Holborn_building_Brochure.pdf",
+        "page": 3,
+        "bounds": [
+          1455,
+          53,
+          1630,
+          313
+        ],
+        "element": "Document/Part[3]/Part",
+        "is": "right"
+      }
+    ],
     "reading-order/line-interrupted": [
       {
         "file": "Hopding/pdf-lib/assets/pdfs/with_xfa_fields.pdf",
