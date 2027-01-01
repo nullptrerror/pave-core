@@ -6441,6 +6441,18 @@
         ],
         "element": "Document/Part[2]/Part",
         "is": "right"
+      },
+      {
+        "file": "mozilla/pdf.js/test/pdfs/chrome-text-selection-markedContent.pdf",
+        "page": 1,
+        "bounds": [
+          671,
+          381,
+          743,
+          485
+        ],
+        "element": "Document/Sect/Textbox[3]/P",
+        "is": "right"
       }
     ],
     "role-map-meaning/caption": [

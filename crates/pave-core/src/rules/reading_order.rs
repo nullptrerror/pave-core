@@ -129,6 +129,200 @@ pub fn check_reading_order(
     check_table_reading_order(model, pages, standards, collector);
     check_list_reading_order(model, pages, standards, collector);
     check_figure_between_headings(model, pages, standards, collector);
+    check_image_paragraphs_reading_order(model, pages, standards, collector);
+}
+
+/// Checks consecutive sibling `P` elements whose visible content is solely small single-line
+/// rasterized text images (not `Figure` elements) aligned in one vertical column on a single page,
+/// warning when their tag order jumps mostly from the bottom to the top (ISO 14289-1, 7.2;
+/// WCAG 2.2, 1.3.2).
+fn check_image_paragraphs_reading_order(
+    model: &StructureModel,
+    pages: &[PageContent],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    struct ImgPara {
+        element: usize,
+        page: u32,
+        bounds: Bounds,
+        place: Bounds,
+    }
+
+    let mut page_by_num: FastMap<u32, &PageContent> = FastMap::default();
+    for page in pages {
+        page_by_num.insert(page.page_number, page);
+    }
+
+    let extract = |mut idx: usize| -> Option<ImgPara> {
+        // Unwrap single-child grouping containers (for example `Textbox (= Sect) -> P`).
+        let mut depth = 0usize;
+        while matches!(
+            model.elements[idx].mapped.as_str(),
+            "Sect" | "Div" | "Part" | "Art" | "NonStruct"
+        ) && model.elements[idx].content.is_empty()
+            && depth < 4
+        {
+            let mut kids = model.kid_elements(idx);
+            let only = kids.next()?;
+            if kids.next().is_some() {
+                return None;
+            }
+            idx = only;
+            depth += 1;
+        }
+        let el = &model.elements[idx];
+        if el.mapped != "P" {
+            return None;
+        }
+        if model.ancestors(idx).any(|a| {
+            matches!(
+                model.elements[a].mapped.as_str(),
+                "Artifact" | "Figure" | "Formula" | "Table" | "Note" | "FENote"
+            )
+        }) {
+            return None;
+        }
+        let mut stack = vec![idx];
+        let mut pg_num: Option<u32> = None;
+        let mut img_bounds: Option<Bounds> = None;
+        let mut img_count = 0usize;
+        while let Some(cur) = stack.pop() {
+            let cur_el = &model.elements[cur];
+            if matches!(cur_el.mapped.as_str(), "Figure" | "Formula" | "Table") {
+                return None;
+            }
+            for content in &cur_el.content {
+                let ContentRef::Mcid {
+                    page: Some(pg),
+                    stream,
+                    mcid,
+                    ..
+                } = *content
+                else {
+                    return None;
+                };
+                if pg_num.is_some_and(|p| p != pg) {
+                    return None;
+                }
+                pg_num = Some(pg);
+                let page = page_by_num.get(&pg)?;
+                let Some(leaves) = page.sequence_leaves(stream, mcid) else {
+                    continue;
+                };
+                for &li in leaves {
+                    let leaf = &page.leaves[li];
+                    if leaf.artifact {
+                        continue;
+                    }
+                    match leaf.kind {
+                        LeafKind::Text => return None,
+                        LeafKind::Image => {
+                            let b = leaf.union()?.in_order();
+                            img_bounds = union(img_bounds, b);
+                            img_count += 1;
+                        }
+                        LeafKind::Path | LeafKind::Shading | LeafKind::Form => {}
+                    }
+                }
+            }
+            stack.extend(model.kid_elements(cur));
+        }
+        let (page, place) = (pg_num?, img_bounds?);
+        if img_count == 0 {
+            return None;
+        }
+        let rot = page_by_num.get(&page)?.rotation;
+        let bounds = turned(&place, rot);
+        if !(6.0..=28.0).contains(&bounds.height()) || bounds.width() < 20.0 {
+            return None;
+        }
+        Some(ImgPara {
+            element: idx,
+            page,
+            bounds,
+            place,
+        })
+    };
+
+    for (parent_idx, parent) in model.elements.iter().enumerate() {
+        if matches!(
+            parent.mapped.as_str(),
+            "Artifact" | "Figure" | "Formula" | "Table"
+        ) {
+            continue;
+        }
+        let kids: Vec<usize> = model.kid_elements(parent_idx).collect();
+        if kids.len() < 4 {
+            continue;
+        }
+        let mut run: Vec<ImgPara> = Vec::new();
+        let flush = |run: &mut Vec<ImgPara>, collector: &mut IssueCollector| {
+            if run.len() >= 4 {
+                // Split into maximal x-aligned vertical column runs.
+                let mut start = 0usize;
+                while start < run.len() {
+                    let mut end = start + 1;
+                    while end < run.len() {
+                        let same_page = run[end].page == run[start].page;
+                        let same_col =
+                            (run[end].bounds.left - run[start].bounds.left).abs() <= 12.0;
+                        let disjoint = (start..end).all(|i| {
+                            run[i].bounds.bottom >= run[end].bounds.top - 1.0
+                                || run[end].bounds.bottom >= run[i].bounds.top - 1.0
+                        });
+                        if same_page && same_col && disjoint {
+                            end += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    let slice = &run[start..end];
+                    if slice.len() >= 4 {
+                        let steps = slice.len() - 1;
+                        let mut up_count = 0usize;
+                        let mut first_up: Option<usize> = None;
+                        for i in 1..slice.len() {
+                            if slice[i].bounds.bottom >= slice[i - 1].bounds.top - 1.0 {
+                                up_count += 1;
+                                if first_up.is_none() {
+                                    first_up = Some(i);
+                                }
+                            }
+                        }
+                        if up_count >= 3 && 2 * up_count >= steps {
+                            let target = &slice[first_up.unwrap_or(1)];
+                            let all_place = slice.iter().fold(target.place, |acc, p| {
+                                union(Some(acc), p.place).unwrap_or(acc)
+                            });
+                            collector.add_issue(
+                                "reading-order/upwards",
+                                "The tags of a page mostly lead from the bottom to the top; a person has to check the reading order",
+                                "warning",
+                                standards,
+                                Occurrence::at(Some(target.page), Some(all_place))
+                                    .in_element(target.element)
+                                    .about(format!(
+                                        "{up_count} of {steps} stacked image-text paragraphs lead up the page"
+                                    )),
+                            );
+                        }
+                    }
+                    start = end;
+                }
+            }
+            run.clear();
+        };
+
+        for kid in kids {
+            if let Some(ip) = extract(kid) {
+                run.push(ip);
+            } else {
+                flush(&mut run, collector);
+            }
+        }
+        flush(&mut run, collector);
+    }
 }
 
 /// Returns true when every tagged block on `page` is a short single-token technical identifier

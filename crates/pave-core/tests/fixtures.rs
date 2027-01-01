@@ -3012,6 +3012,14 @@ fn a_reversed_reading_order_is_a_warning() {
     assert!(prose_up[0].1.contains("5 consecutive lines"));
     assert!(findings_of("reading-order", "reading-order-upwards-prose-controls").is_empty());
     assert!(findings_of("reading-order", "reading-order-upwards-diagram-controls").is_empty());
+    let img_up = contexts("reading-order/upwards", "reading-order-upwards-image-paras");
+    assert_eq!(img_up.len(), 1, "got {img_up:?}");
+    assert!(img_up[0].1.contains("4 of 4 stacked image-text paragraphs"));
+    assert!(findings_of(
+        "reading-order",
+        "reading-order-upwards-image-paras-controls"
+    )
+    .is_empty());
 }
 
 /// Form fields tagged before their labels or stacked bottom-to-top are warnings pointing to the

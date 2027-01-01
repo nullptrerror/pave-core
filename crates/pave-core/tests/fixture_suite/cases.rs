@@ -7269,6 +7269,59 @@ fixtures! { place;
         }
         d.finish()
     };
+    "reading-order-upwards-image-paras" => "five stacked Div-wrapped paragraphs containing single-line rasterized text images tagged from bottom to top", || {
+        let mut d = basic();
+        let sect = d.elem(None, "Sect");
+        for y in [400.0_f32, 424.0, 448.0, 472.0, 496.0] {
+            let box_el = d.elem(Some(sect), "Div");
+            let p = d.elem(Some(box_el), "P");
+            let mcid = d.mcid(p, 0);
+            d.draw(
+                0,
+                &format!("/P <</MCID {mcid}>> BDC q 90 0 0 14 72 {y} cm BI /W 1 /H 1 /BPC 8 /CS /G ID \x00 EI Q EMC"),
+            );
+        }
+        d.finish()
+    };
+    "reading-order-upwards-image-paras-controls" => "valid image-paragraph layouts that must stay quiet: top-to-bottom stack, upward Figure stack, and tall multi-line image paragraphs", || {
+        let mut d = basic();
+        // Page 1: top-to-bottom stack of single-line image paragraphs.
+        let s1 = d.elem(None, "Sect");
+        for y in [660.0_f32, 636.0, 612.0, 588.0, 564.0] {
+            let box_el = d.elem(Some(s1), "Div");
+            let p = d.elem(Some(box_el), "P");
+            let mcid = d.mcid(p, 0);
+            d.draw(
+                0,
+                &format!("/P <</MCID {mcid}>> BDC q 90 0 0 14 72 {y} cm BI /W 1 /H 1 /BPC 8 /CS /G ID \x00 EI Q EMC"),
+            );
+        }
+        // Page 2: upward stack of Figure elements (not P).
+        let pg2 = d.add_page();
+        let s2 = d.elem(None, "Sect");
+        for (i, y) in [400.0_f32, 424.0, 448.0, 472.0, 496.0].into_iter().enumerate() {
+            let fig = d.elem(Some(s2), "Figure");
+            d.set(fig, "Alt", text_string(&format!("Icon {}", i + 1)));
+            d.set(fig, "A", dictionary! { "O" => "Layout", "BBox" => rect([72.0, y, 162.0, y + 14.0]) });
+            let mcid = d.mcid(fig, pg2);
+            d.draw(
+                pg2,
+                &format!("/Figure <</MCID {mcid}>> BDC q 90 0 0 14 72 {y} cm BI /W 1 /H 1 /BPC 8 /CS /G ID \x00 EI Q EMC"),
+            );
+        }
+        // Page 3: upward stack of tall images (40 pt > 28 pt single-line threshold).
+        let pg3 = d.add_page();
+        let s3 = d.elem(None, "Sect");
+        for y in [300.0_f32, 350.0, 400.0, 450.0, 500.0] {
+            let p = d.elem(Some(s3), "P");
+            let mcid = d.mcid(p, pg3);
+            d.draw(
+                pg3,
+                &format!("/P <</MCID {mcid}>> BDC q 90 0 0 40 72 {y} cm BI /W 1 /H 1 /BPC 8 /CS /G ID \x00 EI Q EMC"),
+            );
+        }
+        d.finish()
+    };
     "reading-order-other" => "pages with columns, a box in the margin, a footer that comes first, a table, four boxes, and lines that run up the page, all in a good order", reading_order::other_orders;
     "reading-order-form-fields" => "four pages of forms whose fields are tagged out of order: fields before left labels, fields before above labels, a column of fields from bottom to top, and the same on a page with /Rotate 90", reading_order::form_fields;
     "reading-order-form-controls" => "four pages of forms in a good order: left labels, checkboxes with labels on the right, a push button, two columns, above labels with notes below, a table of fields, and decorative underlines", reading_order::form_controls;

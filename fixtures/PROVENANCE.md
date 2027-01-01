@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **713**
+Total fixtures: **715**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -483,6 +483,8 @@ Total fixtures: **713**
 | `pdfs/reading-order-table-cells.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two pages of tables whose rows tag cells out of left-to-right order: a last header tagged first, a last cell tagged after the first, a cell with a nested Span and border drawing, and a rotated table on a page with /Rotate 90 |
 | `pdfs/reading-order-table-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike tables: a standard LTR table with trailing spaces and an empty cell, a pure monotonic right-to-left table, a two-column table, a wrapped two-line TR, and a nested table |
 | `pdfs/reading-order-upwards-diagram-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a vector diagram page whose tagged text blocks are all short underscore technical identifiers stays quiet for reading-order/upwards |
+| `pdfs/reading-order-upwards-image-paras-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid image-paragraph layouts that must stay quiet: top-to-bottom stack, upward Figure stack, and tall multi-line image paragraphs |
+| `pdfs/reading-order-upwards-image-paras.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | five stacked Div-wrapped paragraphs containing single-line rasterized text images tagged from bottom to top |
 | `pdfs/reading-order-upwards-prose-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid container layouts that must stay quiet: normal top-to-bottom Part prose, three short upward lines, upward short CAD room labels, and two-column top reset |
 | `pdfs/reading-order-upwards-prose.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Part container holding five aligned multi-word prose lines tagged from bottom to top |
 | `pdfs/reading-order-upwards.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three pages whose tags lead from the bottom to the top: a heading with paragraphs, a list, and lines on a page with /Rotate 90 |
