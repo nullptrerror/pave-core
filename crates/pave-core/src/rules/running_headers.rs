@@ -486,22 +486,7 @@ fn check_margin_line_numbers(
         if leaf.kind != LeafKind::Text || leaf.artifact || !is_shown(leaf) || invisible(leaf) {
             continue;
         }
-        let marks = leaf.marks.as_ptr();
-        let eligible = match pre_mark {
-            Some((known, ok)) if known == marks => ok,
-            _ => {
-                let ok = leaf
-                    .mcid_mark()
-                    .and_then(|mark| mark.owner.as_deref())
-                    .and_then(|owner| model.index_of(owner))
-                    .is_some_and(|el| can_be_line_number(model, el));
-                pre_mark = Some((marks, ok));
-                ok
-            }
-        };
-        if !eligible {
-            continue;
-        }
+        let mut leaf_hits = 0usize;
         for i in 0..leaf.string_count() {
             let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
                 continue;
@@ -525,10 +510,29 @@ fn check_margin_line_numbers(
                 }
             }
             if has_digit && all_digit_or_ws {
-                digit_hits += 1;
-                if digit_hits >= MIN_CHAIN {
-                    break 'pre;
-                }
+                leaf_hits += 1;
+            }
+        }
+        if leaf_hits == 0 {
+            continue;
+        }
+        let marks = leaf.marks.as_ptr();
+        let eligible = match pre_mark {
+            Some((known, ok)) if known == marks => ok,
+            _ => {
+                let ok = leaf
+                    .mcid_mark()
+                    .and_then(|mark| mark.owner.as_deref())
+                    .and_then(|owner| model.index_of(owner))
+                    .is_some_and(|el| can_be_line_number(model, el));
+                pre_mark = Some((marks, ok));
+                ok
+            }
+        };
+        if eligible {
+            digit_hits += leaf_hits;
+            if digit_hits >= MIN_CHAIN {
+                break 'pre;
             }
         }
     }
@@ -939,8 +943,9 @@ fn texts_in_margins(
         in_body: bool,
     }
     let mut elements: FastMap<usize, Known> = Default::default();
-    let mut last: Option<(*const std::sync::Arc<Mark>, usize)> = None;
+    let mut last: Option<(*const std::sync::Arc<Mark>, usize, bool)> = None;
     let mut artifacts: Vec<Bounds> = Vec::new();
+    let body_ordered = body.top > body.bottom;
     for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text {
             continue;
@@ -955,13 +960,20 @@ fn texts_in_margins(
                 && is_checked(leaf)
                 && leaf.raw.get_i64("renderMode") != Some(7);
             for i in 0..leaf.string_count() {
+                let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                    continue;
+                };
+                if !missing
+                    && body_ordered
+                    && rect.bottom < body.top - 1.0
+                    && rect.top > body.bottom + 1.0
+                {
+                    continue;
+                }
                 let word = text(leaf, i).any(|s| s.contains(char::is_alphanumeric));
                 if !word && (!missing || text(leaf, i).all(|s| s.trim().is_empty())) {
                     continue;
                 }
-                let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
-                    continue;
-                };
                 // Only words block a tagged header. The artifact itself needs
                 // all its pieces, including a slash between page numbers.
                 if word {
@@ -995,30 +1007,39 @@ fn texts_in_margins(
             continue;
         }
         let marks = leaf.marks.as_ptr();
-        let element = match last {
-            Some((known, element)) if known == marks => element,
+        let (element, mut in_body) = match last {
+            Some((known, element, in_body)) if known == marks => (element, in_body),
             _ => {
                 let owner = leaf.mcid_mark().and_then(|mark| mark.owner.as_deref());
                 let Some(element) = owner.and_then(|owner| model.index_of(owner)) else {
                     continue;
                 };
-                last = Some((marks, element));
-                element
+                let in_body = elements.get(&element).is_some_and(|k| k.in_body);
+                last = Some((marks, element, in_body));
+                (element, in_body)
             }
         };
         let mut points = None;
         for i in 0..leaf.string_count() {
-            if text(leaf, i).all(|s| s.trim().is_empty()) {
-                continue;
-            }
             let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
                 continue;
             };
-            let known = elements.entry(element).or_default();
             if intersects(&rect, &body) {
-                known.in_body = true;
+                if in_body {
+                    continue;
+                }
+                if text(leaf, i).all(|s| s.trim().is_empty()) {
+                    continue;
+                }
+                elements.entry(element).or_default().in_body = true;
+                in_body = true;
+                last = Some((marks, element, true));
                 continue;
             }
+            if text(leaf, i).all(|s| s.trim().is_empty()) {
+                continue;
+            }
+            let known = elements.entry(element).or_default();
             let number = *known.number.get_or_insert_with(|| {
                 texts.push(Text::new(page.page_number, Some(element), rect));
                 texts.len() - 1

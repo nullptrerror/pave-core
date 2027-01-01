@@ -241,16 +241,19 @@ impl Scanner {
         let fonts = |c: &mut IssueCollector| {
             run!(c, check_fonts(doc, content, ctx.part, &other_letters));
         };
-        let elements_a = |c: &mut IssueCollector, readable_c: &mut IssueCollector| {
-            let readable = &Readable::new(model, content);
+        let elements_a_tags = |readable: &Readable, c: &mut IssueCollector| {
             run!(c, check_tags(model, content, readable, ctx.part));
             run!(c, check_figure_backgrounds(model, content));
             run!(c, check_list_numbering(model, content, ctx.part));
-            let texts = &texts(ctx, model, content);
-            run!(c, check_contents_tagging(texts));
-            run!(c, check_table_tagging(model, content, texts));
-            run!(c, check_list_tagging(model, content, readable, texts));
-            run!(c, check_heading_text(ctx, model, content, texts));
+        };
+        let elements_a_texts =
+            |readable: &Readable, texts: &crate::rules::texts::Texts, c: &mut IssueCollector| {
+                run!(c, check_contents_tagging(texts));
+                run!(c, check_table_tagging(model, content, texts));
+                run!(c, check_list_tagging(model, content, readable, texts));
+                run!(c, check_heading_text(ctx, model, content, texts));
+            };
+        let elements_a_rest = |readable: &Readable, c: &mut IssueCollector| {
             run!(c, check_type_names(model, content, ctx.part));
             run!(c, check_toci_destinations(model, ctx.catalog, content));
             run!(c, check_notes(ctx, model, readable));
@@ -259,48 +262,55 @@ impl Scanner {
             run!(c, check_element_extras(model));
             run!(c, check_untagged_formulas(model, content));
             run!(c, check_contents_language(ctx, model));
+        };
+        let elements_a = |c: &mut IssueCollector, readable_c: &mut IssueCollector| {
+            let readable = &Readable::new(model, content);
+            elements_a_tags(readable, c);
+            let texts = &texts(ctx, model, content);
+            elements_a_texts(readable, texts, c);
+            elements_a_rest(readable, c);
             run!(readable_c, check_readable(ctx, model, content, readable));
         };
-        let elements_b = |c: &mut IssueCollector| {
+        let elements_b_hdr = |c: &mut IssueCollector| {
             run!(c, check_artifacted_body_paragraphs(model, content));
             run!(c, check_running_headers(model, content, ctx.part));
             run!(c, check_reading_order(ctx, model, content));
             run!(c, check_threads(ctx, model, content));
+        };
+        let elements_b_para = |c: &mut IssueCollector| {
             run!(c, check_paragraphs(ctx, model, content, ctx.part));
             run!(c, check_artifacts_in_tagged_content(model, content));
             run!(c, check_parent_tree(ctx, model, content));
         };
+        let elements_b = |c: &mut IssueCollector| {
+            elements_b_hdr(c);
+            elements_b_para(c);
+        };
         let elements_text = |c: &mut IssueCollector| {
             run!(c, check_text(model, content, document_has_lang, ctx.part));
         };
-        let elements_tail = |c: &mut IssueCollector| {
+        let elements_tail_a = |c: &mut IssueCollector| {
             run!(c, check_decorative_text(model, content));
             run!(c, check_blank_text(ctx, model, content));
             run!(c, check_web_addresses(ctx, model, content));
             run!(c, check_link_colors(ctx, model, content));
+        };
+        let elements_tail_b = |c: &mut IssueCollector| {
             run!(c, check_languages(model, content, document_has_lang));
             let mut languages = Languages::new(model, document_lang.as_deref());
             run!(c, check_other_scripts_with(content, &mut languages));
             run!(c, check_other_words_with(model, content, &mut languages));
         };
+        let elements_tail = |c: &mut IssueCollector| {
+            elements_tail_a(c);
+            elements_tail_b(c);
+        };
         let elements = |c: &mut IssueCollector| {
             let readable = &Readable::new(model, content);
-            run!(c, check_tags(model, content, readable, ctx.part));
-            run!(c, check_figure_backgrounds(model, content));
-            run!(c, check_list_numbering(model, content, ctx.part));
+            elements_a_tags(readable, c);
             let texts = &texts(ctx, model, content);
-            run!(c, check_contents_tagging(texts));
-            run!(c, check_table_tagging(model, content, texts));
-            run!(c, check_list_tagging(model, content, readable, texts));
-            run!(c, check_heading_text(ctx, model, content, texts));
-            run!(c, check_type_names(model, content, ctx.part));
-            run!(c, check_toci_destinations(model, ctx.catalog, content));
-            run!(c, check_notes(ctx, model, readable));
-            run!(c, check_combined_notes(model, content));
-            run!(c, check_untagged_notes(model, content));
-            run!(c, check_element_extras(model));
-            run!(c, check_untagged_formulas(model, content));
-            run!(c, check_contents_language(ctx, model));
+            elements_a_texts(readable, texts, c);
+            elements_a_rest(readable, c);
             elements_b(c);
             elements_text(c);
             run!(c, check_readable(ctx, model, content, readable));
@@ -321,7 +331,7 @@ impl Scanner {
         };
 
         #[cfg(not(target_arch = "wasm32"))]
-        let (parallel, split_model, split_text) = {
+        let (parallel, split_model, split_text, split_heavy) = {
             let leaves: usize = content.iter().map(|p| p.leaves.len()).sum();
             let cores = std::thread::available_parallelism().map_or(1, usize::from);
             let parallel =
@@ -330,12 +340,100 @@ impl Scanner {
                 && cores >= 4
                 && (content.len() >= 4 || model.elements.len() >= 512 || leaves >= 2_048);
             let split_text = split_model && cores >= 6;
-            (parallel, split_model, split_text)
+            let split_heavy = split_text
+                && cores >= 8
+                && (content.len() >= 8 || model.elements.len() >= 1_536 || leaves >= 6_144);
+            (parallel, split_model, split_text, split_heavy)
         };
         #[cfg(target_arch = "wasm32")]
-        let (parallel, split_model, split_text) = (false, false, false);
+        let (parallel, split_model, split_text, split_heavy) = (false, false, false, false);
 
-        if split_model {
+        if split_heavy {
+            let collected = |check: &dyn Fn(&mut IssueCollector)| {
+                let mut collector = IssueCollector::with_locations(list);
+                check(&mut collector);
+                collector
+            };
+            let real_parser = lopdf::real_parser();
+            let beside = |check: &dyn Fn(&mut IssueCollector)| {
+                lopdf::set_real_parser(real_parser);
+                collected(check)
+            };
+            let sections = std::thread::scope(|scope| {
+                let texts_handle = scope.spawn(|| {
+                    lopdf::set_real_parser(real_parser);
+                    texts(ctx, model, content)
+                });
+                let structure_and_io = scope.spawn(|| {
+                    lopdf::set_real_parser(real_parser);
+                    (collected(&files), collected(&structure), collected(&rest))
+                });
+                let fonts = scope.spawn(|| beside(&fonts));
+                let contrast = scope.spawn(|| beside(&contrast));
+                let elem_b_hdr = scope.spawn(|| beside(&elements_b_hdr));
+                let elem_b_para = scope.spawn(|| beside(&elements_b_para));
+                let elem_text = scope.spawn(|| beside(&elements_text));
+                let elem_tail_a = scope.spawn(|| beside(&elements_tail_a));
+                let elem_tail_b = scope.spawn(|| beside(&elements_tail_b));
+
+                let readable = Readable::new(model, content);
+                let (col_a_tags, col_a_texts, col_a_rest, col_readable) =
+                    std::thread::scope(|inner| {
+                        let readable_ref = &readable;
+                        let non_texts = inner.spawn(|| {
+                            lopdf::set_real_parser(real_parser);
+                            let mut col_tags = IssueCollector::with_locations(list);
+                            let mut col_rest = IssueCollector::with_locations(list);
+                            let mut col_readable = IssueCollector::with_locations(list);
+                            elements_a_tags(readable_ref, &mut col_tags);
+                            elements_a_rest(readable_ref, &mut col_rest);
+                            run!(
+                                &mut col_readable,
+                                check_readable(ctx, model, content, readable_ref)
+                            );
+                            (col_tags, col_rest, col_readable)
+                        });
+                        let texts = texts_handle.join().expect("the text blocks panicked");
+                        let mut col_texts = IssueCollector::with_locations(list);
+                        elements_a_texts(readable_ref, &texts, &mut col_texts);
+                        let (col_tags, col_rest, col_readable) =
+                            non_texts.join().expect("the tag checks panicked");
+                        (col_tags, col_texts, col_rest, col_readable)
+                    });
+
+                let (col_files, col_structure, col_rest) = structure_and_io
+                    .join()
+                    .expect("the structure checks panicked");
+                let col_fonts = fonts.join().expect("the check of the fonts panicked");
+                let col_b_hdr = elem_b_hdr
+                    .join()
+                    .expect("the running header checks panicked");
+                let col_b_para = elem_b_para.join().expect("the paragraph checks panicked");
+                let col_text = elem_text.join().expect("the text checks panicked");
+                let col_tail_a = elem_tail_a.join().expect("the decorative checks panicked");
+                let col_tail_b = elem_tail_b.join().expect("the language checks panicked");
+                let col_contrast = contrast.join().expect("the check of the contrast panicked");
+                [
+                    col_files,
+                    col_structure,
+                    col_fonts,
+                    col_a_tags,
+                    col_a_texts,
+                    col_a_rest,
+                    col_b_hdr,
+                    col_b_para,
+                    col_text,
+                    col_readable,
+                    col_tail_a,
+                    col_tail_b,
+                    col_contrast,
+                    col_rest,
+                ]
+            });
+            for section in sections {
+                collector.merge_from(section);
+            }
+        } else if split_model {
             let collected = |check: &dyn Fn(&mut IssueCollector)| {
                 let mut collector = IssueCollector::with_locations(list);
                 check(&mut collector);

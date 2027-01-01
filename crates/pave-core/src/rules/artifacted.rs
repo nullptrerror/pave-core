@@ -132,7 +132,7 @@ fn own_marks(leaf: &Leaf) -> Vec<&Mark> {
 }
 
 /// The text of one string of a leaf, glyph by glyph.
-pub(super) fn text(leaf: &Leaf, string: usize) -> impl Iterator<Item = &str> + Clone {
+pub(super) fn text(leaf: &Leaf, string: usize) -> impl DoubleEndedIterator<Item = &str> + Clone {
     let glyphs = leaf.strings.get(string).unwrap_or_default().iter();
     glyphs.filter_map(|g| g.text.as_deref())
 }

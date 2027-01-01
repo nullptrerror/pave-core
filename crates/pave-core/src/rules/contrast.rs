@@ -824,8 +824,8 @@ pub(crate) fn is_stroked_like_filled(leaf: &Leaf) -> bool {
 /// A string of a text, or what the page shows of it.
 struct Run<'r> {
     visible: Bounds,
-    page_box: Option<Bounds>,
-    clip: Option<[f64; 4]>,
+    /// Pre-intersected page box and leaf clip bounds (`[-inf, -inf, +inf, +inf]` when unbounded).
+    clip_box: [f64; 4],
     /// Each glyph with its cell. Nothing if the cells are unknown.
     glyphs: &'r [Glyph],
     cells: &'r [Bounds],
@@ -834,10 +834,11 @@ struct Run<'r> {
 impl Run<'_> {
     /// Tight boxes around the sample points of the cells of all visible glyphs, with these cells.
     fn cells(&self) -> impl Iterator<Item = (Bounds, Bounds)> + '_ {
+        let clip_box = self.clip_box;
         let glyphs = self.glyphs.iter().zip(self.cells);
         let shown = glyphs
             .filter(|(glyph, _)| !is_whitespace_glyph(glyph.text.as_deref(), glyph.nul))
-            .filter_map(|(_, cell)| visible_intersection(*cell, self.page_box, self.clip));
+            .filter_map(move |(_, cell)| intersect_box(*cell, clip_box));
         let whole = (self.glyphs.is_empty() || self.cells.is_empty()).then_some(self.visible);
         let cells = shown.chain(whole);
         cells.filter_map(|cell| Some((cell_sample_box(cell)?, cell)))
@@ -981,12 +982,13 @@ impl<'a> PageCheck<'a> {
             return;
         }
         let clip = self.slots.get_rect(&leaf.raw, S_CLIP_BOUNDS);
+        let clip_box = merged_clip_box(self.page_box, clip);
         // Most text has high contrast (>= 7.0:1, passing both AA and AAA regardless of size), so
         // defer font-size and bold lookups until a string actually falls below the AAA normal bar.
         let mut scale: Option<(f64, bool)> = None;
         for item in 0..leaf.rects.len() {
             let rect = leaf.rects[item];
-            let visible = rect.and_then(|r| visible_intersection(r, self.page_box, clip));
+            let visible = rect.and_then(|r| intersect_box(r, clip_box));
             let Some(visible) = visible else { continue };
             let glyphs = leaf.strings.get(item);
             let is_blank = |g: &Glyph| is_whitespace_glyph(g.text.as_deref(), g.nul);
@@ -995,8 +997,7 @@ impl<'a> PageCheck<'a> {
             }
             let run = Run {
                 visible,
-                page_box: self.page_box,
-                clip,
+                clip_box,
                 glyphs: glyphs.unwrap_or_default(),
                 cells: leaf.glyph_rects.get(item).unwrap_or_default(),
             };
@@ -1125,20 +1126,42 @@ impl<'a> PageCheck<'a> {
         if matches!(paint.ink, Ink::Lost) {
             return Contrast::Unknown(LOST_COLOR);
         }
-        let Some(envelope) = run.envelope() else {
-            return Contrast::None;
-        };
         let solid = match paint.ink {
             Ink::Solid(color) => Some(color),
             _ => None,
         };
         let is_on_paper = self.first_backdrop.is_none_or(|first| first > index);
-        let is_uniform = paint.style.is_uniform_backdrop_eligible(envelope);
-        if let (Some(color), true, true) = (solid, is_on_paper, is_uniform) {
-            return Contrast::Ratio(paint.ratio_on([1.0; 3], color));
+        if let (Some(color), true) = (solid, is_on_paper) {
+            if paint.style.is_plain_uniform_eligible() {
+                if run.cells().next().is_none() {
+                    return Contrast::None;
+                }
+                return Contrast::Ratio(paint.ratio_on([1.0; 3], color));
+            }
+        }
+        if is_on_paper {
+            let Some(envelope) = run.envelope() else {
+                return Contrast::None;
+            };
+            if let Some(color) = solid {
+                if paint.style.is_uniform_backdrop_eligible(envelope) {
+                    return Contrast::Ratio(paint.ratio_on([1.0; 3], color));
+                }
+            }
         }
         self.build_scene();
         let Some(scene) = &self.scene else {
+            return Contrast::None;
+        };
+        if let Some(color) = solid {
+            if scene.is_empty() && paint.style.is_plain_uniform_eligible() && !scene.gave_up() {
+                if run.cells().next().is_none() {
+                    return Contrast::None;
+                }
+                return Contrast::Ratio(paint.ratio_on([1.0; 3], color));
+            }
+        }
+        let Some(envelope) = run.envelope() else {
             return Contrast::None;
         };
         let uniform = solid.and_then(|color| {
@@ -1246,17 +1269,28 @@ fn cell_sample_box(cell: Bounds) -> Option<Bounds> {
 }
 
 /// Returns whether a decoded glyph represents invisible whitespace or NUL.
+#[inline]
 fn is_whitespace_glyph(text: Option<&str>, nul: bool) -> bool {
     if nul {
         return true;
     }
-    match text {
-        Some(t) => t.chars().all(|c| {
-            c == '\0' || c.is_whitespace() || matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{00AD}')
-        }),
+    let Some(t) = text else {
         // Unmapped non-NUL glyph still draws visible ink.
-        None => false,
+        return false;
+    };
+    let bytes = t.as_bytes();
+    if bytes.len() == 1 {
+        let b = bytes[0];
+        return b == 0 || b == b' ' || (0x09..=0x0D).contains(&b);
     }
+    if t.is_ascii() {
+        return bytes
+            .iter()
+            .all(|&b| b == 0 || b == b' ' || (0x09..=0x0D).contains(&b));
+    }
+    t.chars().all(|c| {
+        c == '\0' || c.is_whitespace() || matches!(c, '\u{200B}' | '\u{FEFF}' | '\u{00AD}')
+    })
 }
 
 /// Effective rendered font size in PDF points (1/72 inch) from `Tf * Tm * CTM` (ISO 32000-1, 9.4.4).
@@ -1374,28 +1408,44 @@ fn words_of(part: &str) -> impl Iterator<Item = &str> {
     })
 }
 
+#[inline]
+fn merged_clip_box(page_box: Option<Bounds>, clip_rect: Option<[f64; 4]>) -> [f64; 4] {
+    let mut b = [
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::INFINITY,
+    ];
+    if let Some(p) = page_box {
+        b[0] = b[0].max(p.left.min(p.right));
+        b[1] = b[1].max(p.bottom.min(p.top));
+        b[2] = b[2].min(p.left.max(p.right));
+        b[3] = b[3].min(p.bottom.max(p.top));
+    }
+    if let Some(c) = clip_rect {
+        b[0] = b[0].max(c[0]);
+        b[1] = b[1].max(c[1]);
+        b[2] = b[2].min(c[2]);
+        b[3] = b[3].min(c[3]);
+    }
+    b
+}
+
+#[inline]
+fn intersect_box(rect: Bounds, clip_box: [f64; 4]) -> Option<Bounds> {
+    let x0 = rect.left.min(rect.right).max(clip_box[0]);
+    let y0 = rect.bottom.min(rect.top).max(clip_box[1]);
+    let x1 = rect.left.max(rect.right).min(clip_box[2]);
+    let y1 = rect.bottom.max(rect.top).min(clip_box[3]);
+    (x1 > x0 && y1 > y0).then(|| Bounds::new(x0, y0, x1, y1))
+}
+
 pub(super) fn visible_intersection(
     rect: Bounds,
     page_box: Option<Bounds>,
     clip_rect: Option<[f64; 4]>,
 ) -> Option<Bounds> {
-    let mut x0 = rect.left.min(rect.right);
-    let mut y0 = rect.bottom.min(rect.top);
-    let mut x1 = rect.left.max(rect.right);
-    let mut y1 = rect.bottom.max(rect.top);
-    if let Some(p) = page_box {
-        x0 = x0.max(p.left.min(p.right));
-        y0 = y0.max(p.bottom.min(p.top));
-        x1 = x1.min(p.left.max(p.right));
-        y1 = y1.min(p.bottom.max(p.top));
-    }
-    if let Some(c) = clip_rect {
-        x0 = x0.max(c[0]);
-        y0 = y0.max(c[1]);
-        x1 = x1.min(c[2]);
-        y1 = y1.min(c[3]);
-    }
-    (x1 > x0 && y1 > y0).then(|| Bounds::new(x0, y0, x1, y1))
+    intersect_box(rect, merged_clip_box(page_box, clip_rect))
 }
 
 #[cfg(test)]
