@@ -3442,3 +3442,236 @@ pub fn section_series_controls() -> Vec<u8> {
     d.text(body, 0, 72.0, 204.0, 11.0, END);
     d.finish()
 }
+
+/// An unheaded document using single-column Word-style layout tables where:
+/// 1. A trailing 1-cell row holds a bold heading with a regular parenthetical qualifier directly
+///    above a sibling multi-row form table.
+/// 2. A 2-cell row holds a bold section marker (`A.`) and bold section heading directly above an
+///    indented 2-cell narrative row (`[blank spacer, multi-line regular prose]`).
+pub fn layout_table_labelled() -> Vec<u8> {
+    let mut d = with_bold_font();
+
+    // Table 1: intro narrative + 2-col row + spacer + trailing bold+parenthetical heading.
+    let t1 = d.elem(None, "Table");
+    let r1 = d.elem(Some(t1), "TR");
+    let td1 = d.elem(Some(r1), "TD");
+    let p1 = d.elem(Some(td1), "P");
+    d.text(p1, 0, 48.0, 748.0, 10.0, LONG);
+    d.text(p1, 0, 48.0, 734.0, 10.0, END);
+
+    let r2 = d.elem(Some(t1), "TR");
+    let td2a = d.elem(Some(r2), "TD");
+    d.text_in(td2a, 0, "B", 48.0, 712.0, 10.0, &pdf_str("Case ID:"));
+    let td2b = d.elem(Some(r2), "TD");
+    d.text(td2b, 0, 140.0, 712.0, 10.0, "2026-0412");
+
+    let r3 = d.elem(Some(t1), "TR");
+    let td3 = d.elem(Some(r3), "TD");
+    let p3 = d.elem(Some(td3), "P");
+    d.text(p3, 0, 48.0, 696.0, 10.0, " ");
+
+    let r4 = d.elem(Some(t1), "TR");
+    let td4 = d.elem(Some(r4), "TD");
+    let p4 = d.elem(Some(td4), "P");
+    d.text_in(
+        p4,
+        0,
+        "B",
+        48.0,
+        680.0,
+        10.0,
+        &pdf_str("Applicant Information "),
+    );
+    d.text(p4, 0, 180.0, 680.0, 10.0, "(at time of filing)");
+
+    // Table 2: immediately following multi-row form table.
+    let t2 = d.elem(None, "Table");
+    for (i, (k, v)) in [
+        ("Region:", "Midwest"),
+        ("Status:", "Active"),
+        ("Filing:", "Initial"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 662.0 - 16.0 * i as f32;
+        let tr = d.elem(Some(t2), "TR");
+        let c1 = d.elem(Some(tr), "TD");
+        d.text(c1, 0, 48.0, y, 10.0, k);
+        let c2 = d.elem(Some(tr), "TD");
+        d.text(c2, 0, 140.0, y, 10.0, v);
+    }
+
+    // Table 3: single-column layout table with a 2-cell bold marker heading above indented prose.
+    let t3 = d.elem(None, "Table");
+    let s1 = d.elem(Some(t3), "TR");
+    let st1 = d.elem(Some(s1), "TD");
+    let sp1 = d.elem(Some(st1), "P");
+    d.text(sp1, 0, 48.0, 590.0, 10.0, LONG);
+    d.text(sp1, 0, 48.0, 576.0, 10.0, END);
+
+    let s2 = d.elem(Some(t3), "TR");
+    let st2 = d.elem(Some(s2), "TD");
+    let sp2 = d.elem(Some(st2), "P");
+    d.text(sp2, 0, 48.0, 560.0, 10.0, " ");
+
+    let s3 = d.elem(Some(t3), "TR");
+    let st3a = d.elem(Some(s3), "TD");
+    let sp3a = d.elem(Some(st3a), "P");
+    d.text_in(sp3a, 0, "B", 48.0, 544.0, 10.0, &pdf_str("A."));
+    let st3b = d.elem(Some(s3), "TD");
+    let sp3b = d.elem(Some(st3b), "P");
+    d.text_in(
+        sp3b,
+        0,
+        "B",
+        68.0,
+        544.0,
+        10.0,
+        &pdf_str("Records held at the primary office:"),
+    );
+
+    let s4 = d.elem(Some(t3), "TR");
+    let st4 = d.elem(Some(s4), "TD");
+    let sp4 = d.elem(Some(st4), "P");
+    d.text(sp4, 0, 48.0, 528.0, 10.0, " ");
+
+    let s5 = d.elem(Some(t3), "TR");
+    let st5a = d.elem(Some(s5), "TD");
+    let sp5a = d.elem(Some(st5a), "P");
+    d.text(sp5a, 0, 48.0, 512.0, 10.0, " ");
+    let st5b = d.elem(Some(s5), "TD");
+    let sp5b = d.elem(Some(st5b), "P");
+    d.text(sp5b, 0, 68.0, 512.0, 10.0, LONG);
+    d.text(sp5b, 0, 68.0, 498.0, 10.0, END);
+
+    d.finish()
+}
+
+/// Valid look-alikes for layout-table labelled and trailing-parenthetical headings that must stay
+/// quiet:
+/// 1. Trailing bold+parenthetical label ending in a colon above a multi-row table.
+/// 2. Trailing bold row above a single-row table (not multi-row).
+/// 3. Two-cell row whose first bold cell is a word (`Code`), not a section marker, above indented
+///    narrative prose.
+/// 4. Two-cell bold section-marker row above a short single-line `N/A` answer.
+pub fn layout_table_labelled_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+
+    // 1. Trailing bold+parenthetical label ending in a colon above a multi-row table.
+    let t1 = d.elem(None, "Table");
+    for y in [750.0, 734.0] {
+        let tr = d.elem(Some(t1), "TR");
+        let td = d.elem(Some(tr), "TD");
+        let p = d.elem(Some(td), "P");
+        if y > 740.0 {
+            d.text(p, 0, 48.0, y, 10.0, LONG);
+            d.text(p, 0, 48.0, y - 14.0, 10.0, END);
+        } else {
+            d.text(p, 0, 48.0, y - 14.0, 10.0, " ");
+        }
+    }
+    let tr_mid = d.elem(Some(t1), "TR");
+    let tdm = d.elem(Some(tr_mid), "TD");
+    d.text(tdm, 0, 48.0, 704.0, 10.0, " ");
+    let tr_end = d.elem(Some(t1), "TR");
+    let tde = d.elem(Some(tr_end), "TD");
+    let pe = d.elem(Some(tde), "P");
+    d.text_in(pe, 0, "B", 48.0, 688.0, 10.0, &pdf_str("Filing Details "));
+    d.text(pe, 0, 148.0, 688.0, 10.0, "(optional):");
+
+    let t1_next = d.elem(None, "Table");
+    for (i, label) in ["Row one", "Row two"].iter().enumerate() {
+        let tr = d.elem(Some(t1_next), "TR");
+        let td = d.elem(Some(tr), "TD");
+        d.text(td, 0, 48.0, 670.0 - 16.0 * i as f32, 10.0, label);
+    }
+
+    // 2. Trailing bold row above a single-row table.
+    let t2 = d.elem(None, "Table");
+    let r2a = d.elem(Some(t2), "TR");
+    let c2a = d.elem(Some(r2a), "TD");
+    let p2a = d.elem(Some(c2a), "P");
+    d.text(p2a, 0, 48.0, 610.0, 10.0, LONG);
+    d.text(p2a, 0, 48.0, 596.0, 10.0, END);
+    for y in [580.0, 566.0] {
+        let tr = d.elem(Some(t2), "TR");
+        let td = d.elem(Some(tr), "TD");
+        d.text(td, 0, 48.0, y, 10.0, " ");
+    }
+    let r2b = d.elem(Some(t2), "TR");
+    let c2b = d.elem(Some(r2b), "TD");
+    d.text_in(
+        c2b,
+        0,
+        "B",
+        48.0,
+        550.0,
+        10.0,
+        &pdf_str("Summary of Attachments"),
+    );
+    let t2_single = d.elem(None, "Table");
+    let sr = d.elem(Some(t2_single), "TR");
+    let std = d.elem(Some(sr), "TD");
+    d.text(std, 0, 48.0, 534.0, 10.0, "Single row note");
+
+    // 3 & 4. Word prefix (`Code`) above indented prose, and section marker (`A.`) above short `N/A`.
+    let t3 = d.elem(None, "Table");
+    let r3a = d.elem(Some(t3), "TR");
+    let c3a = d.elem(Some(r3a), "TD");
+    let p3a = d.elem(Some(c3a), "P");
+    d.text(p3a, 0, 48.0, 480.0, 10.0, LONG);
+    d.text(p3a, 0, 48.0, 466.0, 10.0, END);
+
+    let r3b = d.elem(Some(t3), "TR");
+    let c3b = d.elem(Some(r3b), "TD");
+    d.text(c3b, 0, 48.0, 450.0, 10.0, " ");
+
+    let r3c = d.elem(Some(t3), "TR");
+    let c3c1 = d.elem(Some(r3c), "TD");
+    d.text_in(c3c1, 0, "B", 48.0, 434.0, 10.0, &pdf_str("Code"));
+    let c3c2 = d.elem(Some(r3c), "TD");
+    d.text_in(
+        c3c2,
+        0,
+        "B",
+        96.0,
+        434.0,
+        10.0,
+        &pdf_str("Quarterly summary description"),
+    );
+
+    let r3d = d.elem(Some(t3), "TR");
+    let c3d1 = d.elem(Some(r3d), "TD");
+    d.text(c3d1, 0, 48.0, 418.0, 10.0, " ");
+    let c3d2 = d.elem(Some(r3d), "TD");
+    let p3d2 = d.elem(Some(c3d2), "P");
+    d.text(p3d2, 0, 96.0, 418.0, 10.0, LONG);
+    d.text(p3d2, 0, 96.0, 404.0, 10.0, END);
+
+    let r3e = d.elem(Some(t3), "TR");
+    let c3e = d.elem(Some(r3e), "TD");
+    d.text(c3e, 0, 48.0, 388.0, 10.0, " ");
+
+    let r3f = d.elem(Some(t3), "TR");
+    let c3f1 = d.elem(Some(r3f), "TD");
+    d.text_in(c3f1, 0, "B", 48.0, 372.0, 10.0, &pdf_str("A."));
+    let c3f2 = d.elem(Some(r3f), "TD");
+    d.text_in(
+        c3f2,
+        0,
+        "B",
+        68.0,
+        372.0,
+        10.0,
+        &pdf_str("Records held at the primary office:"),
+    );
+
+    let r3g = d.elem(Some(t3), "TR");
+    let c3g1 = d.elem(Some(r3g), "TD");
+    d.text(c3g1, 0, 48.0, 356.0, 10.0, " ");
+    let c3g2 = d.elem(Some(r3g), "TD");
+    d.text(c3g2, 0, 68.0, 356.0, 10.0, "N/A");
+
+    d.finish()
+}

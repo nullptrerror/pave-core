@@ -1961,6 +1961,52 @@ struct CellSummary {
     characters: usize,
     min_size: f64,
     all_bold: bool,
+    bold_before_paren: bool,
+}
+
+fn is_layout_section_marker(text: &str) -> bool {
+    let t = trimmed(text);
+    let Some(stem) = t.strip_suffix(['.', ')']) else {
+        return false;
+    };
+    if stem.is_empty() || stem.len() > 3 {
+        return false;
+    }
+    let single_upper = stem.len() == 1 && stem.as_bytes()[0].is_ascii_uppercase();
+    let short_digits =
+        stem.len() <= 2 && stem.bytes().all(|b| b.is_ascii_digit()) && !stem.starts_with('0');
+    let short_roman = matches!(
+        stem,
+        "I" | "II" | "III" | "IV" | "V" | "VI" | "VII" | "VIII"
+    );
+    single_upper || short_digits || short_roman
+}
+
+fn is_bold_title_with_paren(sum: &CellSummary) -> bool {
+    if sum.all_bold || !sum.bold_before_paren || sum.lines != 1 {
+        return false;
+    }
+    let t = trimmed(&sum.text);
+    if !t.ends_with(')') {
+        return false;
+    }
+    let Some((lead, rest)) = t.split_once('(') else {
+        return false;
+    };
+    if rest.contains('(') {
+        return false;
+    }
+    let paren = &rest[..rest.len() - 1];
+    let lead = lead.trim_end();
+    let letters = lead.chars().filter(|c| c.is_alphabetic()).count();
+    let words = lead.split_whitespace().count();
+    letters >= 8
+        && words >= 2
+        && paren.len() >= 3
+        && paren.len() <= 45
+        && !paren.ends_with(['.', '?', '!'])
+        && !lead.ends_with(['.', ',', ';', ':', '?', '!'])
+        && !is_other(lead)
 }
 
 fn summarize_layout_cell(
@@ -1980,6 +2026,8 @@ fn summarize_layout_cell(
     let mut characters = 0usize;
     let mut min_size = f64::INFINITY;
     let mut all_bold = true;
+    let mut seen_paren = false;
+    let mut bold_before_paren = true;
     let mut single_p: Option<Option<usize>> = None;
 
     for kid in model.kid_elements(cell) {
@@ -2092,6 +2140,16 @@ fn summarize_layout_cell(
                         characters += non_ws;
                         min_size = min_size.min(fs);
                         all_bold &= bold;
+                        if !seen_paren {
+                            if let Some((before, _)) = piece.split_once('(') {
+                                if before.chars().any(|c| !c.is_whitespace()) {
+                                    bold_before_paren &= bold;
+                                }
+                                seen_paren = true;
+                            } else {
+                                bold_before_paren &= bold;
+                            }
+                        }
                     }
                 }
             }
@@ -2112,6 +2170,7 @@ fn summarize_layout_cell(
         characters,
         min_size,
         all_bold,
+        bold_before_paren: seen_paren && bold_before_paren,
     })
 }
 
@@ -2263,10 +2322,50 @@ fn check_layout_table_headings(
             let mut single_summaries: Vec<(usize, CellSummary)> = Vec::new();
             let mut has_narrative = false;
             for (ri, cells) in row_cells.iter().enumerate() {
-                if cells.len() != 1 {
-                    continue;
-                }
-                let Some(sum) = summarize_layout_cell(model, pages, cells[0]) else {
+                let sum = if cells.len() == 1 {
+                    summarize_layout_cell(model, pages, cells[0])
+                } else if cells.len() == 2 {
+                    match (
+                        summarize_layout_cell(model, pages, cells[0]),
+                        summarize_layout_cell(model, pages, cells[1]),
+                    ) {
+                        // Indented row with a blank left spacer TD.
+                        (None, Some(right)) => Some(right),
+                        // Section-marker row (`["A.", "Children residing..."]`).
+                        (Some(left), Some(right))
+                            if left.all_bold
+                                && right.all_bold
+                                && left.lines == 1
+                                && left.page == right.page
+                                && is_layout_section_marker(&left.text)
+                                && on_same_row(&left.bounds, &right.bounds)
+                                && left.bounds.right <= right.bounds.left + 2.0
+                                && right.bounds.left - left.bounds.right
+                                    <= 4.0 * right.min_size =>
+                        {
+                            let merged_bounds =
+                                union(Some(left.bounds), right.bounds).unwrap_or(right.bounds);
+                            let merged_text =
+                                format!("{} {}", trimmed(&left.text), trimmed(&right.text));
+                            let merged_chars = left.characters + right.characters;
+                            Some(CellSummary {
+                                element: right.element,
+                                page: right.page,
+                                bounds: merged_bounds,
+                                lines: right.lines,
+                                text: merged_text,
+                                characters: merged_chars,
+                                min_size: left.min_size.min(right.min_size),
+                                all_bold: true,
+                                bold_before_paren: false,
+                            })
+                        }
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                let Some(sum) = sum else {
                     continue;
                 };
                 if !sum.all_bold
@@ -2334,6 +2433,72 @@ fn check_layout_table_headings(
                     &["quality"],
                     model.named(head.element, place),
                 );
+            }
+
+            // Track B2: a trailing 1-cell bold (or bold lead-in + regular parenthetical) section
+            // heading at the bottom of a layout table immediately above a following sibling
+            // multi-row headerless form table (e.g. `Child Information (at time of incident)` above
+            // the fields table).
+            if let Some(&(last_ri, ref last)) = single_summaries.last() {
+                let is_trailing_single = row_cells[last_ri].len() == 1
+                    && row_cells[last_ri + 1..].iter().all(|c| {
+                        c.iter()
+                            .all(|&cell| summarize_layout_cell(model, pages, cell).is_none())
+                    });
+                let heading_bold = last.all_bold || is_bold_title_with_paren(last);
+                let t = trimmed(&last.text);
+                let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+                let words = t.split_whitespace().count();
+                if is_trailing_single
+                    && heading_bold
+                    && last.lines == 1
+                    && last.characters <= LONGEST
+                    && last.min_size >= SMALLER * usual.size
+                    && letters >= 8
+                    && words >= 2
+                    && !t.ends_with(['.', ',', ';', ':'])
+                    && t.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+                    && !is_other(t)
+                {
+                    let next_table = model.elements[table_idx].parent.and_then(|parent| {
+                        model
+                            .kid_elements(parent)
+                            .skip_while(|&k| k != table_idx)
+                            .skip(1)
+                            .find(|&k| {
+                                model.elements[k].mapped == "Table"
+                                    || !trimmed(&start_of_text(model, k, pages, 8)).is_empty()
+                            })
+                            .filter(|&k| model.elements[k].mapped == "Table")
+                    });
+                    if let Some(next_tbl) = next_table {
+                        if has_multiple_rows(model, next_tbl) {
+                            if let Some(tb) = model.pages(next_tbl).bounds_on(last.page) {
+                                let gap = last.bounds.bottom - tb.top;
+                                if overlaps_x(&last.bounds, &tb)
+                                    && gap >= -0.5 * last.min_size
+                                    && gap <= FURTHEST * last.min_size
+                                {
+                                    let how_str = if last.min_size >= LARGER * usual.size {
+                                        "is larger than most of the text, and bold"
+                                    } else {
+                                        "is bold"
+                                    };
+                                    let place = Occurrence::at(Some(last.page), Some(last.bounds))
+                                        .in_element(last.element)
+                                        .about(format!("{} {how_str}", quoted(t)));
+                                    collector.add_issue(
+                                        "heading-text/in-paragraph",
+                                        "Paragraph looks like a heading but is not tagged as one",
+                                        "warning",
+                                        &["quality"],
+                                        model.named(last.element, place),
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -2497,5 +2662,18 @@ mod tests {
         assert_eq!(section_series_key("Amendment 1:"), None);
         assert_eq!(section_series_key("Amendment 1 extra"), None);
         assert_eq!(section_series_key("Amendment 0"), None);
+    }
+
+    #[test]
+    fn parses_layout_section_markers() {
+        assert!(is_layout_section_marker("A."));
+        assert!(is_layout_section_marker("B)"));
+        assert!(is_layout_section_marker("1."));
+        assert!(is_layout_section_marker("12)"));
+        assert!(is_layout_section_marker("II."));
+        assert!(!is_layout_section_marker("A"));
+        assert!(!is_layout_section_marker("0."));
+        assert!(!is_layout_section_marker("Code."));
+        assert!(!is_layout_section_marker("Section 1."));
     }
 }

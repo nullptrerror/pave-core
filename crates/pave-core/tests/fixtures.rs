@@ -2288,6 +2288,14 @@ fn a_title_is_tagged_as_a_heading() {
         ),
         ("heading-text-layout-table-controls", vec![]),
         (
+            "heading-text-layout-table-labelled",
+            vec![
+                "\"Applicant Information (at time of filing)\" is bold",
+                "\"A. Records held at the primary office:\" is bold",
+            ],
+        ),
+        ("heading-text-layout-table-labelled-controls", vec![]),
+        (
             "heading-text-period-link-title",
             vec![
                 "\"Multiple files are bound together in this package.\" is larger than most of the text, and bold",
