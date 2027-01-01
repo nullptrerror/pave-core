@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also recognises upright relative font-weight steps of at least 200 (such as Light 300 to Medium 500 or Regular 400 to SemiBold 600, inferred from `/FontWeight` or non-italic font name suffixes) when detecting untagged headings (`heading-text/in-paragraph` and `heading-text/in-text`), while keeping italic/oblique medium and semibold text quiet.
 - PAVE also flags short form symbol legends (such as `* = required`) and plain body-sized regular-weight closing sentences with no subsequent section content tagged as headings (`heading-text/paragraph`), while leaving bold or larger closing headings, sentence headings followed by body content, and real section headings quiet.
 - PAVE also detects a wide vertical break (`>= 1.8` line heights and `>= 1.5x` the usual nearby line spacing) after a sentence ending before a bare first numbered item (`1.`, `1)`, or `(1)`) inside the same paragraph element (`paragraph-text/several`), while leaving normal tight line spacing and non-first numbers quiet.
 - PAVE also warns when four or more vertically stacked single-line rasterized-text `P` paragraphs (directly or inside `Div`/`Textbox` wrappers) in the same horizontal column are tagged mostly from the bottom to the top of the page (`reading-order/upwards`), while leaving top-to-bottom stacks, upward `Figure` stacks, and tall multi-line image paragraphs quiet.

@@ -45,6 +45,8 @@ pub(super) struct Block {
     /// The least size of its letters.
     pub(super) size: f64,
     pub(super) is_bold: bool,
+    /// Minimum numeric font weight (`100..=900`) across all runs in the block.
+    pub(super) weight: u16,
     /// Whether all text after a leading numeric prefix (such as regular-weight `"8.5"` before
     /// bold `"Running the DNA Size Marker"`) is bold.
     pub(super) bold_after_prefix: bool,
@@ -92,8 +94,100 @@ pub(super) struct Line {
     pub(super) block: Block,
     /// Whether it follows the line before it in the same element.
     goes_on: bool,
-    /// The size of its first string, and whether it is bold.
-    start: (f64, bool),
+    /// The size of its first string, whether it is bold, and its numeric weight.
+    start: (f64, bool, u16),
+}
+
+/// Estimates a CSS-style numeric font weight (`100..=900`) from the font name when `/FontWeight`
+/// is absent or defaulted to `400`.
+fn font_name_weight(name: &str) -> Option<u16> {
+    let name = match name.split_once('+') {
+        Some((tag, rest)) if tag.len() == 6 && tag.bytes().all(|b| b.is_ascii_uppercase()) => rest,
+        _ => name,
+    };
+    let mut parts = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty());
+    let _family = parts.next()?;
+    for part in parts {
+        let lower = part.to_ascii_lowercase();
+        let trimmed = lower.trim_end_matches(|c: char| c.is_ascii_digit());
+        if matches!(trimmed, "semibold" | "demibold" | "demi" | "sb") {
+            return Some(600);
+        }
+        if matches!(trimmed, "medium" | "med" | "md") {
+            return Some(500);
+        }
+        if matches!(
+            trimmed,
+            "light"
+                | "lt"
+                | "lightitalic"
+                | "lightoblique"
+                | "extralight"
+                | "ultralight"
+                | "thin"
+                | "hairline"
+        ) {
+            return Some(300);
+        }
+    }
+    None
+}
+
+/// Whether the font is styled italic or oblique (via `/FontDescriptor /Flags` bit 7 or font name).
+fn is_italic_font(doc: &lopdf::Document, leaf: &crate::content_model::Leaf) -> bool {
+    /// Bit 7 of `/Flags` (ISO 32000-1, Table 123: Italic).
+    const ITALIC: i64 = 1 << 6;
+    if let Some(id) = leaf.font["fontDescriptorObjectId"].as_str() {
+        if let Some(obj_id) = crate::render::parse_object_id(id) {
+            if let Some(desc) = doc
+                .get_object(obj_id)
+                .ok()
+                .and_then(|o| crate::pdf_utils::get_dict(doc, o))
+            {
+                let flags = crate::pdf_utils::get_dict_entry(doc, desc, b"Flags")
+                    .and_then(|f| f.as_i64().ok());
+                if flags.is_some_and(|f| f & ITALIC != 0) {
+                    return true;
+                }
+            }
+        }
+    }
+    ["baseFontName", "descendantBaseFontName", "fontName"]
+        .iter()
+        .filter_map(|k| leaf.font[*k].as_str())
+        .any(|name| {
+            let lower = name.to_ascii_lowercase();
+            lower.contains("italic") || lower.contains("oblique")
+        })
+}
+
+/// Computes `(is_bold, weight)` for a text leaf's font, preserving strict WCAG bold semantics in
+/// `is_bold` while exposing upright finer weight steps (e.g. Light 300 vs Medium 500, Regular 400
+/// vs SemiBold 600) for heading emphasis.
+fn font_bold_and_weight(doc: &lopdf::Document, leaf: &crate::content_model::Leaf) -> (bool, u16) {
+    let bold = is_bold_font(doc, leaf);
+    let raw_w = leaf.font["fontWeight"]
+        .as_f64()
+        .filter(|w| (100.0..=900.0).contains(w))
+        .map(|w| ((w / 100.0).round() as u16).clamp(1, 9) * 100);
+    if bold {
+        return (true, raw_w.unwrap_or(700).max(700));
+    }
+    let italic = is_italic_font(doc, leaf);
+    if let Some(w) = raw_w.filter(|&w| w != 400) {
+        // Do not promote italic/oblique medium or semibold fonts (common for callout quotes and
+        // worksheet prompts) as heading weight steps.
+        return (false, if italic && w >= 500 { 400 } else { w });
+    }
+    let names = ["baseFontName", "descendantBaseFontName", "fontName"];
+    let inferred = names
+        .iter()
+        .filter_map(|k| leaf.font[*k].as_str())
+        .find_map(font_name_weight);
+    let weight = inferred.or(raw_w).unwrap_or(400);
+    (false, if italic && weight >= 500 { 400 } else { weight })
 }
 
 /// Whether `text` is only a numeric section prefix (such as `"8.5"` or `"6.1."`) with no letters.
@@ -168,8 +262,9 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
     let mut lines: Vec<Line> = Vec::new();
     // How many characters have a size, in tenths, and are bold or not.
     let mut styles: Vec<((i64, bool), usize)> = Vec::new();
+    let mut style_weights: Vec<((i64, bool, u16), usize)> = Vec::new();
     let mut colors: Vec<([u8; 3], usize)> = Vec::new();
-    let mut bold: FastMap<usize, bool> = FastMap::default();
+    let mut bold: FastMap<usize, (bool, u16)> = FastMap::default();
     let mut last_link_marks: Option<(*const std::sync::Arc<crate::content_model::Mark>, bool)> =
         None;
     each_sequence(model, pages, |number, leaves, element| {
@@ -223,13 +318,17 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     continue;
                 };
                 // A blank or unplaced leaf has no weight in the usual style.
-                let (size, is_bold) = *style.get_or_insert_with(|| {
+                let (size, is_bold, weight) = *style.get_or_insert_with(|| {
                     let size = effective_font_size_pt(leaf);
                     let font = std::sync::Arc::as_ptr(&leaf.font) as usize;
-                    let is_bold = *bold
+                    let (is_bold, weight) = *bold
                         .entry(font)
-                        .or_insert_with(|| is_bold_font(model.doc, leaf));
-                    (size, is_bold || is_drawn_bold(leaf, size))
+                        .or_insert_with(|| font_bold_and_weight(model.doc, leaf));
+                    if is_drawn_bold(leaf, size) {
+                        (size, true, weight.max(700))
+                    } else {
+                        (size, is_bold, weight)
+                    }
                 });
                 let color = *leaf_color.get_or_insert_with(|| {
                     if in_link {
@@ -240,6 +339,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                 });
                 let tenths = (10.0 * size).round() as i64;
                 add_count(&mut styles, (tenths, is_bold), characters);
+                add_count(&mut style_weights, (tenths, is_bold, weight), characters);
                 if let Some(rgb) = color {
                     add_count(&mut colors, rgb, characters);
                 }
@@ -255,6 +355,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                         last.bold_after_prefix && is_bold
                     };
                     last.is_bold &= is_bold;
+                    last.weight = last.weight.min(weight);
                     merge_color(
                         &mut last.color,
                         &mut last.color_mixed,
@@ -274,6 +375,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                     end,
                     size,
                     is_bold,
+                    weight,
                     bold_after_prefix: is_bold,
                     is_part: false,
                     has_gap: false,
@@ -283,7 +385,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                 lines.push(Line {
                     block,
                     goes_on,
-                    start: (size, is_bold),
+                    start: (size, is_bold, weight),
                 });
             }
         }
@@ -293,6 +395,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
         // When almost all body text sits inside layout tables (skipped by `each_sequence`),
         // infer the document's usual text style from all non-artifact text leaves.
         let mut page_styles: Vec<((i64, bool), usize)> = Vec::new();
+        let mut page_style_weights: Vec<((i64, bool, u16), usize)> = Vec::new();
         let mut page_colors: Vec<([u8; 3], usize)> = Vec::new();
         for page in pages {
             for leaf in page
@@ -309,12 +412,17 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
                 }
                 let size = effective_font_size_pt(leaf);
                 let font = std::sync::Arc::as_ptr(&leaf.font) as usize;
-                let is_bold = *bold
+                let (is_bold, weight) = *bold
                     .entry(font)
-                    .or_insert_with(|| is_bold_font(model.doc, leaf));
-                let is_bold = is_bold || is_drawn_bold(leaf, size);
+                    .or_insert_with(|| font_bold_and_weight(model.doc, leaf));
+                let (is_bold, weight) = if is_drawn_bold(leaf, size) {
+                    (true, weight.max(700))
+                } else {
+                    (is_bold, weight)
+                };
                 let tenths = (10.0 * size).round() as i64;
                 add_count(&mut page_styles, (tenths, is_bold), chars);
+                add_count(&mut page_style_weights, (tenths, is_bold, weight), chars);
                 if let Some(rgb) = leaf.raw.get_rgb("fillColor").map(quantize_rgb) {
                     add_count(&mut page_colors, rgb, chars);
                 }
@@ -322,13 +430,19 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
         }
         if page_styles.iter().map(|(_, count)| *count).sum::<usize>() > total_chars {
             styles = page_styles;
+            style_weights = page_style_weights;
             colors = page_colors;
         }
     }
     // Tie-break on `(count, (tenths, is_bold))` to match BTreeMap::iter().max_by_key order.
     let most = styles.iter().max_by_key(|&(k, count)| (*count, *k));
-    let (size, is_bold) = most.map_or((f64::MAX, true), |&((tenths, is_bold), _)| {
-        (tenths as f64 / 10.0, is_bold)
+    let (size, is_bold, weight) = most.map_or((f64::MAX, true, 700), |&((tenths, is_bold), _)| {
+        let weight = style_weights
+            .iter()
+            .filter(|&&((t, b, _), _)| t == tenths && b == is_bold)
+            .max_by_key(|&&((_, _, w), count)| (count, w))
+            .map_or(if is_bold { 700 } else { 400 }, |&((_, _, w), _)| w);
+        (tenths as f64 / 10.0, is_bold, weight)
     });
     let color = colors
         .into_iter()
@@ -339,6 +453,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
         Usual {
             size,
             is_bold,
+            weight,
             color,
         },
     )
@@ -391,6 +506,7 @@ pub(crate) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
 pub(super) struct Usual {
     pub(super) size: f64,
     is_bold: bool,
+    pub(super) weight: u16,
     pub(super) color: Option<[u8; 3]>,
 }
 
@@ -418,7 +534,9 @@ impl Usual {
             true => SMALLER,
             false => SMALLER_CAPITALS,
         };
-        block.is_bold && !self.is_bold && block.size >= smaller * self.size
+        let weight_step =
+            !self.is_bold && block.weight >= self.weight.saturating_add(200) && block.weight >= 500;
+        (block.is_bold && !self.is_bold || weight_step) && block.size >= smaller * self.size
     }
 
     pub(super) fn is_less_bold_after_prefix(&self, block: &Block) -> bool {
@@ -455,6 +573,7 @@ impl Block {
             end: ['\0'; ENDING],
             size: bounds.height(),
             is_bold: false,
+            weight: 400,
             bold_after_prefix: false,
             color: None,
             color_mixed: false,
@@ -491,6 +610,7 @@ impl Block {
         self.ends_with(&line.end, line.characters);
         self.size = self.size.min(line.size);
         self.is_bold &= line.is_bold;
+        self.weight = self.weight.min(line.weight);
         merge_color(
             &mut self.color,
             &mut self.color_mixed,
@@ -509,16 +629,20 @@ impl Block {
     /// but then there is no place for the next word.
     fn ends_before(&self, line: &Line, usual: &Usual) -> bool {
         let next = &line.block;
-        let starts_unlike = |(size, is_bold)| {
-            size >= LARGER * usual.size || is_bold && !usual.is_bold && size >= SMALLER * usual.size
+        let starts_unlike = |(size, is_bold, weight): (f64, bool, u16)| {
+            let weight_step = !usual.is_bold
+                && (is_bold || weight >= usual.weight.saturating_add(200) && weight >= 500);
+            size >= LARGER * usual.size || weight_step && size >= SMALLER * usual.size
         };
         let is_heading = usual.is_unlike(self);
         // The heading of a part can follow that of the whole.
         let is_smaller = is_heading && self.size >= LARGER * line.start.0;
         // A bold heading line followed by regular-weight body text in the same element even when
         // small form labels lowered the document's usual font size.
-        let drops_bold =
-            is_heading && self.is_bold && !line.start.1 && self.size >= 0.95 * line.start.0;
+        let drops_bold = is_heading
+            && (self.is_bold && !line.start.1
+                || self.weight >= line.start.2.saturating_add(200) && self.weight >= 500)
+            && self.size >= 0.95 * line.start.0;
         let gap = self.last.bottom - next.bounds.top;
         let clear_gap = gap > 0.8 * next.bounds.height();
         let is_usual_color = |b: &Block| {
@@ -627,5 +751,16 @@ mod tests {
         assert_eq!(count, 5);
         assert_eq!(line, "abc\u{a0}fi ée\u{301}\n");
         assert_eq!(&end[ENDING - 5..], &['f', 'i', 'é', 'e', '\u{301}']);
+    }
+
+    #[test]
+    fn infers_weight_from_font_name_suffixes() {
+        assert_eq!(font_name_weight("NXJHNB+HelveticaNeueLTPro-Lt"), Some(300));
+        assert_eq!(font_name_weight("NXJHNB+HelveticaNeueLTPro-Md"), Some(500));
+        assert_eq!(font_name_weight("FCECKI+MyriadSet-Semibold"), Some(600));
+        assert_eq!(font_name_weight("LVJYKJ+SourceSansPro-Light"), Some(300));
+        assert_eq!(font_name_weight("XGCFNC+CMGSans-MediumItalic"), None);
+        assert_eq!(font_name_weight("FCEEBL+MyriadSet-SemiboldItalic"), None);
+        assert_eq!(font_name_weight("Helvetica"), None);
     }
 }
