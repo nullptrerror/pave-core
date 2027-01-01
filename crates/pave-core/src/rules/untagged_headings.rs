@@ -11,6 +11,8 @@ use crate::content_model::{union, union_all, LeafKind, PageContent};
 use crate::context::ValidationContext;
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved};
+use crate::rules::annotations::{is_type, shown_on_page};
 use crate::rules::artifacted::{body, intersects, text as leaf_text};
 use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
 use crate::rules::link_color::link_areas;
@@ -392,6 +394,7 @@ struct UnderlineCache<'a> {
     pages: &'a [PageContent],
     lines: Vec<Option<Option<Vec<Bounds>>>>,
     links: Vec<Option<Vec<Bounds>>>,
+    widgets: Vec<Option<Vec<Bounds>>>,
 }
 
 impl<'a> UnderlineCache<'a> {
@@ -401,7 +404,73 @@ impl<'a> UnderlineCache<'a> {
             pages,
             lines: Vec::new(),
             links: Vec::new(),
+            widgets: Vec::new(),
         }
+    }
+
+    /// Whether `block` is a small bold form-field sub-caption (strictly smaller than the body
+    /// paragraph below it and not larger than usual text) sitting tightly directly underneath a
+    /// visible interactive `/Widget` annotation box on an upright page (for example
+    /// `"Don’t enter all zeros"` centered directly below a PIN input box).
+    fn is_widget_subcaption(&mut self, block: &Block, below: &Block, usual: &Usual) -> bool {
+        if usual.is_smaller_than(block)
+            || block.lines > 2
+            || block.size + 0.5 >= below.size
+            || !block.size.is_finite()
+            || block.size <= 0.0
+        {
+            return false;
+        }
+        let Some(idx) = page_index_by_number(self.pages, block.page) else {
+            return false;
+        };
+        if self.pages[idx].rotation % 360 != 0 {
+            return false;
+        }
+        if self.widgets.is_empty() {
+            self.widgets.resize_with(self.pages.len(), || None);
+        }
+        let widgets = self.widgets[idx].get_or_insert_with(|| {
+            let mut out = Vec::new();
+            let Some(&page_id) = self.ctx.pages.get(&block.page) else {
+                return out;
+            };
+            let Some(page_dict) = self
+                .ctx
+                .doc
+                .get_object(page_id)
+                .ok()
+                .and_then(|o| get_dict(self.ctx.doc, o))
+            else {
+                return out;
+            };
+            for item in self.ctx.page_annotations(page_dict) {
+                let Some(annot) = get_dict(self.ctx.doc, item) else {
+                    continue;
+                };
+                if !is_type(self.ctx.doc, annot, b"Widget")
+                    || !shown_on_page(self.ctx, annot, page_id)
+                {
+                    continue;
+                }
+                if let Some(r) = get_dict_entry(self.ctx.doc, annot, b"Rect")
+                    .and_then(|r| get_rect_resolved(self.ctx.doc, r))
+                {
+                    let b = Bounds::new(r[0], r[1], r[2], r[3]).in_order();
+                    if b.is_finite() && b.width() >= 20.0 && b.height() > 0.0 {
+                        out.push(b);
+                    }
+                }
+            }
+            out
+        });
+        let max_gap = 0.8 * block.size.max(6.0);
+        widgets.iter().any(|w| {
+            let gap = w.bottom - block.bounds.top;
+            (-2.0..=max_gap).contains(&gap)
+                && block.bounds.left >= w.left - 8.0
+                && block.bounds.right <= w.right + 8.0
+        })
     }
 
     fn has_link_relation(model: &StructureModel, element: usize) -> bool {
@@ -1045,17 +1114,21 @@ pub(super) fn starts_of_parts(
             }
         }
     }
-    let starts = blocks.iter().enumerate().filter(|(at, block)| {
+    let mut starts: Vec<&Block> = Vec::new();
+    for (at, block) in blocks.iter().enumerate() {
         let text = trimmed(&block.text);
         let is_paragraph = |below: &Block| {
             let is_full = below.characters >= LEAST_BELOW * below.lines;
             below.lines > 1 && is_full || text.starts_with(char::is_numeric)
         };
-        let below = text_below(blocks, *at, usual);
+        let below = text_below(blocks, at, usual);
         let substep_period =
             below.is_some_and(|below| is_substep_period_heading(block, below, usual));
-        paragraphs.binary_search(&block.element).is_ok()
+        let widget_caption =
+            below.is_some_and(|below| underline_cache.is_widget_subcaption(block, below, usual));
+        if paragraphs.binary_search(&block.element).is_ok()
             && !block.is_part
+            && !widget_caption
             && usual.is_unlike(block)
             && (block.is_title() || substep_period)
             && text.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
@@ -1063,10 +1136,12 @@ pub(super) fn starts_of_parts(
             && !text.ends_with(':')
             && (substep_period
                 || below.is_some_and(|below| is_alike(block.element) || is_paragraph(below))
-                || above_table(*at, block)
-                || chapter_banner(*at, block))
-    });
-    let starts: Vec<&Block> = starts.map(|(_, block)| block).collect();
+                || above_table(at, block)
+                || chapter_banner(at, block))
+        {
+            starts.push(block);
+        }
+    }
     // The headings of a list from A to Z are larger than its terms.
     let (larger, bold): (Vec<&Block>, Vec<&Block>) = starts
         .into_iter()
@@ -1969,6 +2044,13 @@ pub(super) fn check_untagged_headings(
         if !colored
             && !centered_caps
             && (!heading_styled
+                || (!is_underlined
+                    && !shaded_banner
+                    && !is_section_series
+                    && title != Some(at)
+                    && below_block.is_some_and(|below| {
+                        underline_cache.is_widget_subcaption(block, below, usual)
+                    }))
                 || !block.is_title_with_period(
                     all_caps_section || substep_period || period_display_title,
                 )
@@ -2741,6 +2823,9 @@ pub(super) fn check_headings_in_text(
             continue;
         }
         if !usual.is_smaller_than(block) && has_checkbox_left(pages, block) {
+            continue;
+        }
+        if below.is_some_and(|below| color_cache.is_widget_subcaption(block, below, usual)) {
             continue;
         }
         let is_paragraph = below.is_some_and(|below| {

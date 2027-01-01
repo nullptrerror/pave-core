@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Short lines in large or bold letters that are headings without a tag, and some that are none.
-use super::builder::{name, pdf_str, Doc};
+use super::builder::{name, pdf_str, rect, text_string, Doc};
 use super::text_contrast::named_font;
-use lopdf::{dictionary, ObjectId};
+use lopdf::{dictionary, ObjectId, Stream};
 
 const TEXT: &str = "Water a young tree twice a week, and an old one after a dry month.";
 
@@ -4111,5 +4111,116 @@ pub fn column_merged_controls() -> Vec<u8> {
             d.text(p, p1, 330.0, y, 10.0, rt);
         }
     }
+    d.finish()
+}
+
+/// Form field sub-captions vs. real headings beneath `/Widget` boxes:
+/// 1. A small (7pt) bold hint centered tightly directly under a `/Widget` field above 10pt body
+///    prose must NOT be flagged as `heading-text/in-paragraph`.
+/// 2. A body-sized (10pt) bold heading below a `/Widget` field above 10pt body prose MUST still
+///    be flagged as `heading-text/in-paragraph`.
+pub fn widget_subcaption() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 18.0, &pdf_str("Tax Authorization"));
+
+    // 1. Small 7pt bold sub-caption tightly under a Widget text field above 10pt body prose.
+    let p_prompt1 = d.elem(None, "P");
+    d.text(
+        p_prompt1,
+        0,
+        72.0,
+        684.0,
+        10.0,
+        "Enter your five-digit personal identification number in the box.",
+    );
+    let form1 = d.elem(None, "Form");
+    let ap1 = d.d.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 140.0, 18.0]) },
+        b"q 0.8 w 0 G 0 0 140 18 re S Q".to_vec(),
+    ));
+    let w1 = d.annot(
+        0,
+        dictionary! {
+            "Subtype" => "Widget", "FT" => "Tx", "T" => text_string("pin_code"),
+            "TU" => text_string("Five-digit personal identification number"), "F" => 4,
+            "Rect" => rect([400.0, 680.0, 540.0, 698.0]),
+            "AP" => dictionary! { "N" => ap1 },
+        },
+        Some(form1),
+    );
+    d.fields.push(w1.into());
+    let cap = d.elem(None, "P");
+    d.text_in(
+        cap,
+        0,
+        "B",
+        420.0,
+        671.0,
+        7.0,
+        &pdf_str("Do not enter all zeros"),
+    );
+    let body1 = d.elem(None, "P");
+    d.text(
+        body1,
+        0,
+        72.0,
+        652.0,
+        10.0,
+        "I certify that the numeric entry above is my signature for this electronic filing.",
+    );
+    d.text(
+        body1,
+        0,
+        72.0,
+        638.0,
+        10.0,
+        "Keep a copy of this completed authorization with your records for three years.",
+    );
+
+    // 2. Body-sized 10pt bold heading below a Widget field (NOT smaller than body prose below).
+    let form2 = d.elem(None, "Form");
+    let ap2 = d.d.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 180.0, 18.0]) },
+        b"q 0.8 w 0 G 0 0 180 18 re S Q".to_vec(),
+    ));
+    let w2 = d.annot(
+        0,
+        dictionary! {
+            "Subtype" => "Widget", "FT" => "Tx", "T" => text_string("applicant_name"),
+            "TU" => text_string("Applicant full name"), "F" => 4,
+            "Rect" => rect([72.0, 580.0, 252.0, 598.0]),
+            "AP" => dictionary! { "N" => ap2 },
+        },
+        Some(form2),
+    );
+    d.fields.push(w2.into());
+    let real_heading = d.elem(None, "P");
+    d.text_in(
+        real_heading,
+        0,
+        "B",
+        72.0,
+        566.0,
+        10.0,
+        &pdf_str("Certification Statement"),
+    );
+    let body2 = d.elem(None, "P");
+    d.text(
+        body2,
+        0,
+        72.0,
+        548.0,
+        10.0,
+        "Sign and date this document before mailing it to the regional office for review.",
+    );
+    d.text(
+        body2,
+        0,
+        72.0,
+        534.0,
+        10.0,
+        "Incomplete forms will be returned without processing to the address listed above.",
+    );
     d.finish()
 }
