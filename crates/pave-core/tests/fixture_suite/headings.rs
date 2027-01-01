@@ -3095,3 +3095,172 @@ pub fn masthead_title_controls() -> Vec<u8> {
     d.text(p4, 0, 72.0, 506.0, 10.0, END);
     d.finish()
 }
+
+/// An unheaded document with a period-terminated bold display title at the top of page 1 above
+/// multi-line regular body prose, and a larger bold question heading directly above a standalone
+/// clickable link paragraph.
+pub fn period_and_link_headings() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let p_title = d.elem(None, "P");
+    d.text_in(
+        p_title,
+        0,
+        "B",
+        80.0,
+        720.0,
+        18.0,
+        &pdf_str("Multiple files are bound together in this package."),
+    );
+    let body = d.elem(None, "P");
+    d.text(body, 0, 80.0, 680.0, 12.0, LONG);
+    d.text(body, 0, 80.0, 664.0, 12.0, END);
+    d.text(
+        body,
+        0,
+        80.0,
+        648.0,
+        12.0,
+        "Review each enclosed attachment using a compatible viewer.",
+    );
+
+    let q = d.elem(None, "P");
+    d.text_in(
+        q,
+        0,
+        "B",
+        100.0,
+        560.0,
+        16.0,
+        &pdf_str("Need the latest viewer software?"),
+    );
+    let cta = d.elem(None, "P");
+    let link_el = d.elem(Some(cta), "Link");
+    d.text_in(
+        link_el,
+        0,
+        "B",
+        80.0,
+        526.0,
+        16.0,
+        &pdf_str("Click here to download the latest reader release"),
+    );
+    let link_annot = lopdf::dictionary! {
+        "Subtype" => "Link",
+        "Rect" => super::builder::rect([78.0, 522.0, 570.0, 546.0]),
+        "A" => lopdf::dictionary! {
+            "S" => "URI",
+            "URI" => super::builder::text_string("https://example.org/reader"),
+        },
+        "Contents" => super::builder::text_string("Download the latest reader release"),
+    };
+    d.annot(0, link_annot, Some(link_el));
+    d.finish()
+}
+
+/// Valid look-alikes for period-terminated page-1 titles and question-above-link headings:
+/// 1. Body-sized bold sentence ending in a period at the top of page 1.
+/// 2. Multi-sentence large bold notice ending in a period.
+/// 3. Bold question that is itself a clickable link above another link.
+/// 4. Bold question above a short clickable button link (< 25 characters).
+pub fn period_and_link_headings_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // 1. Multi-sentence large bold notice (contains ". ") at the top of page 1.
+    let notice = d.elem(None, "P");
+    d.text_in(
+        notice,
+        0,
+        "B",
+        80.0,
+        730.0,
+        18.0,
+        &pdf_str("Review all items. Confirm every entry."),
+    );
+    let body = d.elem(None, "P");
+    d.text(body, 0, 80.0, 692.0, 12.0, LONG);
+    d.text(body, 0, 80.0, 676.0, 12.0, END);
+
+    // 2. Body-sized bold sentence ending in a period above regular prose.
+    let lead = d.elem(None, "P");
+    d.text_in(
+        lead,
+        0,
+        "B",
+        80.0,
+        620.0,
+        12.0,
+        &pdf_str("Please review every attachment carefully."),
+    );
+    let body2 = d.elem(None, "P");
+    d.text(body2, 0, 80.0, 598.0, 12.0, LONG);
+    d.text(body2, 0, 80.0, 582.0, 12.0, END);
+
+    // 3. Bold question that is itself a link above another link.
+    let q_link_p = d.elem(None, "P");
+    let q_link = d.elem(Some(q_link_p), "Link");
+    d.text_in(
+        q_link,
+        0,
+        "B",
+        80.0,
+        510.0,
+        16.0,
+        &pdf_str("Want to read our support FAQ?"),
+    );
+    let qa = lopdf::dictionary! {
+        "Subtype" => "Link",
+        "Rect" => super::builder::rect([78.0, 506.0, 360.0, 530.0]),
+        "A" => lopdf::dictionary! {
+            "S" => "URI",
+            "URI" => super::builder::text_string("https://example.org/faq"),
+        },
+        "Contents" => super::builder::text_string("Read our support FAQ"),
+    };
+    d.annot(0, qa, Some(q_link));
+    let next_p = d.elem(None, "P");
+    let next_l = d.elem(Some(next_p), "Link");
+    d.text_in(
+        next_l,
+        0,
+        "B",
+        80.0,
+        482.0,
+        16.0,
+        &pdf_str("Browse all technical support guides online"),
+    );
+    let na = lopdf::dictionary! {
+        "Subtype" => "Link",
+        "Rect" => super::builder::rect([78.0, 478.0, 460.0, 502.0]),
+        "A" => lopdf::dictionary! {
+            "S" => "URI",
+            "URI" => super::builder::text_string("https://example.org/guides"),
+        },
+        "Contents" => super::builder::text_string("Browse technical support guides"),
+    };
+    d.annot(0, na, Some(next_l));
+
+    // 4. Bold question above a short link (< 25 chars).
+    let q_short = d.elem(None, "P");
+    d.text_in(
+        q_short,
+        0,
+        "B",
+        80.0,
+        410.0,
+        16.0,
+        &pdf_str("Ready to install the update?"),
+    );
+    let short_p = d.elem(None, "P");
+    let short_l = d.elem(Some(short_p), "Link");
+    d.text_in(short_l, 0, "B", 80.0, 382.0, 16.0, &pdf_str("Install now"));
+    let sa = lopdf::dictionary! {
+        "Subtype" => "Link",
+        "Rect" => super::builder::rect([78.0, 378.0, 200.0, 402.0]),
+        "A" => lopdf::dictionary! {
+            "S" => "URI",
+            "URI" => super::builder::text_string("https://example.org/install"),
+        },
+        "Contents" => super::builder::text_string("Install update"),
+    };
+    d.annot(0, sa, Some(short_l));
+    d.finish()
+}

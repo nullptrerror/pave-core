@@ -2287,6 +2287,14 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-layout-table-controls", vec![]),
+        (
+            "heading-text-period-link-title",
+            vec![
+                "\"Multiple files are bound together in this package.\" is larger than most of the text, and bold",
+                "\"Need the latest viewer software?\" is larger than most of the text, and bold",
+            ],
+        ),
+        ("heading-text-period-link-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();
