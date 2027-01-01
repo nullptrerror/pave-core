@@ -7640,6 +7640,20 @@ fn spaced_text_letters_are_flagged_without_affecting_controls() {
     }
 }
 
+#[test]
+fn struck_text_is_flagged_without_affecting_controls() {
+    assert_eq!(
+        listed("struck-text/unmarked", "struck-text-unmarked").len(),
+        3
+    );
+    assert!(findings_of("struck-text", "struck-text-controls").is_empty());
+    for name in ["struck-text-unmarked", "struck-text-controls"] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
+}
+
 /// The pictures behind the texts are read in every format, and give a contrast.
 #[test]
 fn texts_on_pictures_have_a_contrast() {

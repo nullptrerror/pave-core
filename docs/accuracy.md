@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**755 of 762 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**762 of 769 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -225,6 +225,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `scanned-page/no-text` | 1 | 2 | 2 | 0 | 0 | 9 | 0 | 0 |
 | `spaced-text/letters` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
+| `struck-text/unmarked` | 3 | 15 | 7 | 0 | 0 | 0 | 0 | 0 |
 | `table-cells/missing` | 73 | 643 | 12 | 1 | 3 | 0 | 0 | 0 |
 | `table-cells/one-line` | 24 | 113 | 9 | 0 | 7 | 0 | 0 | 0 |
 | `table-shape/irregular-row` | 41 | 487 | 15 | 0 | 1 | 0 | 0 | 0 |
@@ -293,14 +294,14 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 138 of 144 mistakes on the 30 newest pages at their place (95.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 6. Pages checked by a person: 0.
+**PAVE finds 139 of 144 mistakes on the 30 newest pages at their place (96.5 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 5. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 138 (95.8 %) | 0 | 6 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 139 (96.5 %) | 0 | 5 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 95 (83.3 %) | 10 | 9 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 105 (91.3 %) | 2 | 8 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 122 (90.4 %) | 0 | 13 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 123 (91.1 %) | 0 | 12 |
 
 On all these pages:
 
@@ -310,7 +311,6 @@ On all these pages:
 | A picture with a meaning has no text. | 25 | 17 | 0 | 8 |
 | Readers get other characters than the page shows, or none. | 19 | 14 | 0 | 5 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
-| Only the look of a text says something that matters. | 3 | 0 | 0 | 3 |
 | A list has no list tags. | 7 | 5 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
@@ -318,6 +318,7 @@ On all these pages:
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | Text is left out for readers. | 6 | 5 | 0 | 1 |
 | The rows or columns of a table are not those that the page shows. | 6 | 5 | 0 | 1 |
+| Only the look of a text says something that matters. | 3 | 2 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 31 | 0 | 0 |
 | The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
@@ -357,9 +358,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 138 of 144 | 31 of 144 |
+| The newest pages: any finding | 139 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 479 of 508 | 131 of 508 |
+| All pages: any finding | 481 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -399,7 +400,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
 | A table has no table tags. | 5 | 0 | 5 | 0 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 2 | 0 |
-| Only the look of a text says something that matters. | 3 | 0 | 0 | 0 |
+| Only the look of a text says something that matters. | 3 | 0 | 2 | 0 |
 | A formula has no Formula tag. | 1 | 0 | 1 | 0 |
 
 </details>
@@ -447,9 +448,6 @@ This is the list for the next rules.
 | Nothing, or only the colour, shows that a text is a link. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | Nothing shows that the last entry is a link. (108 571 169 583) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | Nothing shows that the heading is a link. (71 279 211 297) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Nothing shows that the numbers of the references are links. (262 687 276 700) |
-| Only the look of a text says something that matters. | 1 | [adobeImplOfPDFSpec.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobeImplOfPDFSpec.pdf), p. 7 | Text that is struck out reads like any other. (106 691 567 713) |
-| Only the look of a text says something that matters. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | Only bold says that a word is a keyword. (127 203 802 914) |
-| Only the look of a text says something that matters. | 1 | [fpki-common-cp-2501.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-common-cp-2501.pdf), p. 3 | Only lines through and under the text say what was removed and added. (72 426 542 615) |
 | A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
 | A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 10 | The inner lists are next to the items, not in them. (127 45 683 428) |
@@ -460,6 +458,7 @@ This is the list for the next rules.
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
+| Only the look of a text says something that matters. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | Only bold says that a word is a keyword. (127 203 802 914) |
 
 <!-- END missed mistakes -->
 
@@ -478,7 +477,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect larger headings inside mixed containers directly above untagged regular body prose | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 755 of 755 | 7 of 70 | 138 of 144 | 322 of 364 |
+| 2027-01-01 | Warn when tagged prose is visually struck out without replacement text | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
+| 2027-01-01 | [Detect larger headings inside mixed containers directly above untagged regular body prose](https://github.com/nullptrerror/pave-core/commit/ae484c4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 755 of 755 | 7 of 70 | 138 of 144 | 322 of 364 |
 | 2027-01-01 | [Coalesce out-of-order single-row interlocking text runs into one heading line](https://github.com/nullptrerror/pave-core/commit/1ac9e5f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 321 of 364 |
 | 2027-01-01 | [Detect two-cell section-marker and trailing parenthetical headings in headerless layout tables](https://github.com/nullptrerror/pave-core/commit/1723c74) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 320 of 364 |
 | 2027-01-01 | [Detect multi-page numbered structural section heading series above tables or prose](https://github.com/nullptrerror/pave-core/commit/6db3854) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 318 of 364 |

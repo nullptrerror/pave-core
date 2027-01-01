@@ -8141,6 +8141,67 @@ fixtures! { place;
         d.set(replaced, "ActualText", text_string("CONFIDENTIAL"));
         d.finish()
     };
+    "struck-text-unmarked" => "tagged prose visually struck out without replacement text: a stroked artifact strike, a filled-rectangle strike, and a final-line strike after the last text leaf", || {
+        let mut d = basic();
+        // 1. Mid-page stroked strikethrough over the leading words of a tagged paragraph.
+        d.para(None, 0, 620.0, "Old policy wording stays visible.");
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 623.6 m 201.6 623.6 l S Q EMC");
+        // 2. Filled thin rectangle strikethrough inside a tagged paragraph.
+        let p2 = d.elem(None, "P");
+        d.text(p2, 0, 72.0, 590.0, 12.0, "Retired fee schedule");
+        let mcid2 = d.mcid(p2, 0);
+        d.draw(0, &format!("/P <</MCID {mcid2}>> BDC q 0 g 72 593.2 144 0.8 re f Q EMC"));
+        // 3. Last-line strikethrough painted after the last text leaf on the page.
+        d.para(None, 0, 560.0, "Deprecated notice");
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 563.6 m 194.4 563.6 l S Q EMC");
+        d.finish()
+    };
+    "struck-text-controls" => "valid look-alikes for struck-out text: underline, overline, element and span ActualText replacements, Code and Artifact exclusions, wide divider overhang, hatched lines, short two-letter strike, and background rule drawn before text", || {
+        let mut d = basic();
+        // 1. Underline (below vertical middle).
+        d.para(None, 0, 620.0, "Underlined addition");
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 618.8 m 208.8 618.8 l S Q EMC");
+        // 2. Overline (above vertical middle).
+        d.para(None, 0, 596.0, "Overlined title");
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 604.8 m 180 604.8 l S Q EMC");
+        // 3. Element-level /ActualText replacement.
+        let replaced = d.para(None, 0, 572.0, "Former wording");
+        d.set(replaced, "ActualText", text_string("Deleted: Former wording"));
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 575.6 m 172.8 575.6 l S Q EMC");
+        // 4. Marked-content /ActualText replacement on Span.
+        let span_p = d.elem(None, "P");
+        let span = d.elem(Some(span_p), "Span");
+        let span_mcid = d.mcid(span, 0);
+        d.draw(
+            0,
+            &format!("/Span <</MCID {span_mcid} /ActualText (Deleted wording)>> BDC BT /F1 12 Tf 72 548 Td (Removed text) Tj ET EMC"),
+        );
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 551.6 m 158.4 551.6 l S Q EMC");
+        // 5. Excluded roles: Code and Artifact.
+        let code = d.elem(None, "Code");
+        d.text(code, 0, 72.0, 524.0, 12.0, "old_value = 0");
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 527.6 m 165.6 527.6 l S Q EMC");
+        d.draw(
+            0,
+            "/Artifact <</Type /Pagination /Subtype /Watermark>> BDC BT /F1 12 Tf 72 500 Td (Draft stamp) Tj ET EMC",
+        );
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 503.6 m 151.2 503.6 l S Q EMC");
+        // 6. Full-width horizontal divider rule overhanging far past short text.
+        d.para(None, 0, 476.0, "Short");
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 479.6 m 480 479.6 l S Q EMC");
+        // 7. Hatched pattern (three distinct horizontal lines crossing the text).
+        d.para(None, 0, 452.0, "Hatched sample");
+        d.draw(0, "/Artifact BMC q 0.5 w 0 G 72 454.2 m 172.8 454.2 l S Q EMC");
+        d.draw(0, "/Artifact BMC q 0.5 w 0 G 72 455.6 m 172.8 455.6 l S Q EMC");
+        d.draw(0, "/Artifact BMC q 0.5 w 0 G 72 457.0 m 172.8 457.0 l S Q EMC");
+        // 8. Fewer than three alphabetic characters struck.
+        d.para(None, 0, 428.0, "No");
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 431.6 m 86.4 431.6 l S Q EMC");
+        // 9. Background line drawn before the text leaf.
+        d.draw(0, "/Artifact BMC q 0.8 w 0 G 72 407.6 m 180 407.6 l S Q EMC");
+        d.para(None, 0, 404.0, "Background line");
+        d.finish()
+    };
     "contrast-picture-formats" => "texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding)", pictures::texts_on_pictures;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
     "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);

@@ -38,6 +38,7 @@ use crate::rules::{
     reading_order::check_reading_order,
     running_headers::check_running_headers,
     scanned::check_scanned_pages,
+    struck_text::check_struck_text,
     structure::{check_structure_tree, enumerate_structure},
     tags::{check_parent_tree, check_tags},
     text::{
@@ -389,6 +390,7 @@ impl Scanner {
         };
         let elements_tail_a = |c: &mut IssueCollector| {
             run!(c, check_decorative_text(model, content));
+            run!(c, check_struck_text(model, content));
             run!(c, check_blank_text(ctx, model, content));
             run!(c, check_web_addresses(ctx, model, content));
             run!(c, check_link_colors(ctx, model, content));

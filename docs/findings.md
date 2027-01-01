@@ -738,6 +738,16 @@ Clauses: WCAG 2.2, 1.3.1 (A); WCAG 2.2, 1.1.1 (A)
 
 Clauses: ISO 32000-1:2008, 14.9.4; WCAG 2.2, 1.3.2 (A)
 
+### struck-text
+
+**Struck-out text without semantic markup.** A line drawn through text visually shows deletion, but a screen reader reads the struck-out words as normal text unless replacement text says what was removed.
+
+- `struck-text/unmarked` is a warning: Text is visually struck out without replacement text or semantic markup.
+
+**Fix:** Supply `/ActualText` or `/Alt` stating that the text is deleted (for example, "deleted: ..."), remove the struck-out text if it is no longer needed, or mark decorative strike lines and removed text appropriately.
+
+Clauses: ISO 32000-1:2008, 14.9.4; WCAG 2.2, 1.3.1 (A)
+
 ## Lists
 
 ### list-tagging
