@@ -7711,6 +7711,8 @@ fixtures! { link_color;
     "link-color-similar" => "links in a text that only a dark blue tells from the black text around them: beside lines that are under and around the whole text, on two lines, and in a line that goes up the page", links::similar;
     "link-color-signs" => "links in a text that have another sign than a similar colour: a colour with more contrast, a line, a background, a border, another font, size or slant, and web addresses", links::with_signs;
     "link-color-elsewhere" => "links that have the colour of the text around them or no text around them: on a line of their own, in a list, in tables of contents, and in an index", links::elsewhere;
+    "link-color-unstyled" => "an external URI link in a list with no visual cue while sibling URI links in the same list are styled blue and underlined", links::unstyled_in_list;
+    "link-color-unstyled-controls" => "valid look-alikes for unstyled list links: uniformly plain lists, internal GoTo cross-references, literal URL text, and links with a visible annotation border", links::unstyled_in_list_controls;
 }
 
 fixtures! { place;

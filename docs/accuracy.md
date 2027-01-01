@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**763 of 770 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**765 of 772 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -185,6 +185,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `language-words/other` | 28 | 311 | 15 | 0 | 0 | 0 | 0 | 0 |
 | `link-area/partial` | 6 | 17 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `link-color/similar` | 8 | 82 | 10 | 0 | 1 | 0 | 0 | 0 |
+| `link-color/unstyled` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `link-destination/missing` | 3 | 39 | 9 | 0 | 0 | 0 | 0 | 0 |
 | `link-name/missing` | 15 | 102 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `list-label/in-body` | 91 | 945 | 20 | 0 | 0 | 0 | 0 | 0 |
@@ -358,9 +359,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 139 of 144 | 31 of 144 |
+| The newest pages: any finding | 140 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 481 of 508 | 131 of 508 |
+| All pages: any finding | 482 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -399,7 +400,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 6 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
 | A table has no table tags. | 5 | 0 | 5 | 0 |
-| Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 2 | 0 |
+| Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 3 | 0 |
 | Only the look of a text says something that matters. | 3 | 0 | 2 | 0 |
 | A formula has no Formula tag. | 1 | 0 | 1 | 0 |
 
@@ -476,7 +477,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect centered all-caps section headings in uniform-weight documents without heading tags | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 763 of 763 | 7 of 70 | 139 of 144 | 325 of 364 |
+| 2027-01-01 | Warn when an external URI link in a list has no visual cue while sibling URI links in the same list are styled | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 765 of 765 | 7 of 70 | 139 of 144 | 325 of 364 |
+| 2027-01-01 | [Detect centered all-caps section headings in uniform-weight documents without heading tags](https://github.com/nullptrerror/pave-core/commit/f957a61) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 763 of 763 | 7 of 70 | 139 of 144 | 325 of 364 |
 | 2027-01-01 | [Flag plain closing sentences tagged as H2-H6 under larger styled headings without body prose](https://github.com/nullptrerror/pave-core/commit/a50ca28) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
 | 2027-01-01 | [Warn when tagged prose is visually struck out without replacement text](https://github.com/nullptrerror/pave-core/commit/1b35623) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
 | 2027-01-01 | [Detect larger headings inside mixed containers directly above untagged regular body prose](https://github.com/nullptrerror/pave-core/commit/ae484c4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 755 of 755 | 7 of 70 | 138 of 144 | 322 of 364 |

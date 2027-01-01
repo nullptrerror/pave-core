@@ -3356,6 +3356,34 @@
         "is": "right"
       }
     ],
+    "link-color/unstyled": [
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf",
+        "page": 74,
+        "bounds": [
+          85,
+          408,
+          357,
+          420
+        ],
+        "element": "Document/Article/Story[373]/L/LI[75]/LBody/Link[1]",
+        "is": "right",
+        "why": "The entire plain-black bibliography citation is wrapped in an external URI link with no colour, underline, border, or style cue, while over thirty sibling URI links in the same list are styled blue."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf",
+        "page": 74,
+        "bounds": [
+          85,
+          124,
+          196,
+          136
+        ],
+        "element": "Document/Article/Story[373]/L/LI[87]/LBody/Link[1]",
+        "is": "right",
+        "why": "The plain-black citation prefix is wrapped in an external URI link with no visual cue, while sibling URI links in the same bibliography list are styled blue."
+      }
+    ],
     "link-destination/missing": [
       {
         "file": "WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf",

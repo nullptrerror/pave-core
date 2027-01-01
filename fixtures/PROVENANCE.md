@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **760**
+Total fixtures: **762**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -370,6 +370,8 @@ Total fixtures: **760**
 | `pdfs/link-color-elsewhere.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links that have the colour of the text around them or no text around them: on a line of their own, in a list, in tables of contents, and in an index |
 | `pdfs/link-color-signs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links in a text that have another sign than a similar colour: a colour with more contrast, a line, a background, a border, another font, size or slant, and web addresses |
 | `pdfs/link-color-similar.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links in a text that only a dark blue tells from the black text around them: beside lines that are under and around the whole text, on two lines, and in a line that goes up the page |
+| `pdfs/link-color-unstyled-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for unstyled list links: uniformly plain lists, internal GoTo cross-references, literal URL text, and links with a visible annotation border |
+| `pdfs/link-color-unstyled.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an external URI link in a list with no visual cue while sibling URI links in the same list are styled blue and underlined |
 | `pdfs/link-destination-incomplete.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the same named links with an unreadable branch in the name tree |
 | `pdfs/link-destination-missing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | missing names, a null GoTo destination, a deleted page and a broken second link in a contents entry, alongside unused, external, print-only and hidden links |
 | `pdfs/link-destination-named.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a deleted page, an empty array, an absent name and a string instead of an array alongside a duplicate name, a structure destination and a page |

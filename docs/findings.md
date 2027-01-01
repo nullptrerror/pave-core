@@ -1046,6 +1046,7 @@ Clauses: Matterhorn 01-006; WCAG 2.2, 2.4.4 (A)
 **Link that only its colour shows.** About 1 in 12 men cannot tell some colours apart. If only a similar colour tells the link from the text, they do not find it.
 
 - `link-color/similar` fails WCAG: Link differs from the text around it only by a similar colour.
+- `link-color/unstyled` is a warning: Link has no visual cue distinguishing it from surrounding text.
 
 **Fix:** Underline links, or choose a colour that has a contrast of at least 3:1 to the text around them.
 
