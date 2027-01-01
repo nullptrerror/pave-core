@@ -2735,6 +2735,28 @@ fixtures! { structure;
         d.text_in(h3, 0, "B", 72.0, 600.0, 12.0, "(Please contact the regional office for copies.)");
         d.finish()
     };
+    "heading-text-closing-paragraph" => "a plain regular-weight black sentence tagged as H2 directly under a larger coloured H1 with no body paragraphs triggers heading-text/paragraph", || {
+        let mut d = Doc::new();
+        let h1 = d.elem(None, "H1");
+        d.draw(0, "0.05 0.15 0.45 rg");
+        d.text(h1, 0, 72.0, 720.0, 15.0, "Regional Overview");
+        d.draw(0, "0 0 0 rg");
+        let h2 = d.elem(None, "H2");
+        d.text(h2, 0, 72.0, 692.0, 11.0, "This document summarizes the schedule.");
+        d.finish()
+    };
+    "heading-text-closing-controls" => "valid headings that end with a full stop in a document without body paragraphs stay quiet", || {
+        let mut d = Doc::new();
+        let bold = text_contrast::named_font(&mut d, "PaveBox-Bold", 700);
+        d.add_font(0, "B", bold);
+        let h1 = d.elem(None, "H1");
+        d.text_in(h1, 0, "B", 72.0, 720.0, 16.0, "(Annual Water Report.)");
+        let h2a = d.elem(None, "H2");
+        d.text(h2a, 0, 72.0, 690.0, 11.0, "Regional summary of watershed storage.");
+        let h2b = d.elem(None, "H2");
+        d.text(h2b, 0, 72.0, 666.0, 11.0, "Final summary of seasonal totals.");
+        d.finish()
+    };
     "heading-text-title-above-labels" => "a form without headings: its title has only labels below it, and a line in the same element", headings::title_above_labels;
     "heading-text-headers-beside" => "no heading, and the headers of a table without tags beside each other at the top of the page", headings::headers_beside;
     "heading-text-small-capitals" => "small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address", headings::small_capitals;

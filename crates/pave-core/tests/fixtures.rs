@@ -2506,6 +2506,15 @@ fn a_heading_has_an_element_of_its_own() {
     )
     .is_empty());
     assert_eq!(
+        contexts("heading-text/paragraph", "heading-text-closing-paragraph"),
+        [(
+            1,
+            "\"This document summarizes the schedule.\" is a plain body-sized sentence with no section content below it"
+                .to_string()
+        )]
+    );
+    assert!(contexts("heading-text/paragraph", "heading-text-closing-controls").is_empty());
+    assert_eq!(
         contexts("heading-text/in-text", "heading-text-faq-checkbox-positive"),
         [(1, "\"Eligibility requirements\" is bold".to_string())]
     );
