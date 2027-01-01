@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also detects multi-page strictly ascending bold or larger numbered structural section heading series (such as `Amendment 1`, `Amendment 2`, ..., `Amendment 101`, `Article N`, `Section N`, `Chapter N`, or `Annex N`) above subtitle lines and multi-row tables or prose in documents without heading tags (`heading-text/in-paragraph`), while leaving figure/table captions, single-page label lists, repeated headers, and rows with same-line peer metadata quiet.
 - PAVE also detects untagged period-terminated single-sentence bold page-1 display titles above multi-line regular body prose, and larger bold question headings directly above standalone clickable link paragraphs (`heading-text/in-paragraph`), while leaving multi-sentence notices, body-sized bold sentences, linked questions, and questions above short links quiet.
 - PAVE no longer merges a large display masthead title with smaller horizontally disjoint metadata sitting to its right on the same row inside one container element, so untagged page-1 form titles such as `"2013 Form 1040-V"` are detected by `heading-text/in-text` while drop caps, inline subtitles, and same-size column rows stay quiet.
 - PAVE warns when a headerless two-column key-value table tags its left column of bold colon-terminated row labels as `TD` instead of `TH` (`header-cells/row-column`), while leaving tables with existing `TH` headers, regular-weight label columns, multi-column tables, and short two-row grids quiet.

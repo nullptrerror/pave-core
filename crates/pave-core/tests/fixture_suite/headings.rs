@@ -3264,3 +3264,181 @@ pub fn period_and_link_headings_controls() -> Vec<u8> {
     d.annot(0, sa, Some(short_l));
     d.finish()
 }
+
+/// An unheaded multi-page document repeating a strictly ascending bold numbered structural section
+/// series (`Amendment 1`..`Amendment 3`) above bold subtitle lines and two-row comparison tables.
+pub fn section_series() -> Vec<u8> {
+    let mut d = Doc::new();
+    let bold_font = named_font(&mut d, "PaveBox-Bold", 700);
+    for (idx, num) in [1u32, 2, 3].into_iter().enumerate() {
+        let page = if idx == 0 { 0 } else { d.add_page() };
+        d.add_font(page, "B", bold_font);
+        let head = d.elem(None, "P");
+        d.text_in(
+            head,
+            page,
+            "B",
+            72.0,
+            720.0,
+            11.0,
+            &pdf_str(&format!("Amendment {num}")),
+        );
+        let sub1 = d.elem(None, "P");
+        d.text_in(
+            sub1,
+            page,
+            "B",
+            72.0,
+            702.0,
+            11.0,
+            &pdf_str("Draft resolution"),
+        );
+        let sub2 = d.elem(None, "P");
+        d.text_in(
+            sub2,
+            page,
+            "B",
+            72.0,
+            684.0,
+            11.0,
+            &pdf_str(&format!("Paragraph {num}")),
+        );
+        let tbl = d.elem(None, "Table");
+        let tr1 = d.elem(Some(tbl), "TR");
+        for (x, label) in [(72.0, "Proposal"), (300.0, "Amendment")] {
+            let th = d.elem(Some(tr1), "TH");
+            d.set(
+                th,
+                "A",
+                lopdf::dictionary! { "O" => "Table", "Scope" => "Column" },
+            );
+            d.text_in(th, page, "B", x, 656.0, 11.0, &pdf_str(label));
+        }
+        let tr2 = d.elem(Some(tbl), "TR");
+        let td1 = d.elem(Some(tr2), "TD");
+        d.text(
+            td1,
+            page,
+            72.0,
+            636.0,
+            11.0,
+            "Original clause wording for review.",
+        );
+        let td2 = d.elem(Some(tr2), "TD");
+        d.text(
+            td2,
+            page,
+            300.0,
+            636.0,
+            11.0,
+            "Revised clause wording for adoption.",
+        );
+    }
+    d.finish()
+}
+
+/// Valid look-alikes for multi-page numbered structural section series that must stay quiet:
+/// 1. Bold `Table 1`..`Table 3` captions across 3 pages above multi-row tables.
+/// 2. Bold `Section 1`..`Section 3` stacked tightly on a single page without content below.
+/// 3. Repeated same-number `Chapter 1` banner across 3 pages above multi-row tables.
+/// 4. Bold `Article 1`..`Article 3` across 3 pages with a same-row peer label beside each.
+pub fn section_series_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let bold_font = named_font(&mut d, "PaveBox-Bold", 700);
+    let pages = [0, d.add_page(), d.add_page()];
+    // A colon-terminated bold header label establishes `largest = 12pt` with `is_label = true`
+    // so `Table 1` is not treated as the page-1 document title; `body` far below establishes
+    // the usual 11pt regular font style.
+    d.add_font(0, "B", bold_font);
+    let top_lbl = d.elem(None, "P");
+    d.text_in(top_lbl, 0, "B", 72.0, 770.0, 12.0, &pdf_str("Summary:"));
+    for (idx, &page) in pages.iter().enumerate() {
+        d.add_font(page, "B", bold_font);
+        let num = idx + 1;
+        // 1. Caption noun (`Table 1`..`Table 3`) above a multi-row table.
+        let cap = d.elem(None, "P");
+        d.text_in(
+            cap,
+            page,
+            "B",
+            72.0,
+            710.0,
+            11.0,
+            &pdf_str(&format!("Table {num}")),
+        );
+        let t1 = d.elem(None, "Table");
+        let r1 = d.elem(Some(t1), "TR");
+        let th1 = d.elem(Some(r1), "TH");
+        d.set(
+            th1,
+            "A",
+            lopdf::dictionary! { "O" => "Table", "Scope" => "Column" },
+        );
+        d.text(th1, page, 72.0, 692.0, 11.0, "Metric");
+        let r2 = d.elem(Some(t1), "TR");
+        let td1 = d.elem(Some(r2), "TD");
+        d.text(td1, page, 72.0, 674.0, 11.0, "100");
+
+        // 3. Repeated same-number `Chapter 1` across 3 pages above a multi-row table.
+        let rep = d.elem(None, "P");
+        d.text_in(rep, page, "B", 72.0, 620.0, 11.0, &pdf_str("Chapter 1"));
+        let t2 = d.elem(None, "Table");
+        let r3 = d.elem(Some(t2), "TR");
+        let th2 = d.elem(Some(r3), "TH");
+        d.set(
+            th2,
+            "A",
+            lopdf::dictionary! { "O" => "Table", "Scope" => "Column" },
+        );
+        d.text(th2, page, 72.0, 602.0, 11.0, "Code");
+        let r4 = d.elem(Some(t2), "TR");
+        let td2 = d.elem(Some(r4), "TD");
+        d.text(td2, page, 72.0, 584.0, 11.0, "A-1");
+
+        // 4. `Article 1`..`Article 3` with a same-row peer label beside each above a table.
+        let art = d.elem(None, "P");
+        d.text_in(
+            art,
+            page,
+            "B",
+            72.0,
+            510.0,
+            11.0,
+            &pdf_str(&format!("Article {num}")),
+        );
+        let peer = d.elem(None, "P");
+        d.text(peer, page, 240.0, 510.0, 11.0, "Status: Draft");
+        let t3 = d.elem(None, "Table");
+        let r5 = d.elem(Some(t3), "TR");
+        let th3 = d.elem(Some(r5), "TH");
+        d.set(
+            th3,
+            "A",
+            lopdf::dictionary! { "O" => "Table", "Scope" => "Column" },
+        );
+        d.text(th3, page, 72.0, 492.0, 11.0, "Clause");
+        let r6 = d.elem(Some(t3), "TR");
+        let td3 = d.elem(Some(r6), "TD");
+        d.text(td3, page, 72.0, 474.0, 11.0, "Unchanged");
+    }
+
+    // 2. Single-page tight `Section 1`..`Section 3` list without content below.
+    for (num, y) in [(1, 380.0_f32), (2, 364.0), (3, 348.0)] {
+        let sec = d.elem(None, "P");
+        d.text_in(
+            sec,
+            0,
+            "B",
+            72.0,
+            y,
+            11.0,
+            &pdf_str(&format!("Section {num}")),
+        );
+    }
+
+    // Regular body prose far below to establish the usual 11pt regular font style.
+    let body = d.elem(None, "P");
+    d.text(body, 0, 72.0, 220.0, 11.0, LONG);
+    d.text(body, 0, 72.0, 204.0, 11.0, END);
+    d.finish()
+}

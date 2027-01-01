@@ -1542,6 +1542,188 @@ fn side_section_headings(
     found
 }
 
+/// Parses a standalone two-token numbered structural section heading such as `"Amendment 101"`,
+/// `"Article 4"`, `"Chapter 2"`, `"Section 3"`, or `"Annex 1"` (without trailing punctuation or
+/// extra words). Explicitly excludes caption/list nouns such as `Table`, `Figure`, `Page`, `Step`.
+fn section_series_key(text: &str) -> Option<(u8, u32)> {
+    let mut parts = text.split_whitespace();
+    let keyword = parts.next()?;
+    let number = parts.next()?;
+    if parts.next().is_some() || number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let num: u32 = number.parse().ok()?;
+    if !(1..=9999).contains(&num) {
+        return None;
+    }
+    let canonical = if keyword.eq_ignore_ascii_case("amendment") {
+        0
+    } else if keyword.eq_ignore_ascii_case("section") {
+        1
+    } else if keyword.eq_ignore_ascii_case("article") {
+        2
+    } else if keyword.eq_ignore_ascii_case("chapter") {
+        3
+    } else if keyword.eq_ignore_ascii_case("part") {
+        4
+    } else if keyword.eq_ignore_ascii_case("clause") {
+        5
+    } else if keyword.eq_ignore_ascii_case("annex") {
+        6
+    } else if keyword.eq_ignore_ascii_case("appendix") {
+        7
+    } else if keyword.eq_ignore_ascii_case("schedule") {
+        8
+    } else if keyword.eq_ignore_ascii_case("division") {
+        9
+    } else if keyword.eq_ignore_ascii_case("rule") {
+        10
+    } else if keyword.eq_ignore_ascii_case("regulation") {
+        11
+    } else {
+        return None;
+    };
+    Some((canonical, num))
+}
+
+/// Identifies documents without heading tags that repeat a strictly ascending numbered structural
+/// section series across multiple pages (for example `Amendment 1`, `Amendment 2`, ...,
+/// `Amendment 101` above subtitle lines and a multi-row comparison table).
+fn numbered_section_series(
+    model: &StructureModel,
+    blocks: &[Block],
+    tables: &[usize],
+    usual: &Usual,
+    entries: &FastSet<usize>,
+    repeated: &FastSet<&str>,
+) -> FastSet<usize> {
+    let mut candidates: Vec<(u8, bool, usize, u32)> = Vec::new();
+    for (at, block) in blocks.iter().enumerate() {
+        if model.elements[block.element].mapped != "P"
+            || block.is_part
+            || block.has_gap
+            || block.lines != 1
+            || !(block.is_bold || usual.is_smaller_than(block))
+            || (!usual.is_unlike(block) && tables.is_empty())
+            || block.size < SMALLER * usual.size
+            || entries.contains(&block.element)
+        {
+            continue;
+        }
+        let text = trimmed(&block.text);
+        if repeated.contains(text) {
+            continue;
+        }
+        let Some((kw, num)) = section_series_key(text) else {
+            continue;
+        };
+        let has_row_peer = blocks.iter().enumerate().any(|(idx, other)| {
+            idx != at
+                && other.page == block.page
+                && on_same_row(&block.bounds, &other.bounds)
+                && !is_side_badge(block, other)
+        });
+        if has_row_peer {
+            continue;
+        }
+        candidates.push((kw, block.is_bold, at, num));
+    }
+
+    let mut found = FastSet::default();
+    if candidates.len() < 3 {
+        return found;
+    }
+
+    let mut multi_row_tables: FastMap<u32, Vec<Bounds>> = FastMap::default();
+    for &t in tables {
+        if !has_multiple_rows(model, t) {
+            continue;
+        }
+        for &(pg, bounds) in model.pages(t).iter() {
+            if let Some(b) = bounds {
+                multi_row_tables.entry(pg).or_default().push(b);
+            }
+        }
+    }
+
+    let has_content_below = |at: usize| -> bool {
+        let start = &blocks[at];
+        let need_table = !usual.is_unlike(start);
+        let page_tables = multi_row_tables
+            .get(&start.page)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let mut above = start;
+        if page_tables.iter().any(|tb| above.is_above(tb, 0.0)) {
+            return true;
+        }
+        for (bridged, next) in blocks[at + 1..].iter().enumerate() {
+            if next.page != start.page {
+                break;
+            }
+            if !above.is_above(&next.bounds, next.last.height()) {
+                break;
+            }
+            if !need_table && !usual.is_unlike(next) && next.characters >= LEAST_BELOW {
+                return true;
+            }
+            if bridged >= 4
+                || next.lines > 2
+                || next.characters > LONGEST
+                || section_series_key(trimmed(&next.text)).is_some()
+            {
+                break;
+            }
+            above = next;
+            if page_tables.iter().any(|tb| above.is_above(tb, 0.0)) {
+                return true;
+            }
+        }
+        false
+    };
+
+    // Group by (keyword, is_bold) while preserving document order within each group.
+    let mut keys: Vec<(u8, bool)> = Vec::new();
+    for &(kw, bold, _, _) in &candidates {
+        if !keys.contains(&(kw, bold)) {
+            keys.push((kw, bold));
+        }
+    }
+    for (kw, bold) in keys {
+        let group: Vec<(usize, u32)> = candidates
+            .iter()
+            .filter(|&&(k, b, at, _)| k == kw && b == bold && has_content_below(at))
+            .map(|&(_, _, at, num)| (at, num))
+            .collect();
+        if group.len() < 3 {
+            continue;
+        }
+        let first_size = blocks[group[0].0].size;
+        let same_size: Vec<(usize, u32)> = group
+            .into_iter()
+            .filter(|&(at, _)| (blocks[at].size - first_size).abs() <= 1.0)
+            .collect();
+        if same_size.len() < 3 {
+            continue;
+        }
+        let strictly_ascending = same_size.windows(2).all(|w| w[0].1 < w[1].1);
+        if !strictly_ascending {
+            continue;
+        }
+        let first_page = blocks[same_size[0].0].page;
+        let multi_page = same_size
+            .iter()
+            .any(|&(at, _)| blocks[at].page != first_page);
+        if !multi_page {
+            continue;
+        }
+        for (at, _) in same_size {
+            found.insert(at);
+        }
+    }
+    found
+}
+
 pub(super) fn check_untagged_headings(
     ctx: &ValidationContext,
     model: &StructureModel,
@@ -1571,6 +1753,8 @@ pub(super) fn check_untagged_headings(
     let title = title(blocks, usual);
     let repeated = repeated(blocks);
     let side_sections = side_section_headings(model, pages, blocks, usual, &texts.entries);
+    let section_series =
+        numbered_section_series(model, blocks, &tables, usual, &texts.entries, &repeated);
     let mut underline_cache = UnderlineCache::new(ctx, pages);
     let mut banner_cache = BannerCache::new(pages);
     for (at, block) in blocks.iter().enumerate() {
@@ -1611,9 +1795,12 @@ pub(super) fn check_untagged_headings(
             && !is_nested_section
             && !texts.entries.contains(&block.element)
             && banner_cache.is_shaded_banner_heading(blocks, at, usual, &repeated);
+        let is_side_section = !is_list_item && !is_nested_section && side_sections.contains(&at);
+        let is_section_series = !is_list_item && !is_nested_section && section_series.contains(&at);
         let heading_styled = usual.is_unlike(block)
             || is_underlined
             || shaded_banner
+            || is_section_series
             || is_nested_section && usual.is_less_bold_after_prefix(block);
         let colored = !heading_styled
             && !is_list_item
@@ -1729,7 +1916,6 @@ pub(super) fn check_untagged_headings(
             !t.contains(char::is_lowercase)
                 && t.chars().filter(|c| c.is_uppercase()).count() >= LEAST_LETTERS
         };
-        let is_side_section = !is_list_item && !is_nested_section && side_sections.contains(&at);
         if !colored
             && (!heading_styled
                 || !block.is_title_with_period(
@@ -1744,6 +1930,7 @@ pub(super) fn check_untagged_headings(
                     && !period_display_title
                     && !question_above_link
                     && !is_side_section
+                    && !is_section_series
                     && below_block.is_none()
                     && !has_table(block, is_list_item)
                     && title != Some(at)
@@ -2295,5 +2482,20 @@ mod tests {
         assert!(!is_child_section(&[8, 0], &[9, 1]));
         assert!(!is_child_section(&[8, 5], &[8, 6]));
         assert!(!is_child_section(&[8, 0], &[8, 0]));
+    }
+
+    #[test]
+    fn parses_numbered_section_series_keys() {
+        assert_eq!(section_series_key("Amendment 1"), Some((0, 1)));
+        assert_eq!(section_series_key("Amendment 101"), Some((0, 101)));
+        assert_eq!(section_series_key("SECTION 4"), Some((1, 4)));
+        assert_eq!(section_series_key("Article 12"), Some((2, 12)));
+        assert_eq!(section_series_key("Annex 3"), Some((6, 3)));
+        assert_eq!(section_series_key("Table 1"), None);
+        assert_eq!(section_series_key("Figure 2"), None);
+        assert_eq!(section_series_key("Page 3"), None);
+        assert_eq!(section_series_key("Amendment 1:"), None);
+        assert_eq!(section_series_key("Amendment 1 extra"), None);
+        assert_eq!(section_series_key("Amendment 0"), None);
     }
 }
