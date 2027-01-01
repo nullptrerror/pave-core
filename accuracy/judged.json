@@ -5721,6 +5721,18 @@
         ],
         "element": "Part/Sect/P[7]",
         "is": "right"
+      },
+      {
+        "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/137036.pdf",
+        "page": 5,
+        "bounds": [
+          65,
+          206,
+          112,
+          219
+        ],
+        "element": "P[73]",
+        "is": "right"
       }
     ],
     "paragraph-text/split": [

@@ -7751,6 +7751,32 @@ fixtures! { place;
         d.text(p4, 0, 72.0, 390.0, 11.0, "1.");
         d.finish()
     };
+    "paragraph-text-hanging-indent" => "hanging-indent entries merged into one P trigger paragraph-text/several while normal first-line indents, centered lines, and separate P elements stay quiet", || {
+        let mut d = basic();
+        // Positive: hanging-indent entries merged in one P without extra vertical spacing.
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 108.0, 700.0, 11.0, "Journal of Regional Studies, 14(2), 45-62.");
+        d.text(p1, 0, 72.0, 684.0, 11.0, "Miller, R. T. and Chen, L. (2021). Community transit access");
+        d.text(p1, 0, 108.0, 668.0, 11.0, "and commuter outcomes across mid-sized cities.");
+        // Control 1: standard first-line indented paragraph (line 3 stays flush left).
+        let p2 = d.elem(None, "P");
+        d.text(p2, 0, 108.0, 610.0, 11.0, "This opening sentence uses a first-line indent.");
+        d.text(p2, 0, 72.0, 594.0, 11.0, "The second sentence begins at the left margin and wraps");
+        d.text(p2, 0, 72.0, 578.0, 11.0, "back to the same left margin on the third line.");
+        // Control 2: centered lines where a wide middle line wraps a short centered sentence.
+        let p3 = d.elem(None, "P");
+        d.text(p3, 0, 180.0, 520.0, 11.0, "Annual Autumn Lecture Series.");
+        d.text(p3, 0, 110.0, 504.0, 11.0, "Presented by the Civic Design Council at the Main Hall");
+        d.text(p3, 0, 180.0, 488.0, 11.0, "starting promptly at seven.");
+        // Control 3: properly separated hanging-indent P elements.
+        let p4 = d.elem(None, "P");
+        d.text(p4, 0, 72.0, 430.0, 11.0, "Adams, K. (2020). Urban water storage in arid");
+        d.text(p4, 0, 108.0, 414.0, 11.0, "municipal basins across the southwest.");
+        let p5 = d.elem(None, "P");
+        d.text(p5, 0, 72.0, 398.0, 11.0, "Baker, M. (2022). Stormwater recharge networks");
+        d.text(p5, 0, 108.0, 382.0, 11.0, "in coastal residential districts.");
+        d.finish()
+    };
     "paragraph-text-several-in-parts" => "texts of several paragraphs in other elements than P: in a Sect, in a type that is not standard and goes on on the next page, in an LBody with a raised number, and in a Div with Japanese text", paragraphs::several_in_parts;
     "paragraph-text-one" => "elements with one paragraph: a sentence that goes on or has no end before a larger distance, lines with the same or nearly the same distance, only three lines, and a note in smaller type", paragraphs::one;
     "paragraph-text-in-table" => "table data cells with a sentence split across P elements and cells holding two paragraphs in a single P or directly in a TD", paragraphs::in_table;
