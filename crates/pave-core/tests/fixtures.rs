@@ -3540,6 +3540,10 @@ fn several_paragraphs_in_one_element_are_a_warning() {
     let name = "paragraph-text-several";
     assert_eq!(contexts("paragraph-text/several", name), expected);
     assert_eq!(findings_of("paragraph-text", "paragraph-text-one"), []);
+    assert_eq!(
+        contexts("paragraph-text/several", "paragraph-text-bare-item"),
+        [(1, "Another paragraph starts with \"1.\"".to_string())]
+    );
 }
 
 /// Split sentences and merged paragraphs inside table data cells (`TD`) are warnings, isolated per

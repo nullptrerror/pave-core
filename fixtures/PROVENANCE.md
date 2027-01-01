@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **715**
+Total fixtures: **716**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -427,6 +427,7 @@ Total fixtures: **715**
 | `pdfs/page-tree-no-pages.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page tree without entries: no content can be checked, so the document must not pass (ISO 32000-1, 7.7.3.2) |
 | `pdfs/page-tree-untyped-nodes.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page and page tree node without /Type are checked like others, as viewers show them (ISO 32000-1, Tables 29 and 30) |
 | `pdfs/pages-tree-cycle.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Cyclic /Pages node referencing itself in /Kids terminates without duplicating pages (ISO 32000-1, 7.7.3.2) |
+| `pdfs/paragraph-text-bare-item.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a paragraph ending a sentence before a wide gap and bare first item 1. triggers paragraph-text/several while uniform spacing, bare digits without punctuation, and unfinished clauses stay quiet |
 | `pdfs/paragraph-text-in-table-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike table cells: multi-line TH, adjacent rows whose cells must not pair, non-sentence citation lists, and separate complete P elements |
 | `pdfs/paragraph-text-in-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | table data cells with a sentence split across P elements and cells holding two paragraphs in a single P or directly in a TD |
 | `pdfs/paragraph-text-one.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | elements with one paragraph: a sentence that goes on or has no end before a larger distance, lines with the same or nearly the same distance, only three lines, and a note in smaller type |

@@ -157,6 +157,12 @@ impl Piece<'_> {
         first.is_some_and(|c| c.is_uppercase() || has_syllables(c))
     }
 
+    /// Whether its first visible character could begin a bare first numbered item (`1.`, `1)`, `(1)`).
+    fn starts_first_item(&self) -> bool {
+        let mut characters = text(self.leaf, self.string).flat_map(str::chars);
+        matches!(characters.find(|c| !c.is_whitespace()), Some('1' | '('))
+    }
+
     fn height(&self) -> f64 {
         self.bounds.height()
     }
@@ -398,7 +404,7 @@ impl<'a> Paragraph<'a> {
         if let Some(distance) = distance.filter(|_| is_as_high) {
             if distance > BREAK * self.least || self.gaps.is_empty() {
                 let is_start = !line.has_columns
-                    && next.first.starts_sentence()
+                    && (next.first.starts_sentence() || next.first.starts_first_item())
                     && ends_sentence(&line.text());
                 next.starts_after = is_start.then_some(self.gaps.len());
             }
@@ -423,12 +429,22 @@ impl<'a> Paragraph<'a> {
             let near = self.gaps[near].iter();
             let near = near.filter(|(other, _)| (other - height).abs() <= 1.0);
             let near = near.map(|&(_, distance)| distance);
-            near.clone().any(|usual| {
-                let same = near
-                    .clone()
-                    .filter(|gap| (usual..=SAME * usual).contains(gap));
-                distance >= BREAK * usual && same.count() >= LEAST_USUAL
-            })
+            if line.first.starts_sentence() {
+                near.clone().any(|usual| {
+                    let same = near
+                        .clone()
+                        .filter(|gap| (usual..=SAME * usual).contains(gap));
+                    distance >= BREAK * usual && same.count() >= LEAST_USUAL
+                })
+            } else {
+                let t = line.text();
+                let is_bare_first = matches!(t.as_str(), "1." | "1)" | "(1)");
+                is_bare_first
+                    && distance >= 1.8 * height
+                    && near
+                        .clone()
+                        .any(|usual| usual <= 1.5 * height && distance >= 1.5 * usual)
+            }
         };
         let starts = self.starts.iter().filter(is_second);
         // The one that is furthest below, or the first of them.

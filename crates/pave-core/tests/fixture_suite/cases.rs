@@ -7424,6 +7424,30 @@ fixtures! { place;
     };
     "paragraph-text-other" => "paragraphs that do not go on: sentences that end, labels, short lines, a word between boxes, web addresses, an index, columns, and texts far below, in another size and in another part", paragraphs::whole;
     "paragraph-text-several" => "elements with two paragraphs that are further from each other than their lines, also with a single line above or below", paragraphs::several;
+    "paragraph-text-bare-item" => "a paragraph ending a sentence before a wide gap and bare first item 1. triggers paragraph-text/several while uniform spacing, bare digits without punctuation, and unfinished clauses stay quiet", || {
+        let mut d = basic();
+        // Positive: sentence ending followed by wide gap (26 pt vs 14 pt leading) and bare "1.".
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 72.0, 700.0, 11.0, "Please list all representatives involved in the pending");
+        d.text(p1, 0, 72.0, 686.0, 11.0, "proceedings described in section 7.");
+        d.text(p1, 0, 72.0, 660.0, 11.0, "1.");
+        // Control 1: uniform spacing (14 pt throughout) before "1.".
+        let p2 = d.elem(None, "P");
+        d.text(p2, 0, 72.0, 600.0, 11.0, "Please review the instructions on the left.");
+        d.text(p2, 0, 72.0, 586.0, 11.0, "Complete every required box below.");
+        d.text(p2, 0, 72.0, 572.0, 11.0, "1.");
+        // Control 2: wide gap before bare unpunctuated digit "1" (not "1.").
+        let p3 = d.elem(None, "P");
+        d.text(p3, 0, 72.0, 520.0, 11.0, "Summary totals are compiled each quarter.");
+        d.text(p3, 0, 72.0, 506.0, 11.0, "See the appendix for historical figures.");
+        d.text(p3, 0, 72.0, 480.0, 11.0, "1");
+        // Control 3: wide gap after unfinished clause (comma, no sentence ending) before "1.".
+        let p4 = d.elem(None, "P");
+        d.text(p4, 0, 72.0, 430.0, 11.0, "List the following records carefully,");
+        d.text(p4, 0, 72.0, 416.0, 11.0, "including the first docket entry,");
+        d.text(p4, 0, 72.0, 390.0, 11.0, "1.");
+        d.finish()
+    };
     "paragraph-text-several-in-parts" => "texts of several paragraphs in other elements than P: in a Sect, in a type that is not standard and goes on on the next page, in an LBody with a raised number, and in a Div with Japanese text", paragraphs::several_in_parts;
     "paragraph-text-one" => "elements with one paragraph: a sentence that goes on or has no end before a larger distance, lines with the same or nearly the same distance, only three lines, and a note in smaller type", paragraphs::one;
     "paragraph-text-in-table" => "table data cells with a sentence split across P elements and cells holding two paragraphs in a single P or directly in a TD", paragraphs::in_table;

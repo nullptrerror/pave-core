@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also detects a wide vertical break (`>= 1.8` line heights and `>= 1.5x` the usual nearby line spacing) after a sentence ending before a bare first numbered item (`1.`, `1)`, or `(1)`) inside the same paragraph element (`paragraph-text/several`), while leaving normal tight line spacing and non-first numbers quiet.
 - PAVE also warns when four or more vertically stacked single-line rasterized-text `P` paragraphs (directly or inside `Div`/`Textbox` wrappers) in the same horizontal column are tagged mostly from the bottom to the top of the page (`reading-order/upwards`), while leaving top-to-bottom stacks, upward `Figure` stacks, and tall multi-line image paragraphs quiet.
 - PAVE also detects two-page running headers tagged as body content (`running-header/tagged`) when the exact same top-margin header text repeats at the same vertical band on both pages alongside consecutive small margin page numbers (`N` and `N+1`), while leaving standalone two-page titles, headers without consecutive page numbers, and repeated body lines quiet.
 - PAVE warns when every tagged heading element in a document is empty (`heading-start/empty`), pointing at the first heading while ignoring headings that carry visible or unmapped glyphs, `/Alt`, `/ActualText`, figures, paths, forms, or unread page content.

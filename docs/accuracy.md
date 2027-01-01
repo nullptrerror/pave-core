@@ -200,7 +200,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `note-text/several` | 14 | 38 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `off-page-content/tagged` | 2 | 2 | 1 | 0 | 0 | 7 | 0 | 0 |
 | `pagination-subtype/missing` | 20 | 407 | 10 | 0 | 0 | 0 | 0 | 0 |
-| `paragraph-text/several` | 24 | 58 | 16 | 0 | 0 | 0 | 0 | 0 |
+| `paragraph-text/several` | 24 | 59 | 16 | 0 | 0 | 0 | 0 | 0 |
 | `paragraph-text/split` | 35 | 114 | 20 | 0 | 0 | 0 | 0 | 0 |
 | `reading-order/across-columns` | 4 | 5 | 5 | 0 | 0 | 1 | 0 | 0 |
 | `reading-order/fields-before-labels` | 4 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
@@ -289,11 +289,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 133 of 144 mistakes on the 30 newest pages at their place (92.4 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 11. Pages checked by a person: 0.
+**PAVE finds 134 of 144 mistakes on the 30 newest pages at their place (93.1 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 10. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 133 (92.4 %) | 0 | 11 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 134 (93.1 %) | 0 | 10 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 90 (78.9 %) | 11 | 13 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 97 (84.3 %) | 5 | 13 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 112 (83.0 %) | 8 | 15 |
@@ -306,9 +306,9 @@ On all these pages:
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | A list has no list tags. | 7 | 3 | 0 | 4 |
-| The tags do not say where the paragraphs are. | 16 | 13 | 0 | 3 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 3 |
+| The tags do not say where the paragraphs are. | 16 | 14 | 0 | 2 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 10 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
@@ -453,15 +453,14 @@ This is the list for the next rules.
 | A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
 | A list has no list tags. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The four steps. (263 435 422 577) |
 | A list has no list tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The numbers 1 to 4. (104 161 548 372) |
-| The tags do not say where the paragraphs are. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The hint for the ZIP code and the text of the check box are one paragraph. (144 480 303 506) |
-| The tags do not say where the paragraphs are. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The paragraphs start and end in the middle of a sentence. (126 249 536 727) |
-| The tags do not say where the paragraphs are. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The heading, the sentence after it and “1.” are one paragraph. (104 320 523 416) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | Nothing shows that the last entry is a link. (108 571 169 583) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | Nothing shows that the heading is a link. (71 279 211 297) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Nothing shows that the numbers of the references are links. (262 687 276 700) |
 | Only the look of a text says something that matters. | 1 | [adobeImplOfPDFSpec.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/adobeImplOfPDFSpec.pdf), p. 7 | Text that is struck out reads like any other. (106 691 567 713) |
 | Only the look of a text says something that matters. | 1 | [CompactedPDFSyntaxMatrix.pdf](https://github.com/pdf-association/safedocs/blob/68f730ab8c39204844112c499c5707b79878533b/CompactedSyntax/CompactedPDFSyntaxMatrix.pdf), p. 1 | Only bold says that a word is a keyword. (127 203 802 914) |
 | Only the look of a text says something that matters. | 1 | [fpki-common-cp-2501.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-common-cp-2501.pdf), p. 3 | Only lines through and under the text say what was removed and added. (72 426 542 615) |
+| The tags do not say where the paragraphs are. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The hint for the ZIP code and the text of the check box are one paragraph. (144 480 303 506) |
+| The tags do not say where the paragraphs are. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The paragraphs start and end in the middle of a sentence. (126 249 536 727) |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 10 | The inner lists are next to the items, not in them. (127 45 683 428) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The inner list is not in the item that it belongs to. (108 500 403 614) |
@@ -496,7 +495,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect upward stacked image-text paragraphs | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 133 of 144 | 299 of 364 |
+| 2027-01-01 | Detect wide vertical break before bare numbered first item in paragraph-text/several | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 134 of 144 | 299 of 364 |
+| 2027-01-01 | [Detect upward stacked image-text paragraphs](https://github.com/nullptrerror/pave-core/commit/33e23ec) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 133 of 144 | 299 of 364 |
 | 2026-12-31 | [detect two-page running headers paired with consecutive page numbers](https://github.com/nullptrerror/pave-core/commit/4914f21) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 298 of 364 |
 | 2026-12-31 | [warn when all tagged heading elements in a document are empty](https://github.com/nullptrerror/pave-core/commit/8179d0a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 297 of 364 |
 | 2026-12-31 | [skip standalone large paragraphs covered by Link annotations in heading-text/in-paragraph](https://github.com/nullptrerror/pave-core/commit/4f83590) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 7 of 70 | 132 of 144 | 297 of 364 |
