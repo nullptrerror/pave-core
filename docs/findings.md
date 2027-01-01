@@ -1334,6 +1334,16 @@ Clauses: WCAG 2.2, 2.4.4 (A); Matterhorn 19-002
 
 Clauses: Matterhorn 09-002
 
+### note-tagging
+
+**Footnote without a Note tag.** Footnotes tagged as plain paragraphs or table rows interrupt the surrounding prose or table and cannot be navigated as notes by assistive technology.
+
+- `note-tagging/untagged` is a warning: Footnote is not tagged as a Note.
+
+**Fix:** Tag each footnote as a Note (or FENote) element instead of a paragraph or table row, and link the reference to it.
+
+Clauses: ISO 32000-1:2008, Table 338; ISO 32000-2:2020, 14.8.4.7.2; WCAG 2.2, 1.3.1 (A)
+
 ### note-text
 
 **Several footnotes in one Note.** Each footnote or endnote belongs in its own Note element so assistive technology can jump to a single note and announce where it ends.

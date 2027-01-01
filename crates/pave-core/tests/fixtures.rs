@@ -3456,6 +3456,53 @@ fn combined_notes_in_one_element_are_a_warning() {
     assert_eq!(control_report.results.wcag.status, "passed");
 }
 
+#[test]
+fn untagged_footnotes_are_a_warning() {
+    let p_found = listed("note-tagging/untagged", "note-tagging-untagged");
+    assert_eq!(
+        p_found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                1,
+                "Note 1 (\"1 : Economie Sociale et Solidaire\") is tagged as P".to_string(),
+            ),
+            (
+                2,
+                "Note 1 (\"1 All references were accessed on 23 April 2026.\") is tagged as P"
+                    .to_string(),
+            ),
+        ]
+    );
+
+    let t_found = listed("note-tagging/untagged", "note-tagging-table");
+    assert_eq!(
+        t_found
+            .iter()
+            .map(|p| (
+                p["pageNumber"].as_i64().unwrap(),
+                p["context"].as_str().unwrap().to_string(),
+                p["element"]["path"].as_str().unwrap().to_string(),
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            1,
+            "2 footnotes (1 to 2) are tagged as table rows".to_string(),
+            "Document/Table".to_string(),
+        )]
+    );
+
+    assert!(
+        listed("note-tagging/untagged", "note-tagging-controls").is_empty(),
+        "valid footnote look-alikes must not emit note-tagging/untagged"
+    );
+}
+
 /// The page and the context of each place with a finding.
 fn contexts(id: &str, name: &str) -> Vec<(i64, String)> {
     let about = |place: &serde_json::Value| {

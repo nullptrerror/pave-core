@@ -7491,6 +7491,9 @@ fixtures! { place;
     "paragraph-text-question-list-controls" => "valid look-alikes for stacked questions: three stacked questions, wrapped multi-line prose with questions, and separate paragraphs per question", paragraphs::question_list_controls;
     "note-text-several" => "single Note elements holding multiple consecutive footnotes: superscript notes with a trailing blank paragraph, a multi-page Endnote spanning two pages, and plain-size punctuated notes", notes::several;
     "note-text-controls" => "valid single-note look-alikes: single note, multi-paragraph note, separated Notes, Note with explicit Lbl and sub-list, numbered sub-lists inside a note, unnumbered intro, years, and numeric prose", notes::controls;
+    "note-tagging-untagged" => "untagged footnotes tagged as plain paragraphs below matching superscript callouts: a smaller-font colon-separated note and a lower-half superscript note", notes::untagged;
+    "note-tagging-table" => "sequential footnotes tagged as consecutive table rows with a wrapped continuation row below matching superscript callouts", notes::untagged_in_table;
+    "note-tagging-controls" => "valid look-alikes for untagged footnotes: properly tagged Note, scientific unit exponent m^2, and numbered steps where neighbouring items lack superscript callouts", notes::untagged_controls;
     "decorative-text" => "decorative lines of repeated underscores and dashes, an inline underscore fill-in blank, and both inline and standalone dot leaders tagged as text", || {
         let mut d = basic();
         d.para(None, 0, 680.0, "____________________");

@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**727 of 734 judged places are right (99.0 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**737 of 744 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -197,6 +197,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `list-tagging/table-split` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
 | `note-reference/none` | 22 | 140 | 14 | 0 | 0 | 1 | 0 | 0 |
+| `note-tagging/untagged` | 12 | 23 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `note-text/several` | 14 | 38 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `off-page-content/tagged` | 2 | 2 | 1 | 0 | 0 | 7 | 0 | 0 |
 | `pagination-subtype/missing` | 20 | 407 | 10 | 0 | 0 | 0 | 0 | 0 |
@@ -294,8 +295,8 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 134 (93.1 %) | 0 | 10 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 90 (78.9 %) | 11 | 13 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 99 (86.1 %) | 5 | 11 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 91 (79.8 %) | 11 | 12 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 100 (87.0 %) | 5 | 10 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 113 (83.7 %) | 7 | 15 |
 
 On all these pages:
@@ -311,7 +312,6 @@ On all these pages:
 | The tags do not say where the paragraphs are. | 16 | 14 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
-| The tags do not say where a note starts and ends. | 3 | 1 | 0 | 2 |
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 30 | 0 | 1 |
 | The text is read in another order than a person would. | 20 | 19 | 0 | 1 |
@@ -333,6 +333,7 @@ On all these pages:
 | A link has no tag. | 4 | 4 | 0 | 0 |
 | A comment or an attached file has no tag. | 3 | 3 | 0 | 0 |
 | A link has no text. | 3 | 3 | 0 | 0 |
+| The tags do not say where a note starts and ends. | 3 | 3 | 0 | 0 |
 
 <!-- END pages -->
 
@@ -355,7 +356,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 136 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 471 of 508 | 131 of 508 |
+| All pages: any finding | 473 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -381,7 +382,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | The rows or columns of a table are not those that the page shows. | 6 | 0 | 5 | 3 |
 | A comment or an attached file has no tag. | 3 | 3 | 3 | 3 |
 | A link has no text. | 3 | 3 | 3 | 3 |
-| The tags do not say where a note starts and ends. | 3 | 1 | 1 | 1 |
+| The tags do not say where a note starts and ends. | 3 | 1 | 3 | 1 |
 | A heading has no heading tag. | 123 | 0 | 116 | 0 |
 | Empty elements stand for the space between the lines. | 48 | 0 | 48 | 0 |
 | The number or sign of an item is part of its text. | 28 | 0 | 28 | 0 |
@@ -464,8 +465,6 @@ This is the list for the next rules.
 | A list has several list tags, or a list in it is not in its item. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The inner list is not in the item that it belongs to. (108 500 403 614) |
 | A tag has another meaning than its content, or none. | 1 | [complete.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/complete.pdf), p. 5 | The page number is tagged as a quote. (306 201 310 211) |
 | A tag has another meaning than its content, or none. | 1 | [R005_consultazione_ansc.pdf](https://github.com/italia/ansc/blob/852a4564b85a45cdb5f25da24e5df4e18011d619/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf), p. 1 | The headings, the lists and the table are all in one paragraph. (10 60 832 587) |
-| The tags do not say where a note starts and ends. | 1 | [0000281.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf), p. 1 | The note is a paragraph. (36 316 168 326) |
-| The tags do not say where a note starts and ends. | 1 | [160F-2019.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/160F-2019.pdf), p. 1 | Each line of the notes is a row of the table. (42 38 525 151) |
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
 | The text is read in another order than a person would. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | All names in the box are read before all values. (1450 40 1645 420) |
@@ -493,7 +492,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Recognise upright relative font-weight steps for untagged headings | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 302 of 364 |
+| 2027-01-01 | Warn when bottom-of-page or table footnotes are tagged as plain paragraphs or table rows instead of Note/FENote (note-tagging/untagged) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 134 of 144 | 304 of 364 |
+| 2027-01-01 | [Recognise upright relative font-weight steps for untagged headings](https://github.com/nullptrerror/pave-core/commit/5633249) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 302 of 364 |
 | 2027-01-01 | [Flag symbol-legend headings and closing plain body-sized sentence headings](https://github.com/nullptrerror/pave-core/commit/588f4b7) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 301 of 364 |
 | 2027-01-01 | [Detect wide vertical break before bare numbered first item in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/2d9a8b1) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 134 of 144 | 299 of 364 |
 | 2027-01-01 | [Detect upward stacked image-text paragraphs](https://github.com/nullptrerror/pave-core/commit/33e23ec) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 133 of 144 | 299 of 364 |

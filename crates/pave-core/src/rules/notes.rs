@@ -1,12 +1,13 @@
 // Copyright 2026 Matias Miranda Noriega (NullPtrError)
 // SPDX-License-Identifier: MPL-2.0
 
-//! Note checks: `note-id` (PDF/UA), `note-label`, `note-reference`, and `note-text` (Quality).
+//! Note checks: `note-id` (PDF/UA), `note-label`, `note-reference`, `note-tagging`, and
+//! `note-text` (Quality).
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, LeafKind, PageContent};
 use crate::context::ValidationContext;
-use crate::fasthash::FastSet;
+use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, string_key, StringKey};
 use crate::rules::artifacted::text as leaf_text;
@@ -241,7 +242,7 @@ fn direct_note_parts(model: &StructureModel, note_idx: usize) -> (usize, Vec<usi
 /// descending through inline wrappers while skipping nested lists, tables, figures, and notes.
 fn leading_pieces(model: &StructureModel, p_idx: usize, pages: &[PageContent]) -> Vec<TextPiece> {
     const MAX_ELEMENTS: usize = 200;
-    const MAX_PIECES: usize = 24;
+    const MAX_PIECES: usize = 48;
     let mut out = Vec::new();
     let mut stack: Vec<(usize, usize)> = vec![(p_idx, 0)];
     let mut visited = 0usize;
@@ -304,7 +305,7 @@ fn leading_pieces(model: &StructureModel, p_idx: usize, pages: &[PageContent]) -
                             fs,
                             text,
                         });
-                        if out.len() >= MAX_PIECES || (out.len() >= 4 && alpha_seen >= 6) {
+                        if out.len() >= MAX_PIECES || (out.len() >= 4 && alpha_seen >= 24) {
                             return out;
                         }
                     }
@@ -385,11 +386,12 @@ fn parse_note_marker(pieces: &[TextPiece]) -> Option<NoteMarker> {
             break;
         }
         if idx > 0 {
+            let line_h = first_h.max(p.bounds.height());
             let vertical_dist = (p.bounds.bottom - first.bounds.bottom).abs();
-            if vertical_dist > 0.6 * first_h {
+            if vertical_dist > 0.7 * line_h {
                 break;
             }
-            if p.bounds.left - prev_right > 0.15 * first_h
+            if p.bounds.left - prev_right > 0.15 * line_h
                 && !line.ends_with(char::is_whitespace)
                 && !p.text.starts_with(char::is_whitespace)
             {
@@ -560,5 +562,660 @@ fn check_note_paragraphs(
             &["quality"],
             model.named(note_idx, place),
         );
+    }
+}
+
+/// Whether `index` or any ancestor has a role in `roles`.
+fn has_ancestor_role(model: &StructureModel, index: usize, roles: &[&str]) -> bool {
+    std::iter::once(index)
+        .chain(model.ancestors(index))
+        .any(|idx| roles.contains(&model.elements[idx].mapped.as_str()))
+}
+
+/// Parses a superscript footnote reference marker (`1`, `1)`, `(1)`, `[1]`) into `(num, delimited)`.
+fn parse_sup_ref(text: &str) -> Option<(u32, bool)> {
+    let s = trimmed(text);
+    if s.is_empty() || s.len() > 5 {
+        return None;
+    }
+    if let Some(inner) = s.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
+        return parse_note_number(inner)
+            .filter(|&n| n <= 99)
+            .map(|n| (n, true));
+    }
+    if let Some(inner) = s.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
+        return parse_note_number(inner)
+            .filter(|&n| n <= 99)
+            .map(|n| (n, true));
+    }
+    if let Some(inner) = s.strip_suffix(')') {
+        return parse_note_number(inner)
+            .filter(|&n| n <= 99)
+            .map(|n| (n, true));
+    }
+    parse_note_number(s)
+        .filter(|&n| n <= 99)
+        .map(|n| (n, false))
+}
+
+/// Whether `host` text immediately before a superscript can legitimately carry a footnote callout.
+fn is_valid_ref_host(host: &str, delimited: bool) -> bool {
+    const UNITS: &[&str] = &[
+        "m", "cm", "mm", "km", "ft", "in", "mi", "yd", "kg", "g", "mg", "ml", "l", "s", "hz", "pa",
+        "co", "no", "so", "po", "nh", "h", "o", "n", "c", "fe", "ca", "na", "mg", "al", "si", "k",
+        "cl", "br", "oh", "x", "y", "z", "r", "e", "pi",
+    ];
+    let s = host.trim_end();
+    let Some(last) = s.chars().last() else {
+        return false;
+    };
+    if delimited {
+        return last.is_alphanumeric()
+            || matches!(
+                last,
+                ')' | ']' | '.' | ',' | '%' | '"' | '\'' | '\u{201D}' | '\u{2019}' | '\u{00BB}'
+            );
+    }
+    if last.is_ascii_digit() {
+        return false;
+    }
+    if matches!(
+        last,
+        ')' | ']' | '.' | ',' | '%' | '"' | '\'' | '\u{201D}' | '\u{2019}' | '\u{00BB}'
+    ) {
+        return s.chars().any(char::is_alphabetic);
+    }
+    if !last.is_alphabetic() {
+        return false;
+    }
+    let word_start = s
+        .rfind(|c: char| !c.is_alphabetic())
+        .map_or(0, |i| i + s[i..].chars().next().map_or(1, char::len_utf8));
+    let word = &s[word_start..];
+    word.chars().count() >= 2 && !UNITS.contains(&word.to_ascii_lowercase().as_str())
+}
+
+struct SupRefInfo {
+    /// Highest (largest y in turned upright coordinates) reference bottom on the page.
+    top_y: f64,
+    host_fs: f64,
+}
+
+struct PageNoteContext {
+    usual_fs: f64,
+    refs: FastMap<u32, SupRefInfo>,
+}
+
+/// Scans a page's non-artifact text runs to compute its modal body font size and locate genuine
+/// raised smaller-font superscript footnote callouts (excluding notes, formulas, and unit powers).
+fn page_note_context(model: &StructureModel, page: &PageContent) -> PageNoteContext {
+    struct Run {
+        bounds: Bounds,
+        fs: f64,
+        text: String,
+        excluded: bool,
+    }
+
+    let mut runs: Vec<Run> = Vec::new();
+    let mut fs_counts: Vec<(i64, usize)> = Vec::new();
+    let mut owner_excluded: FastMap<usize, bool> = FastMap::default();
+
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || leaf.artifact {
+            continue;
+        }
+        let fs = effective_font_size_pt(leaf);
+        if fs <= 0.0 {
+            continue;
+        }
+        let excluded = leaf
+            .mcid_mark()
+            .and_then(|m| m.owner.as_deref())
+            .and_then(|o| model.index_of(o))
+            .is_some_and(|idx| {
+                *owner_excluded.entry(idx).or_insert_with(|| {
+                    has_ancestor_role(model, idx, &["Note", "FENote", "Formula", "Artifact"])
+                })
+            });
+        let tenths = (10.0 * fs).round() as i64;
+        for i in 0..leaf.string_count() {
+            let Some(raw) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            let text: String = leaf_text(leaf, i).collect();
+            let non_ws = text.chars().filter(|c| !c.is_whitespace()).count();
+            if non_ws == 0 {
+                continue;
+            }
+            if let Some((_, c)) = fs_counts.iter_mut().find(|(t, _)| *t == tenths) {
+                *c += non_ws;
+            } else {
+                fs_counts.push((tenths, non_ws));
+            }
+            let bounds = turned(&raw, page.rotation);
+            // Merge immediately adjacent pieces of the same size on the same baseline (e.g. "2" + ")").
+            if let Some(prev) = runs.last_mut() {
+                let same_line = (prev.bounds.bottom - bounds.bottom).abs() <= 0.25 * fs
+                    && (prev.fs - fs).abs() <= 0.5
+                    && prev.excluded == excluded
+                    && bounds.left >= prev.bounds.right - 0.25 * fs
+                    && bounds.left - prev.bounds.right <= 0.25 * fs;
+                if same_line && prev.text.len() + text.len() <= 64 {
+                    prev.bounds = union(Some(prev.bounds), bounds).unwrap_or(bounds);
+                    prev.text.push_str(&text);
+                    continue;
+                }
+            }
+            runs.push(Run {
+                bounds,
+                fs,
+                text,
+                excluded,
+            });
+        }
+    }
+
+    let usual_fs = fs_counts
+        .into_iter()
+        .max_by_key(|&(t, count)| (count, t))
+        .map_or(0.0, |(t, _)| t as f64 / 10.0);
+
+    let mut refs: FastMap<u32, SupRefInfo> = FastMap::default();
+    if runs.len() < 2 {
+        return PageNoteContext { usual_fs, refs };
+    }
+
+    for (idx, sup) in runs.iter().enumerate() {
+        if sup.excluded {
+            continue;
+        }
+        let Some((num, delimited)) = parse_sup_ref(&sup.text) else {
+            continue;
+        };
+        // Find the closest preceding/same-line host text run immediately to the left of `sup`.
+        let mut best_host: Option<(f64, &Run)> = None;
+        for (j, host) in runs.iter().enumerate() {
+            if j == idx || host.excluded || host.fs <= 0.0 || sup.fs > 0.78 * host.fs {
+                continue;
+            }
+            let h_h = host.bounds.height().max(host.fs);
+            let raised = sup.bounds.bottom >= host.bounds.bottom + 0.22 * h_h
+                && sup.bounds.top <= host.bounds.top + 0.55 * h_h;
+            if !raised {
+                continue;
+            }
+            let dx = sup.bounds.left - host.bounds.right;
+            let max_dx = if delimited {
+                3.0 * host.fs
+            } else {
+                1.3 * host.fs
+            };
+            if dx < -0.5 * host.fs || dx > max_dx {
+                continue;
+            }
+            if !is_valid_ref_host(&host.text, delimited) {
+                continue;
+            }
+            if best_host.is_none_or(|(best_dx, _)| dx.abs() < best_dx) {
+                best_host = Some((dx.abs(), host));
+            }
+        }
+        if let Some((_, host)) = best_host {
+            refs.entry(num)
+                .and_modify(|info| {
+                    info.top_y = info.top_y.max(sup.bounds.bottom);
+                    info.host_fs = info.host_fs.max(host.fs);
+                })
+                .or_insert(SupRefInfo {
+                    top_y: sup.bounds.bottom,
+                    host_fs: host.fs,
+                });
+        }
+    }
+
+    PageNoteContext { usual_fs, refs }
+}
+
+/// Marker plus prose summary extracted from a candidate untagged footnote paragraph or table row.
+struct UntaggedNoteCandidate {
+    num: u32,
+    style: MarkerStyle,
+    left: f64,
+    body_left: f64,
+    body_fs: f64,
+    preview: String,
+}
+
+/// Parses an untagged footnote marker (`1 : ...`, `1: ...`, `1) ...`, `1. ...`, `(1) ...`,
+/// `[1] ...`, or leading superscript `1 ...`) from `pieces`, requiring real prose (`>= 12`
+/// letters and `>= 2` words).
+fn parse_untagged_note(pieces: &[TextPiece]) -> Option<UntaggedNoteCandidate> {
+    let first = pieces.first()?;
+    let first_trim = trimmed(&first.text);
+    if first_trim.is_empty() {
+        return None;
+    }
+
+    // Assemble the first line across pieces (preserving spaces at gaps).
+    let mut line = String::new();
+    let mut prev_right = first.bounds.right;
+    let first_h = first.bounds.height().max(1.0);
+    for (idx, p) in pieces.iter().enumerate() {
+        if p.page != first.page {
+            break;
+        }
+        if idx > 0 {
+            let line_h = first_h.max(p.bounds.height());
+            let vertical_dist = (p.bounds.bottom - first.bounds.bottom).abs();
+            if vertical_dist > 0.7 * line_h {
+                break;
+            }
+            if p.bounds.left - prev_right > 0.15 * line_h
+                && !line.ends_with(char::is_whitespace)
+                && !p.text.starts_with(char::is_whitespace)
+            {
+                line.push(' ');
+            }
+            prev_right = prev_right.max(p.bounds.right);
+        }
+        line.push_str(&p.text);
+        if line.len() >= 100 {
+            break;
+        }
+    }
+    let all_letters = pieces
+        .iter()
+        .flat_map(|p| p.text.chars())
+        .filter(|c| c.is_alphabetic())
+        .count();
+    let all_words = line
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphabetic))
+        .count();
+    if all_letters < 12 || all_words < 2 {
+        return None;
+    }
+    let preview: String = trimmed(&line).chars().take(60).collect();
+
+    // Try standard marker first (superscript or `1.`, `1)`, `[1]`, `(1)`).
+    if let Some(m) = parse_note_marker(pieces) {
+        if m.num <= 99 {
+            let body_piece = if m.style == MarkerStyle::Super {
+                pieces.get(1).unwrap_or(first)
+            } else {
+                first
+            };
+            return Some(UntaggedNoteCandidate {
+                num: m.num,
+                style: m.style,
+                left: m.left,
+                body_left: body_piece.bounds.left,
+                body_fs: body_piece.fs,
+                preview,
+            });
+        }
+    }
+
+    // Also accept colon-separated footnote labels such as `"1 : Economie Sociale et Solidaire"` or
+    // `"1: Economie..."`.
+    let s = trimmed(&line);
+    let digit_len = s.bytes().take_while(u8::is_ascii_digit).count();
+    let num = parse_note_number(&s[..digit_len]).filter(|&n| n <= 99)?;
+    let after_digits = s[digit_len..].trim_start();
+    let after_colon = after_digits.strip_prefix(':')?;
+    if !after_colon.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let body = trimmed(after_colon);
+    let body_letters = body.chars().filter(|c| c.is_alphabetic()).count();
+    if body_letters < 10 {
+        return None;
+    }
+    Some(UntaggedNoteCandidate {
+        num,
+        style: MarkerStyle::Punct(None, b':'),
+        left: first.bounds.left,
+        body_left: first.bounds.left,
+        body_fs: first.fs,
+        preview,
+    })
+}
+
+/// Parses a two-cell footnote table row (`TD[0] = "1)"`, `TD[1] = "le certificat..."`).
+fn parse_two_cell_note_row(c0: &[TextPiece], c1: &[TextPiece]) -> Option<UntaggedNoteCandidate> {
+    let p0 = c0.first()?;
+    let p1 = c1.first()?;
+    if p0.page != p1.page {
+        return None;
+    }
+    let label_text: String = c0.iter().map(|p| p.text.as_str()).collect();
+    let label = trimmed(&label_text);
+    let (num, style) =
+        if let Some(inner) = label.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
+            (
+                parse_note_number(inner)?,
+                MarkerStyle::Punct(Some(b'('), b')'),
+            )
+        } else if let Some(inner) = label.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
+            (
+                parse_note_number(inner)?,
+                MarkerStyle::Punct(Some(b'['), b']'),
+            )
+        } else if let Some(inner) = label.strip_suffix(')') {
+            (parse_note_number(inner)?, MarkerStyle::Punct(None, b')'))
+        } else if let Some(inner) = label.strip_suffix('.') {
+            (parse_note_number(inner)?, MarkerStyle::Punct(None, b'.'))
+        } else {
+            let inner = label.strip_suffix(':')?;
+            (
+                parse_note_number(inner.trim_end())?,
+                MarkerStyle::Punct(None, b':'),
+            )
+        };
+    if num > 99 {
+        return None;
+    }
+    let body_text: String = c1.iter().map(|p| p.text.as_str()).collect();
+    let body = trimmed(&body_text);
+    let letters = body.chars().filter(|c| c.is_alphabetic()).count();
+    let words = body
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphabetic))
+        .count();
+    if letters < 12 || words < 2 {
+        return None;
+    }
+    let preview: String = format!("{label} {body}").chars().take(60).collect();
+    Some(UntaggedNoteCandidate {
+        num,
+        style,
+        left: p0.bounds.left,
+        body_left: p1.bounds.left,
+        body_fs: p1.fs,
+        preview,
+    })
+}
+
+/// Warns when footnotes paired with raised superscript references on the same page are tagged as
+/// plain paragraphs (`P`) or consecutive table rows (`TR`/`TD`) instead of `Note` / `FENote`
+/// (ISO 32000-1, Table 338; ISO 32000-2, 14.8.4.7.2; WCAG 2.2, 1.3.1).
+pub(crate) fn check_untagged_notes(
+    model: &StructureModel,
+    pages: &[PageContent],
+    collector: &mut IssueCollector,
+) {
+    let mut page_ctx: FastMap<u32, PageNoteContext> = FastMap::default();
+    for page in pages {
+        let ctx = page_note_context(model, page);
+        if !ctx.refs.is_empty() {
+            page_ctx.insert(page.page_number, ctx);
+        }
+    }
+    if page_ctx.is_empty() {
+        return;
+    }
+
+    // Track A: standalone smaller-font `P` footnotes strictly below their matching superscript callout.
+    const EXCLUDED_P_ANCESTORS: &[&str] = &[
+        "Note", "FENote", "L", "LI", "Table", "TOC", "TOCI", "H", "H1", "H2", "H3", "H4", "H5",
+        "H6", "Caption", "Formula",
+    ];
+    struct PCandidate {
+        elem: usize,
+        bounds: Bounds,
+        note: UntaggedNoteCandidate,
+        matched: bool,
+        smaller: bool,
+    }
+    let mut p_by_page: BTreeMap<u32, Vec<PCandidate>> = BTreeMap::new();
+    for idx in 0..model.elements.len() {
+        if model.elements[idx].mapped != "P" {
+            continue;
+        }
+        let Some(pg) = model.first_page(idx) else {
+            continue;
+        };
+        let Some(pctx) = page_ctx.get(&pg) else {
+            continue;
+        };
+        if has_ancestor_role(model, idx, EXCLUDED_P_ANCESTORS) {
+            continue;
+        }
+        let pieces = leading_pieces(model, idx, pages);
+        let Some(note) = parse_untagged_note(&pieces) else {
+            continue;
+        };
+        let Some(raw_bounds) = model.pages(idx).bounds_on(pg) else {
+            continue;
+        };
+        let Some(page) = page_by_number(pages, pg) else {
+            continue;
+        };
+        let t_bounds = turned(&raw_bounds, page.rotation);
+        let page_area = page
+            .crop_box
+            .or(page.media_box)
+            .map(|b| turned(&b.in_order(), page.rotation));
+        let in_lower_half = page_area.is_some_and(|a| t_bounds.top <= a.bottom + 0.52 * a.height());
+        let matched = pctx.refs.get(&note.num).is_some_and(|r| {
+            t_bounds.top < r.top_y - 2.0
+                && (note.body_fs <= 0.85 * r.host_fs
+                    || (note.style == MarkerStyle::Super && in_lower_half))
+        });
+        let smaller = pctx.usual_fs > 0.0
+            && (note.body_fs <= 0.85 * pctx.usual_fs
+                || (note.style == MarkerStyle::Super && in_lower_half));
+        p_by_page.entry(pg).or_default().push(PCandidate {
+            elem: idx,
+            bounds: raw_bounds,
+            note,
+            matched,
+            smaller,
+        });
+    }
+
+    for (pg, cands) in p_by_page {
+        for (i, c) in cands.iter().enumerate() {
+            if !c.matched || !c.smaller {
+                continue;
+            }
+            // Reject numbered lists where a neighbouring aligned paragraph carries an unmatched
+            // sequential number (`N+1` or `N-1`) with the same marker style.
+            let has_unmatched_neighbor = cands.iter().enumerate().any(|(j, other)| {
+                j != i
+                    && !other.matched
+                    && other.note.style == c.note.style
+                    && (other.note.left - c.note.left).abs() <= 24.0
+                    && (other.note.num == c.note.num + 1
+                        || c.note.num > 1 && other.note.num + 1 == c.note.num)
+            });
+            if has_unmatched_neighbor {
+                continue;
+            }
+            let context = format!(
+                "Note {} ({}) is tagged as P",
+                c.note.num,
+                quoted(&c.note.preview)
+            );
+            let place = Occurrence::at(Some(pg), Some(c.bounds))
+                .in_element(c.elem)
+                .about(context);
+            collector.add_issue(
+                "note-tagging/untagged",
+                "Footnote is not tagged as a Note",
+                "warning",
+                &["quality"],
+                model.named(c.elem, place),
+            );
+        }
+    }
+
+    // Track B: consecutive footnote rows (`>= 2` sequential notes) tagged as `TR`/`TD` rows in a
+    // `Table` strictly below matching superscript callouts on the same page.
+    for table_idx in 0..model.elements.len() {
+        if model.elements[table_idx].mapped != "Table"
+            || has_ancestor_role(model, table_idx, &["Note", "FENote"])
+        {
+            continue;
+        }
+        let mut rows: Vec<usize> = Vec::new();
+        for kid in model.kid_elements(table_idx) {
+            match model.elements[kid].mapped.as_str() {
+                "TR" => rows.push(kid),
+                "THead" | "TBody" | "TFoot" => {
+                    rows.extend(
+                        model
+                            .kid_elements(kid)
+                            .filter(|&r| model.elements[r].mapped == "TR"),
+                    );
+                }
+                _ => {}
+            }
+        }
+        if rows.len() < 2 {
+            continue;
+        }
+        struct TableRun {
+            page: u32,
+            first_num: u32,
+            last_num: u32,
+            count: usize,
+            matched_count: usize,
+            first_matched: bool,
+            last_matched: bool,
+            style: MarkerStyle,
+            label_left: f64,
+            body_left: f64,
+            body_fs: f64,
+            last_bottom: f64,
+            bounds: Option<Bounds>,
+        }
+        let mut active: Option<TableRun> = None;
+        let flush = |run: Option<TableRun>, collector: &mut IssueCollector| {
+            let Some(run) = run else { return };
+            if run.count < 2
+                || run.matched_count < 2
+                || !run.first_matched
+                || !run.last_matched
+                || run.matched_count * 5 < run.count * 3
+            {
+                return;
+            }
+            let context = format!(
+                "{} footnotes ({} to {}) are tagged as table rows",
+                run.count, run.first_num, run.last_num
+            );
+            let place = Occurrence::at(Some(run.page), run.bounds)
+                .in_element(table_idx)
+                .about(context);
+            collector.add_issue(
+                "note-tagging/untagged",
+                "Footnote is not tagged as a Note",
+                "warning",
+                &["quality"],
+                model.named(table_idx, place),
+            );
+        };
+
+        for row_idx in rows {
+            let mut non_empty_cells: Vec<(usize, Vec<TextPiece>)> = Vec::new();
+            for cell in model.kid_elements(row_idx) {
+                if !matches!(model.elements[cell].mapped.as_str(), "TD" | "TH") {
+                    continue;
+                }
+                let pieces = leading_pieces(model, cell, pages);
+                if !pieces.is_empty() {
+                    non_empty_cells.push((cell, pieces));
+                }
+            }
+            if non_empty_cells.is_empty() {
+                continue;
+            }
+            let pg = non_empty_cells[0].1[0].page;
+            let Some(pctx) = page_ctx.get(&pg) else {
+                flush(active.take(), collector);
+                continue;
+            };
+            let Some(raw_row_bounds) = model.pages(row_idx).bounds_on(pg) else {
+                continue;
+            };
+            let Some(page) = page_by_number(pages, pg) else {
+                continue;
+            };
+            let t_row = turned(&raw_row_bounds, page.rotation);
+
+            let parsed = match non_empty_cells.len() {
+                1 => parse_untagged_note(&non_empty_cells[0].1),
+                2 => parse_two_cell_note_row(&non_empty_cells[0].1, &non_empty_cells[1].1),
+                _ => None,
+            };
+
+            if let Some(note) = parsed {
+                let matched = pctx.refs.get(&note.num).is_some_and(|r| {
+                    t_row.top < r.top_y - 2.0
+                        && (note.body_fs <= 0.92 * r.host_fs
+                            || pctx.usual_fs > 0.0 && note.body_fs <= 0.92 * pctx.usual_fs)
+                });
+                let extends = active.as_ref().is_some_and(|run| {
+                    run.page == pg
+                        && note.num == run.last_num + 1
+                        && note.style == run.style
+                        && (note.left - run.label_left).abs() <= 16.0
+                        && (note.body_fs - run.body_fs).abs() <= 1.2
+                        && t_row.top <= run.last_bottom + 3.0 * note.body_fs.max(8.0)
+                });
+                if extends {
+                    if let Some(run) = active.as_mut() {
+                        run.last_num = note.num;
+                        run.count += 1;
+                        if matched {
+                            run.matched_count += 1;
+                        }
+                        run.last_matched = matched;
+                        run.last_bottom = t_row.bottom;
+                        run.bounds = union(run.bounds, raw_row_bounds);
+                    }
+                } else {
+                    flush(active.take(), collector);
+                    if matched {
+                        active = Some(TableRun {
+                            page: pg,
+                            first_num: note.num,
+                            last_num: note.num,
+                            count: 1,
+                            matched_count: 1,
+                            first_matched: true,
+                            last_matched: true,
+                            style: note.style,
+                            label_left: note.left,
+                            body_left: note.body_left,
+                            body_fs: note.body_fs,
+                            last_bottom: t_row.bottom,
+                            bounds: Some(raw_row_bounds),
+                        });
+                    }
+                }
+            } else if non_empty_cells.len() == 1 {
+                // Allow a wrapped continuation row aligned with the footnote body column.
+                let first_p = &non_empty_cells[0].1[0];
+                let is_cont = active.as_ref().is_some_and(|run| {
+                    run.page == pg
+                        && (first_p.bounds.left - run.body_left).abs() <= 12.0
+                        && (first_p.fs - run.body_fs).abs() <= 1.2
+                        && t_row.top <= run.last_bottom + 3.0 * run.body_fs.max(8.0)
+                });
+                if is_cont {
+                    if let Some(run) = active.as_mut() {
+                        run.last_bottom = t_row.bottom;
+                        run.bounds = union(run.bounds, raw_row_bounds);
+                    }
+                } else {
+                    flush(active.take(), collector);
+                }
+            } else {
+                flush(active.take(), collector);
+            }
+        }
+        flush(active.take(), collector);
     }
 }

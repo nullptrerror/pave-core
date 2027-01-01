@@ -186,6 +186,7 @@
     "note-label": "Put the number or the sign of the note into a Lbl.",
     "note-reference": "Link the number in the text to the note.",
     "note-in-paragraph": "Put the Note after the paragraph instead of into it.",
+    "note-tagging/untagged": "Tag each footnote as a Note (or FENote) element instead of a paragraph or table row, and link the reference to it.",
     "note-text/several": "Put each note in its own Note (or FENote) element.",
     "note-type/old": "Use FENote instead of Note.",
     "note-type/unknown": "Set the attribute `/NoteType` of the FENote to `Footnote` or `Endnote`.",
