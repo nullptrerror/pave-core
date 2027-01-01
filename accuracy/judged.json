@@ -30,6 +30,44 @@
         "is": "right"
       }
     ],
+    "actual-text/encoding": [
+      {
+        "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf",
+        "page": 2,
+        "bounds": [
+          90,
+          391,
+          522,
+          487
+        ],
+        "element": "Sect[2]/Default[2]",
+        "is": "right"
+      },
+      {
+        "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf",
+        "page": 4,
+        "bounds": [
+          108,
+          330,
+          300,
+          344
+        ],
+        "element": "Sect[4]/L[2]/LI[4]/LBody",
+        "is": "right"
+      },
+      {
+        "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf",
+        "page": 4,
+        "bounds": [
+          108,
+          250,
+          303,
+          264
+        ],
+        "element": "Sect[4]/L[2]/LI[7]/LBody",
+        "is": "right"
+      }
+    ],
     "actual-text/private-use": [
       {
         "file": "mozilla/pdf.js/test/pdfs/smaskdim.pdf",

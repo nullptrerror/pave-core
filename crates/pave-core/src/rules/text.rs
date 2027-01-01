@@ -45,17 +45,25 @@ struct ElementScope {
 }
 
 /// Precomputes inherited `/ActualText`, `/Alt`, `Lbl`, and unlabelled-`LBody` flags for every
-/// element in one top-down pass, and collects indices of elements with their own `/ActualText`.
-fn precompute_element_scopes(model: &StructureModel) -> (Vec<ElementScope>, Vec<usize>) {
+/// element in one top-down pass, and collects indices of elements with their own `/ActualText`
+/// or `/Alt` text overrides.
+fn precompute_element_scopes(
+    model: &StructureModel,
+) -> (Vec<ElementScope>, Vec<usize>, Vec<(usize, bool)>) {
     let n = model.elements.len();
     let mut scopes = vec![ElementScope::default(); n];
     let mut own_actual = Vec::new();
+    let mut own_override = Vec::new();
     for i in 0..n {
         let el = &model.elements[i];
         let parent = el.parent.map(|p| scopes[p]).unwrap_or_default();
         let has_own_actual = model.has_text_entry(i, b"ActualText");
+        let has_own_alt = model.has_text_entry(i, b"Alt");
         if has_own_actual {
             own_actual.push(i);
+        }
+        if has_own_actual || has_own_alt {
+            own_override.push((i, has_own_alt));
         }
         let actual_text = parent.actual_text || has_own_actual;
         let alt = parent.alt || model.has_visible_text(i, b"Alt");
@@ -81,7 +89,7 @@ fn precompute_element_scopes(model: &StructureModel) -> (Vec<ElementScope>, Vec<
             in_lbody_since_li,
         };
     }
-    (scopes, own_actual)
+    (scopes, own_actual, own_override)
 }
 
 fn owner_scope(
@@ -609,6 +617,137 @@ fn check_text_on_page<'p>(
     collector.record_passes_of("text-language", &["pdfua"], only_mapped);
 }
 
+/// Bytes in `0x80..=0x9F` where Windows-1252 punctuation/symbols decode to unrelated characters
+/// under PDFDocEncoding (ISO 32000-1, 7.9.2.2 and Annex D, Table D.2).
+/// Returns `(win1252_char, pdfdoc_char)`.
+#[inline]
+fn win1252_pdfdoc_collision(byte: u8) -> Option<(char, char)> {
+    Some(match byte {
+        0x80 => ('\u{20AC}', '\u{2022}'), // € -> •
+        0x85 => ('\u{2026}', '\u{2013}'), // … -> –
+        0x91 => ('\u{2018}', '\u{201A}'), // ‘ -> ‚
+        0x92 => ('\u{2019}', '\u{2122}'), // ’ -> ™
+        0x93 => ('\u{201C}', '\u{FB01}'), // “ -> ﬁ
+        0x94 => ('\u{201D}', '\u{FB02}'), // ” -> ﬂ
+        0x95 => ('\u{2022}', '\u{0141}'), // • -> Ł
+        0x96 => ('\u{2013}', '\u{0152}'), // – -> Œ
+        0x97 => ('\u{2014}', '\u{0160}'), // — -> Š
+        0x99 => ('\u{2122}', '\u{017D}'), // ™ -> Ž
+        _ => return None,
+    })
+}
+
+/// Checks PDFDocEncoding `/Alt` and `/ActualText` strings on visible text-bearing structure
+/// elements for Windows-1252 bytes (`0x80..=0x9F`) that decode to unrelated characters while the
+/// element's own visible page text carries the corresponding Windows-1252 character.
+fn check_actual_text_encoding(
+    model: &StructureModel,
+    pages: &[PageContent],
+    own_override: &[(usize, bool)],
+    collector: &mut IssueCollector,
+) {
+    const CAPTION: &str =
+        "Alternative or replacement text uses Windows-1252 bytes in a PDFDocEncoding string, producing wrong characters";
+    // Shared indirect string objects may be referenced by thousands of elements; cache raw slice
+    // pointers known to contain no PDFDocEncoding/Win1252 collision bytes within MAX_TEXT_BYTES.
+    let mut clean_strings: FastSet<usize> = Default::default();
+
+    for &(index, has_own_alt) in own_override {
+        let Some(dict) = model.dict(index) else {
+            continue;
+        };
+        let mut candidate: Option<(&[u8], &lopdf::Object, &[u8])> = None;
+        if has_own_alt {
+            if let Some(obj) = crate::pdf_utils::get_dict_entry(model.doc, dict, b"Alt") {
+                if let lopdf::Object::String(bytes, _) = obj {
+                    let ptr = bytes.as_ptr() as usize;
+                    if !clean_strings.contains(&ptr) {
+                        let prefix = &bytes[..bytes.len().min(crate::pdf_utils::MAX_TEXT_BYTES)];
+                        if prefix.starts_with(b"\xFE\xFF")
+                            || prefix.starts_with(b"\xEF\xBB\xBF")
+                            || !prefix
+                                .iter()
+                                .any(|&b| win1252_pdfdoc_collision(b).is_some())
+                        {
+                            clean_strings.insert(ptr);
+                        } else if model.has_visible_text(index, b"Alt") {
+                            candidate = Some((b"Alt", obj, prefix));
+                        }
+                    }
+                }
+            }
+        }
+        if candidate.is_none()
+            && model.has_text_entry(index, b"ActualText")
+            && !(has_own_alt && model.has_visible_text(index, b"Alt"))
+        {
+            if let Some(obj) = crate::pdf_utils::get_dict_entry(model.doc, dict, b"ActualText") {
+                if let lopdf::Object::String(bytes, _) = obj {
+                    let ptr = bytes.as_ptr() as usize;
+                    if !clean_strings.contains(&ptr) {
+                        let prefix = &bytes[..bytes.len().min(crate::pdf_utils::MAX_TEXT_BYTES)];
+                        if prefix.starts_with(b"\xFE\xFF")
+                            || prefix.starts_with(b"\xEF\xBB\xBF")
+                            || !prefix
+                                .iter()
+                                .any(|&b| win1252_pdfdoc_collision(b).is_some())
+                        {
+                            clean_strings.insert(ptr);
+                        } else {
+                            candidate = Some((b"ActualText", obj, prefix));
+                        }
+                    }
+                }
+            }
+        }
+        let Some((key, obj, prefix)) = candidate else {
+            continue;
+        };
+        let location = model.location(index);
+        if location.page_number.is_none() || location.bounds.is_none() {
+            continue;
+        }
+        let overridden = model.ancestors(index).any(|a| {
+            model.has_visible_text(a, b"Alt")
+                || model
+                    .text_entry(a, b"ActualText")
+                    .is_some_and(|outer| is_usable_actual_text(&outer))
+        });
+        if overridden {
+            continue;
+        }
+        let Some(decoded) = crate::pdf_utils::get_str(obj) else {
+            continue;
+        };
+        let visible = element_text(model, index, pages);
+        if visible.is_empty() {
+            continue;
+        }
+        let Some((byte, win_ch, pdfdoc_ch)) = prefix.iter().find_map(|&b| {
+            let (win_ch, pdfdoc_ch) = win1252_pdfdoc_collision(b)?;
+            (visible.contains(win_ch) && !visible.contains(pdfdoc_ch) && !decoded.contains(win_ch))
+                .then_some((b, win_ch, pdfdoc_ch))
+        }) else {
+            continue;
+        };
+        let key_name = if key == b"Alt" { "/Alt" } else { "/ActualText" };
+        let place = Occurrence {
+            context: Some(format!(
+                "In {key_name}: byte 0x{byte:02X} decodes as '{pdfdoc_ch}' (U+{:04X}) instead of '{win_ch}' (U+{:04X})",
+                pdfdoc_ch as u32, win_ch as u32
+            )),
+            ..location
+        };
+        collector.add_issue(
+            "actual-text/encoding",
+            CAPTION,
+            "warning",
+            WCAG,
+            model.named(index, place),
+        );
+    }
+}
+
 pub fn check_text(
     model: &StructureModel,
     pages: &[PageContent],
@@ -616,8 +755,9 @@ pub fn check_text(
     part: u32,
     collector: &mut IssueCollector,
 ) {
-    let (element_scopes, own_actual) = precompute_element_scopes(model);
+    let (element_scopes, own_actual, own_override) = precompute_element_scopes(model);
     check_actual_text(model, pages, &own_actual, collector);
+    check_actual_text_encoding(model, pages, &own_override, collector);
     let need_lang = !document_has_lang;
 
     #[cfg(not(target_arch = "wasm32"))]
