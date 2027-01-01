@@ -1934,72 +1934,64 @@ fn load_pages(
         let builds = Builds::default();
         let kept = Mutex::new(kept);
         let real_parser = lopdf::real_parser();
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = (0..threads)
-                .map(|_| {
-                    let queue = &queue;
-                    let builds = &builds;
-                    let kept = &kept;
-                    let room = &room;
-                    let all_fonts = &all_fonts;
-                    let reading = &reading;
-                    scope.spawn(move || {
-                        lopdf::set_real_parser(real_parser);
-                        let mut builder = PageBuilder::new(all_fonts, &reading.font_values.cmaps);
-                        let kept = || kept.lock().unwrap_or_else(|e| e.into_inner());
-                        let (lock, wake) = queue;
-                        loop {
-                            let from_first = kept().is_busy();
-                            let (page_idx, w) = {
-                                let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
-                                loop {
-                                    match q.take(from_first) {
-                                        Next::Page(page, weight) => break (page, weight),
-                                        Next::Wait => {
-                                            q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
-                                        }
-                                        Next::Done => return,
-                                    }
-                                }
-                            };
-                            let share = room.page(page_idx);
-                            let res =
-                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    let mut guard = WalkGuard {
-                                        queue,
-                                        weight: w,
-                                        released: false,
-                                    };
-                                    if !kept().keeps(page_idx) {
-                                        return PageContent::past_limit(page_idx);
-                                    }
-                                    let walked = crate::walker::walk_page(
-                                        doc,
-                                        pages,
-                                        page_idx,
-                                        reading,
-                                        Some(&share),
-                                    );
-                                    if !kept().keeps(page_idx) {
-                                        return PageContent::past_limit(page_idx);
-                                    }
-                                    let mut page = {
-                                        let _slot = builds.enter(w, budget, small_limit);
-                                        guard.release();
-                                        builder.build(doc, pages, failing, page_idx, walked, &share)
-                                    };
-                                    page.leaves.shrink_to_fit();
-                                    page
-                                }));
-                            let cost = res.as_ref().map_or(0, page_budget::cost);
-                            // The pages past a limit know it before those that wait for this one go on.
-                            let past = kept().add(page_idx, res, cost, &share);
-                            drop(past);
-                            drop(share);
+        let run_worker = || {
+            let mut builder = PageBuilder::new(&all_fonts, &reading.font_values.cmaps);
+            let kept = || kept.lock().unwrap_or_else(|e| e.into_inner());
+            let (lock, wake) = &queue;
+            loop {
+                let from_first = kept().is_busy();
+                let (page_idx, w) = {
+                    let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    loop {
+                        match q.take(from_first) {
+                            Next::Page(page, weight) => break (page, weight),
+                            Next::Wait => {
+                                q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
+                            }
+                            Next::Done => return,
                         }
+                    }
+                };
+                let share = room.page(page_idx);
+                let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let mut guard = WalkGuard {
+                        queue: &queue,
+                        weight: w,
+                        released: false,
+                    };
+                    if !kept().keeps(page_idx) {
+                        return PageContent::past_limit(page_idx);
+                    }
+                    let walked =
+                        crate::walker::walk_page(doc, pages, page_idx, &reading, Some(&share));
+                    if !kept().keeps(page_idx) {
+                        return PageContent::past_limit(page_idx);
+                    }
+                    let mut page = {
+                        let _slot = builds.enter(w, budget, small_limit);
+                        guard.release();
+                        builder.build(doc, pages, failing, page_idx, walked, &share)
+                    };
+                    page.leaves.shrink_to_fit();
+                    page
+                }));
+                let cost = res.as_ref().map_or(0, page_budget::cost);
+                // The pages past a limit know it before those that wait for this one go on.
+                let past = kept().add(page_idx, res, cost, &share);
+                drop(past);
+                drop(share);
+            }
+        };
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = (1..threads)
+                .map(|_| {
+                    scope.spawn(|| {
+                        lopdf::set_real_parser(real_parser);
+                        run_worker();
                     })
                 })
                 .collect();
+            run_worker();
             for handle in handles {
                 handle
                     .join()

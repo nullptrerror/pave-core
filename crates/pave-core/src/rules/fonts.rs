@@ -49,6 +49,7 @@ pub fn check_fonts(
     let mut seen_embedded: FastSet<Arc<str>> = FastSet::default();
     let mut seen_symbolic: FastSet<Arc<str>> = FastSet::default();
     let mut seen_type2: FastSet<Arc<str>> = FastSet::default();
+    let mut last_done_font: Option<*const str> = None;
     let mut page_ids: Option<BTreeMap<u32, ObjectId>> = None;
     for page in pages {
         for (_, leaf) in page.texts() {
@@ -58,12 +59,19 @@ pub fn check_fonts(
             let (font, font_dict): (Arc<str>, Option<&lopdf::Dictionary>) = match &leaf.font_object
             {
                 Some(id_str) => {
+                    let ptr = Arc::as_ptr(id_str);
+                    if last_done_font.is_some_and(|p| std::ptr::eq(p, ptr)) {
+                        continue;
+                    }
                     // Fast path: skip parsing ObjectId and touching lopdf/raw once a font has
                     // already completed every per-font check (99.9%+ of text leaves).
                     if seen_type2.contains(id_str)
                         && seen_symbolic.contains(id_str)
                         && (seen_embedded.contains(id_str) || invisible(leaf))
                     {
+                        if seen_embedded.contains(id_str) {
+                            last_done_font = Some(ptr);
+                        }
                         continue;
                     }
                     let dict = id_str

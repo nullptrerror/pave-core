@@ -14,6 +14,7 @@ use crate::rules::fonts::invisible;
 use crate::rules::readable::is_shown;
 use crate::rules::reading_order::is_in_a_line;
 use crate::structure_model::StructureModel;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 const QUALITY: &[&str] = &["quality"];
@@ -179,12 +180,10 @@ fn collect_strike_segments(page: &PageContent) -> Vec<StrikeSegment> {
     out
 }
 
-struct StruckGlyph {
-    leaf_idx: usize,
+struct StruckGlyph<'a> {
     block_idx: usize,
     cell: Bounds,
-    text: String,
-    text_white: bool,
+    text: Cow<'a, str>,
 }
 
 #[derive(Default)]
@@ -196,9 +195,9 @@ struct BlockHit {
 
 /// Checks tagged, non-artifact prose on upright pages for visual strikethrough lines drawn
 /// across the vertical middle of words without `/ActualText` or `/Alt` semantics.
-pub fn check_struck_text(
+pub fn check_struck_text<'a>(
     model: &StructureModel,
-    pages: &[PageContent],
+    pages: &'a [PageContent],
     collector: &mut IssueCollector,
 ) {
     if !model.has_root() || model.elements.is_empty() {
@@ -214,20 +213,116 @@ pub fn check_struck_text(
         if strikes.is_empty() {
             continue;
         }
-        let blocks = blocks.get_or_insert_with(|| element_blocks(model));
-
-        // Compute overall vertical range of strike segments to skip distant text leaves quickly.
-        let mut min_sy = f64::INFINITY;
-        let mut max_sy = f64::NEG_INFINITY;
-        for s in &strikes {
-            min_sy = min_sy.min(s.bounds.bottom);
-            max_sy = max_sy.max(s.bounds.top);
+        let max_strike_leaf = strikes.iter().map(|s| s.leaf_idx).max().unwrap_or(0);
+        if max_strike_leaf == 0 {
+            continue;
         }
 
-        let mut glyphs: Vec<StruckGlyph> = Vec::new();
-        let mut last_marks: Option<(*const [Arc<Mark>], Option<usize>)> = None;
+        // Index strikes sorted by `mid_y` so each string and glyph only probes strike segments
+        // near its vertical band instead of scanning every rule/border on the page.
+        let mut strikes_by_y: Vec<usize> = (0..strikes.len()).collect();
+        strikes_by_y.sort_unstable_by(|&a, &b| {
+            strikes[a]
+                .mid_y
+                .total_cmp(&strikes[b].mid_y)
+                .then_with(|| a.cmp(&b))
+        });
+        let min_sy = strikes[strikes_by_y[0]].mid_y;
+        let max_sy = strikes[strikes_by_y[strikes_by_y.len() - 1]].mid_y;
 
-        for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
+        let blocks = blocks.get_or_insert_with(|| element_blocks(model));
+        let mut glyphs: Vec<StruckGlyph<'a>> = Vec::new();
+        let mut strike_matches: FastMap<usize, Vec<(usize, f64, f64)>> = FastMap::default();
+        let mut last_marks: Option<(*const [Arc<Mark>], Option<usize>)> = None;
+        let mut crossing_indices: Vec<usize> = Vec::new();
+
+        let mut inspect_cell = |leaf_idx: usize,
+                                block_idx: usize,
+                                cell: Bounds,
+                                text_white: bool,
+                                cell_text: Cow<'a, str>| {
+            let h = cell.height();
+            let cw = cell.width();
+            if !(5.0..=36.0).contains(&h) || cw <= 0.0 || cell.top < min_sy || cell.bottom > max_sy
+            {
+                return;
+            }
+            let eps = 1e-9 * h.max(1.0);
+            let lo_y = cell.bottom + MIN_FRAC_Y * h - eps;
+            let hi_y = cell.bottom + MAX_FRAC_Y * h + eps;
+            let start = strikes_by_y.partition_point(|&si| strikes[si].mid_y < lo_y);
+            if start >= strikes_by_y.len() || strikes[strikes_by_y[start]].mid_y > hi_y {
+                return;
+            }
+            crossing_indices.clear();
+            for &si in &strikes_by_y[start..] {
+                let s = &strikes[si];
+                if s.mid_y > hi_y {
+                    break;
+                }
+                if s.leaf_idx <= leaf_idx {
+                    continue;
+                }
+                if is_near_white(s.rgb) && !text_white {
+                    continue;
+                }
+                if s.bounds.right <= cell.left || s.bounds.left >= cell.right {
+                    continue;
+                }
+                let frac = (s.mid_y - cell.bottom) / h;
+                if (MIN_FRAC_Y..=MAX_FRAC_Y).contains(&frac) && s.bounds.height() <= 0.22 * h {
+                    crossing_indices.push(si);
+                }
+            }
+            if crossing_indices.is_empty() {
+                return;
+            }
+            if crossing_indices.len() > 1 {
+                crossing_indices.sort_unstable();
+            }
+            // Count distinct horizontal heights crossing this glyph cell to reject hatched fills.
+            let mut heights = [0.0f64; 3];
+            let mut height_count = 0usize;
+            for &si in &crossing_indices {
+                let mid_y = strikes[si].mid_y;
+                if !heights[..height_count]
+                    .iter()
+                    .any(|&y| (y - mid_y).abs() <= 1.0)
+                {
+                    heights[height_count] = mid_y;
+                    height_count += 1;
+                    if height_count >= 3 {
+                        return;
+                    }
+                }
+            }
+            let mut cell_text = Some(cell_text);
+            let mut gi: Option<usize> = None;
+            for &si in &crossing_indices {
+                let s = &strikes[si];
+                let sw = s.bounds.width();
+                let ov_l = s.bounds.left.max(cell.left);
+                let ov_r = s.bounds.right.min(cell.right);
+                if ov_r - ov_l < 0.5 * cw.min(sw) {
+                    continue;
+                }
+                let glyph_idx = *gi.get_or_insert_with(|| {
+                    let idx = glyphs.len();
+                    glyphs.push(StruckGlyph {
+                        block_idx,
+                        cell,
+                        text: cell_text.take().unwrap_or_default(),
+                    });
+                    idx
+                });
+                strike_matches
+                    .entry(si)
+                    .or_default()
+                    .push((glyph_idx, ov_l, ov_r));
+            }
+        };
+
+        for (leaf_idx, leaf) in page.leaves[..max_strike_leaf].iter().enumerate() {
             if leaf.kind != LeafKind::Text
                 || leaf.artifact
                 || !is_shown(leaf)
@@ -256,7 +351,7 @@ pub fn check_struck_text(
             let Some(block_idx) = target else {
                 continue;
             };
-            let text_white = leaf.raw.get_rgb("fillColor").is_some_and(is_near_white);
+            let mut text_white: Option<bool> = None;
 
             for s_idx in 0..leaf.string_count() {
                 let Some(s_rect) = leaf.bounds(s_idx).map(Bounds::in_order) else {
@@ -265,6 +360,18 @@ pub fn check_struck_text(
                 if s_rect.top < min_sy || s_rect.bottom > max_sy {
                     continue;
                 }
+                // Skip the whole string if no strike segment's `mid_y` lies within its vertical span.
+                let str_start =
+                    strikes_by_y.partition_point(|&si| strikes[si].mid_y < s_rect.bottom - 1.0);
+                if str_start >= strikes_by_y.len()
+                    || strikes[strikes_by_y[str_start]].mid_y > s_rect.top + 1.0
+                {
+                    continue;
+                }
+                let is_white = *text_white.get_or_insert_with(|| {
+                    leaf.raw.get_rgb("fillColor").is_some_and(is_near_white)
+                });
+
                 let (Some(g_list), Some(c_list)) =
                     (leaf.strings.get(s_idx), leaf.glyph_rects.get(s_idx))
                 else {
@@ -279,97 +386,52 @@ pub fn check_struck_text(
                             continue;
                         }
                         let cell = raw_cell.in_order();
-                        let h = cell.height();
-                        if !(5.0..=36.0).contains(&h)
-                            || cell.width() <= 0.0
-                            || cell.top < min_sy
-                            || cell.bottom > max_sy
-                        {
-                            continue;
-                        }
-                        glyphs.push(StruckGlyph {
-                            leaf_idx,
-                            block_idx,
-                            cell,
-                            text: t.to_string(),
-                            text_white,
-                        });
+                        inspect_cell(leaf_idx, block_idx, cell, is_white, Cow::Borrowed(t));
                     }
                 } else {
-                    let piece: String = text(leaf, s_idx).collect();
-                    let trimmed = piece.trim();
                     let h = s_rect.height();
-                    if trimmed.is_empty() || !(5.0..=36.0).contains(&h) || s_rect.width() <= 0.0 {
+                    if !(5.0..=36.0).contains(&h) || s_rect.width() <= 0.0 {
                         continue;
                     }
-                    glyphs.push(StruckGlyph {
+                    let piece: String = text(leaf, s_idx).collect();
+                    let trimmed = piece.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    inspect_cell(
                         leaf_idx,
                         block_idx,
-                        cell: s_rect,
-                        text: trimmed.to_string(),
-                        text_white,
-                    });
+                        s_rect,
+                        is_white,
+                        Cow::Owned(trimmed.to_string()),
+                    );
                 }
             }
         }
-        if glyphs.is_empty() {
+        if strike_matches.is_empty() {
             continue;
         }
 
-        // Count how many distinct horizontal heights cross each glyph cell to reject hatched fills.
-        let mut strike_heights_per_glyph: Vec<Vec<f64>> = vec![Vec::new(); glyphs.len()];
-        for s in &strikes {
-            for (gi, g) in glyphs.iter().enumerate() {
-                if s.leaf_idx <= g.leaf_idx {
-                    continue;
-                }
-                if is_near_white(s.rgb) && !g.text_white {
-                    continue;
-                }
-                if s.bounds.right <= g.cell.left || s.bounds.left >= g.cell.right {
-                    continue;
-                }
-                let frac = (s.mid_y - g.cell.bottom) / g.cell.height();
-                if (MIN_FRAC_Y..=MAX_FRAC_Y).contains(&frac)
-                    && s.bounds.height() <= 0.22 * g.cell.height()
-                {
-                    let hs = &mut strike_heights_per_glyph[gi];
-                    if hs.len() < 3 && !hs.iter().any(|&y| (y - s.mid_y).abs() <= 1.0) {
-                        hs.push(s.mid_y);
-                    }
-                }
-            }
-        }
+        let mut active_strikes: Vec<usize> = strike_matches.keys().copied().collect();
+        active_strikes.sort_unstable();
 
         let mut hits: FastMap<usize, BlockHit> = FastMap::default();
         let mut hit_order: Vec<usize> = Vec::new();
+        let mut intervals: Vec<(f64, f64)> = Vec::new();
+        let mut matched: Vec<usize> = Vec::new();
 
-        for s in &strikes {
+        for si in active_strikes {
+            let s = &strikes[si];
             let sw = s.bounds.width();
-            let mut intervals: Vec<(f64, f64)> = Vec::new();
-            let mut matched: Vec<usize> = Vec::new();
+            let entries = &strike_matches[&si];
+            intervals.clear();
+            matched.clear();
             let mut min_x = f64::INFINITY;
             let mut max_x = f64::NEG_INFINITY;
             let mut max_h = 0.0f64;
 
-            for (gi, g) in glyphs.iter().enumerate() {
-                if s.leaf_idx <= g.leaf_idx || strike_heights_per_glyph[gi].len() >= 3 {
-                    continue;
-                }
-                if is_near_white(s.rgb) && !g.text_white {
-                    continue;
-                }
-                let ov_l = s.bounds.left.max(g.cell.left);
-                let ov_r = s.bounds.right.min(g.cell.right);
-                if ov_r - ov_l < 0.5 * g.cell.width().min(sw) {
-                    continue;
-                }
-                let frac = (s.mid_y - g.cell.bottom) / g.cell.height();
-                if !(MIN_FRAC_Y..=MAX_FRAC_Y).contains(&frac)
-                    || s.bounds.height() > 0.22 * g.cell.height()
-                {
-                    continue;
-                }
+            for &(gi, ov_l, ov_r) in entries {
+                let g = &glyphs[gi];
                 intervals.push((ov_l, ov_r));
                 matched.push(gi);
                 min_x = min_x.min(g.cell.left);

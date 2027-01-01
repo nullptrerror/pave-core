@@ -138,6 +138,7 @@ pub fn check_reading_order(
 /// tagged in a single `Part`/`Sect`/`Div`) where five or more small uppercase field labels across
 /// at least four distinct vertical rows are all read before any of their corresponding larger
 /// adjacent/below values (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+#[inline(never)]
 fn check_labels_before_values_reading_order(
     model: &StructureModel,
     pages: &[PageContent],
@@ -416,6 +417,7 @@ fn check_labels_before_values_reading_order(
 /// rasterized text images (not `Figure` elements) aligned in one vertical column on a single page,
 /// warning when their tag order jumps mostly from the bottom to the top (ISO 14289-1, 7.2;
 /// WCAG 2.2, 1.3.2).
+#[inline(never)]
 fn check_image_paragraphs_reading_order(
     model: &StructureModel,
     pages: &[PageContent],
@@ -645,6 +647,7 @@ fn is_diagram_identifier_page(
 /// Warns when a substantial `Figure` visually sits between two tagged headings (`H_before` above
 /// it and `H_after` below it in the same horizontal column on the same page), yet is tagged after
 /// `H_after` and its following section content (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+#[inline(never)]
 fn check_figure_between_headings(
     model: &StructureModel,
     pages: &[PageContent],
@@ -813,6 +816,7 @@ fn enclosing_row_block(model: &StructureModel, mut elem: usize) -> usize {
 /// with every other block in the row, come from a distinct semantic block element, and contain no
 /// right-to-left text. Requiring at least one rightward step alongside a strict leftward jump
 /// keeps pure right-to-left rows, two-column layouts, and sidebars between column paragraphs quiet.
+#[inline(never)]
 fn check_row_blocks_reading_order(
     model: &StructureModel,
     page: &PageContent,
@@ -913,6 +917,7 @@ fn check_row_blocks_reading_order(
 /// Checks each page for a vertical stack of at least three left-to-right body blocks tagged
 /// immediately before an adjacent column of short left-hand row labels (such as "Step 1".."Step 4")
 /// that align row-for-row with those blocks (ISO 14289-1, 7.2; WCAG 2.2, 1.3.2).
+#[inline(never)]
 fn check_paired_columns_reading_order(
     model: &StructureModel,
     page: &PageContent,
@@ -1144,6 +1149,7 @@ fn check_paired_columns_reading_order(
 /// Checks each page for an off-column multi-block sidebar or margin box that interrupts two
 /// single-line blocks sitting on the exact same visual horizontal line (ISO 14289-1, 7.2;
 /// WCAG 2.2, 1.3.2).
+#[inline(never)]
 fn check_line_interrupted_reading_order(
     model: &StructureModel,
     page: &PageContent,
@@ -1313,6 +1319,7 @@ enum CellExtract {
 /// Only flags a single-page row with at least three text-bearing cells on the same visual line
 /// when at least one adjacent pair steps left-to-right and another jumps strictly right-to-left,
 /// so pure right-to-left tables, two-column tables, and vertically wrapped rows are never flagged.
+#[inline(never)]
 fn check_table_reading_order(
     model: &StructureModel,
     pages: &[PageContent],
@@ -1637,6 +1644,7 @@ struct ListItemInfo {
 /// Requires at least three non-empty `LI` items and at least one normal downward step on the same
 /// page so pure bottom-to-top lists (already handled by `reading-order/upwards`), two-column
 /// lists, and horizontal inline lists are never flagged.
+#[inline(never)]
 fn check_list_reading_order(
     model: &StructureModel,
     pages: &[PageContent],
@@ -2009,6 +2017,7 @@ enum FormItem {
 ///    (left or directly above) with at least one other field intervening.
 /// 2. `reading-order/fields-upwards`: three or more input fields in a single column read from the
 ///    bottom to the top without intervening text.
+#[inline(never)]
 fn check_form_reading_order(
     ctx: &ValidationContext,
     model: &StructureModel,

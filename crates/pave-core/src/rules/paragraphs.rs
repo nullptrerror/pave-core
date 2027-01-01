@@ -65,6 +65,44 @@ struct Piece<'a> {
 #[derive(Clone, Copy, PartialEq)]
 struct Direction(f64, f64);
 
+/// Inline storage for a single-string line (avoiding heap allocation on the common case while
+/// keeping `Line` compact), spilling to a `Vec` when a line has 2 or more pieces.
+#[derive(Clone)]
+enum LineStrings<'a> {
+    One((bool, &'a Leaf, usize)),
+    Many(Vec<(bool, &'a Leaf, usize)>),
+}
+
+impl<'a> LineStrings<'a> {
+    #[inline]
+    fn one(item: (bool, &'a Leaf, usize)) -> Self {
+        Self::One(item)
+    }
+
+    #[inline]
+    fn push(&mut self, item: (bool, &'a Leaf, usize)) {
+        match self {
+            Self::One(first) => {
+                let first = *first;
+                *self = Self::Many(vec![first, item]);
+            }
+            Self::Many(v) => v.push(item),
+        }
+    }
+}
+
+impl<'a> std::ops::Deref for LineStrings<'a> {
+    type Target = [(bool, &'a Leaf, usize)];
+
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::One(item) => std::slice::from_ref(item),
+            Self::Many(v) => v,
+        }
+    }
+}
+
 /// Strings next to each other.
 #[derive(Clone)]
 struct Line<'a> {
@@ -77,7 +115,7 @@ struct Line<'a> {
     /// The first string after a second wide gap on the same line (3+ columns), and where it starts
     second_gap: Option<(usize, f64)>,
     /// Each string, and whether there is a gap in front of it. Few lines need their text.
-    strings: Vec<(bool, &'a Leaf, usize)>,
+    strings: LineStrings<'a>,
     /// The number of the gap between it and the end of a sentence, if it starts another one
     starts_after: Option<usize>,
 }
@@ -107,7 +145,7 @@ struct Paragraph<'a> {
     /// The first line of a second paragraph on each page that has one
     seconds: Vec<Line<'a>>,
     /// Run of consecutive aligned prose lines read strictly upwards (bottom to top)
-    upward_run: Option<UpwardRun>,
+    upward_run: Option<UpwardRun<'a>>,
     /// First detected run of 4+ consecutive aligned prose lines read strictly upwards
     upward_found: Option<(Occurrence, String)>,
     /// Active run of aligned standalone question lines on the current page
@@ -137,15 +175,14 @@ struct HangingState<'a> {
     candidate: Option<(f64, f64, Line<'a>)>,
 }
 
-struct UpwardRun {
+struct UpwardRun<'a> {
     page: usize,
     direction: Direction,
     last_bounds: Bounds,
     last_height: f64,
     union_bounds: Bounds,
     count: usize,
-    first_text: String,
-    last_text: String,
+    first_line: Line<'a>,
 }
 
 /// Consecutive aligned single-line standalone questions stacked inside one paragraph element.
@@ -204,7 +241,7 @@ impl<'a> Line<'a> {
             has_columns: piece.is_wide(piece.gap),
             after_gap: None,
             second_gap: None,
-            strings: vec![(false, piece.leaf, piece.string)],
+            strings: LineStrings::one((false, piece.leaf, piece.string)),
             starts_after: None,
         }
     }
@@ -574,8 +611,20 @@ impl<'a> Paragraph<'a> {
             self.upward_run = None;
             return;
         }
-        let txt = line.text();
-        if txt.chars().count() < 20 || words(&txt).take(3).count() < 3 {
+        // Fast zero-allocation lower bound: skip short lines without materializing `line.text()`.
+        let mut approx_chars = 0usize;
+        for &(_, leaf, s) in line.strings.iter() {
+            for part in text(leaf, s) {
+                approx_chars += part.len();
+                if approx_chars >= 20 {
+                    break;
+                }
+            }
+            if approx_chars >= 20 {
+                break;
+            }
+        }
+        if approx_chars < 20 {
             self.upward_run = None;
             return;
         }
@@ -583,15 +632,6 @@ impl<'a> Paragraph<'a> {
         let page = line.first.page;
         let dir = line.first.direction;
         let b = line.bounds;
-        let raw_bounds = line
-            .strings
-            .iter()
-            .filter_map(|&(_, leaf, s)| leaf.bounds(s).map(Bounds::in_order))
-            .fold(None, union);
-        let Some(raw_bounds) = raw_bounds else {
-            self.upward_run = None;
-            return;
-        };
         let continues = self.upward_run.as_ref().is_some_and(|run| {
             let step = b.bottom - run.last_bounds.top;
             run.page == page
@@ -601,22 +641,55 @@ impl<'a> Paragraph<'a> {
                 && step > 0.0
                 && step <= 4.0 * h
         });
+        let raw_bounds = line
+            .strings
+            .iter()
+            .filter_map(|&(_, leaf, s)| leaf.bounds(s).map(Bounds::in_order))
+            .fold(None, union);
+        let Some(raw_bounds) = raw_bounds else {
+            self.upward_run = None;
+            return;
+        };
         if continues {
+            let txt = line.text();
+            if txt.chars().count() < 20 || words(&txt).take(3).count() < 3 {
+                self.upward_run = None;
+                return;
+            }
+            // Validate first_line text lazily when the run first advances from 1 -> 2.
+            let first_ok = if self.upward_run.as_ref().is_some_and(|r| r.count == 1) {
+                let first_txt = self.upward_run.as_ref().unwrap().first_line.text();
+                first_txt.chars().count() >= 20 && words(&first_txt).take(3).count() >= 3
+            } else {
+                true
+            };
+            if !first_ok {
+                self.upward_run = Some(UpwardRun {
+                    page,
+                    direction: dir,
+                    last_bounds: b,
+                    last_height: h,
+                    union_bounds: raw_bounds,
+                    count: 1,
+                    first_line: line.clone(),
+                });
+                return;
+            }
             if let Some(run) = &mut self.upward_run {
                 run.last_bounds = b;
                 run.last_height = h;
                 run.union_bounds = union(Some(run.union_bounds), raw_bounds).unwrap_or(raw_bounds);
                 run.count += 1;
-                run.last_text = txt;
                 if run.count >= 4 {
+                    let first_text = run.first_line.text();
                     let place =
                         Occurrence::at(Some(pages[page].page_number), Some(run.union_bounds))
                             .in_element(self.element);
                     let context = format!(
                         "{} consecutive lines are read from the bottom to the top, from {} up to {}",
                         run.count,
-                        quoted(&run.first_text),
-                        quoted(&run.last_text)
+                        quoted(&first_text),
+                        quoted(&txt)
                     );
                     self.upward_found = Some((place, context));
                 }
@@ -629,8 +702,7 @@ impl<'a> Paragraph<'a> {
                 last_height: h,
                 union_bounds: raw_bounds,
                 count: 1,
-                first_text: txt.clone(),
-                last_text: txt,
+                first_line: line.clone(),
             });
         }
     }
