@@ -2679,6 +2679,8 @@ fixtures! { structure;
     "heading-text-untagged-body-controls" => "valid look-alikes for untagged-body heading fallback: same-size bold label above untagged prose, larger heading above artifacted prose, larger heading above a single untagged line, and larger heading above bold untagged lines", headings::untagged_body_in_text_controls;
     "heading-text-split-more" => "split headings across touching Div-wrapped H1 pieces, inline section numbering prefixes left in preceding paragraphs, and a large heading whose first line sits in a preceding paragraph", headings::split_more;
     "heading-text-split-controls" => "valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading", headings::split_controls;
+    "heading-text-split-part-prefix" => "same-line split headings whose left heading holds a standalone section/part designator (Part I-A, Section 2., 1.) separated by a badge/tab gap from the title in a sibling same-level heading", headings::split_part_prefix;
+    "heading-text-split-part-controls" => "valid look-alikes for same-line section-prefix split headings: sibling Part I and Part II headers, non-prefix column headers, wide-gap column headings, Part Time beside Schedule, and a unified single heading", headings::split_part_prefix_controls;
     "heading-text-split-columns" => "a heading directly above a two-column header row stays quiet while a single-column stacked split heading still triggers heading-text/split", || {
         let mut d = basic();
         let h1 = d.elem(None, "H3");

@@ -2923,6 +2923,32 @@
         "element": "Document/Article/Story[8]/H3_[1]",
         "is": "right",
         "why": "Column header \"Column B\" and its subtitle \"Social Security No. of Insured\" are split into two separate H3 elements."
+      },
+      {
+        "file": "codeforamerica/vita-min/app/lib/pdfs/f8879.pdf",
+        "page": 1,
+        "bounds": [
+          40,
+          541,
+          68,
+          553
+        ],
+        "element": "Document/Page[1]/Sect/Sect[3]/Div[1]/H2",
+        "is": "right",
+        "why": "Section heading \"Part II Taxpayer Declaration and Signature Authorization\" is split into two separate H2 elements on the same line."
+      },
+      {
+        "file": "codeforamerica/vita-min/app/lib/pdfs/f8812-TY2021.pdf",
+        "page": 2,
+        "bounds": [
+          38,
+          487,
+          77,
+          499
+        ],
+        "element": "Document/Page[2]/Sect/Sect[3]/Div[1]/H2",
+        "is": "right",
+        "why": "Section heading \"Part II-A Additional Child Tax Credit\" is split into two separate H2 elements on the same line."
       }
     ],
     "heading-text/title-level": [

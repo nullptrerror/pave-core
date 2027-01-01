@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **768**
+Total fixtures: **770**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -350,6 +350,8 @@ Total fixtures: **768**
 | `pdfs/heading-text-split-columns.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading directly above a two-column header row stays quiet while a single-column stacked split heading still triggers heading-text/split |
 | `pdfs/heading-text-split-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for split-heading checks: two-column headings, a plain word beside a heading, a mismatched-font prefix, a sentence-ending large paragraph above a heading, and body-sized text above a heading |
 | `pdfs/heading-text-split-more.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | split headings across touching Div-wrapped H1 pieces, inline section numbering prefixes left in preceding paragraphs, and a large heading whose first line sits in a preceding paragraph |
+| `pdfs/heading-text-split-part-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for same-line section-prefix split headings: sibling Part I and Part II headers, non-prefix column headers, wide-gap column headings, Part Time beside Schedule, and a unified single heading |
+| `pdfs/heading-text-split-part-prefix.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | same-line split headings whose left heading holds a standalone section/part designator (Part I-A, Section 2., 1.) separated by a badge/tab gap from the title in a sibling same-level heading |
 | `pdfs/heading-text-split.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a heading of two lines that is tagged as two level-2 headings |
 | `pdfs/heading-text-step-period-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for period-terminated step headings and sibling lists: sentence without sub-step, mismatched step number, sub-step header, and same-level sibling list |
 | `pdfs/heading-text-step-period.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headed document with a bold period-terminated step heading directly above a matching sub-step body paragraph |
