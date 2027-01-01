@@ -732,48 +732,22 @@ fn is_legend_key(text: &str) -> bool {
     after.chars().filter(|c| c.is_alphabetic()).count() >= 3
 }
 
-/// Whether `index` is a regular-weight, body-sized, single complete sentence tagged as a heading
-/// that has no subsequent prose, list, table, or figure content anywhere after it in the document
-/// (for example, a closing confirmation note before a Submit button).
-fn is_closing_sentence_heading(
+/// Summarizes the painted text style (min/max font size, whether any leaf is bold, and whether
+/// any leaf uses chromatic colour) of structure element `index` across `pages`.
+fn heading_leaf_style(
     model: &StructureModel,
     index: usize,
     pages: &[PageContent],
-    texts: &Texts,
-    text: &str,
-) -> bool {
-    let t = trimmed(text);
-    if t.chars().count() < 20
-        || t.chars().count() > 140
-        || !t.ends_with('.')
-        || t.split_whitespace().count() < 5
-        || !t.starts_with(char::is_uppercase)
-    {
-        return false;
-    }
-    // Check that no prose/table/list/heading content follows this heading in document order.
-    let has_later_content = (index + 1..model.elements.len()).any(|j| {
-        let role = model.elements[j].mapped.as_str();
-        !matches!(
-            role,
-            "Form" | "Annot" | "Link" | "Artifact" | "NonStruct" | "Div" | "Sect" | "Part" | "Art"
-        ) && !trimmed(&start_of_text(model, j, pages, 24)).is_empty()
-    });
-    if has_later_content {
-        return false;
-    }
-    // Must match plain body text (not bold, not larger than the document's usual body text).
-    let usual = &texts.usual;
-    if usual.size <= 0.0 || !usual.size.is_finite() {
-        return false;
-    }
+) -> Option<(f64, f64, bool, bool)> {
+    let mut min_pt = f64::INFINITY;
+    let mut max_pt = 0.0_f64;
+    let mut any_bold = false;
+    let mut any_chromatic = false;
     let mut any_leaf = false;
-    let mut all_plain_body = true;
     for pg in pages {
-        let Some(bounds) = model.pages(index).bounds_on(pg.page_number) else {
+        if model.pages(index).bounds_on(pg.page_number).is_none() {
             continue;
-        };
-        let _ = bounds;
+        }
         for content in &model.elements[index].content {
             let crate::structure_model::ContentRef::Mcid {
                 page: Some(pnum),
@@ -797,15 +771,122 @@ fn is_closing_sentence_heading(
                 }
                 any_leaf = true;
                 let pt = crate::rules::contrast::effective_font_size_pt(leaf);
-                let bold = crate::rules::contrast::is_bold_font(model.doc, leaf)
-                    || crate::rules::contrast::is_drawn_bold(leaf, pt);
-                if bold || pt > 1.05 * usual.size {
-                    all_plain_body = false;
+                if pt.is_finite() && pt > 0.0 {
+                    min_pt = min_pt.min(pt);
+                    max_pt = max_pt.max(pt);
+                }
+                if crate::rules::contrast::is_bold_font(model.doc, leaf)
+                    || crate::rules::contrast::is_drawn_bold(leaf, pt)
+                {
+                    any_bold = true;
+                }
+                if let Some([r, g, b]) = leaf.raw.get_rgb("fillColor") {
+                    let spread = r.max(g).max(b) - r.min(g).min(b);
+                    if spread >= 0.12 {
+                        any_chromatic = true;
+                    }
                 }
             }
         }
     }
-    any_leaf && all_plain_body
+    (any_leaf && max_pt > 0.0).then_some((min_pt, max_pt, any_bold, any_chromatic))
+}
+
+/// Whether `index` is a regular-weight, body-sized, single complete sentence tagged as a heading
+/// that has no subsequent prose, list, table, or figure content anywhere after it in the document
+/// (for example, a closing confirmation note before a Submit button, or a plain paragraph wrongly
+/// tagged as `H2`–`H6` under a larger styled heading when no `P` body text exists yet).
+fn is_closing_sentence_heading(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    texts: &Texts,
+    text: &str,
+) -> bool {
+    let t = trimmed(text);
+    let chars = t.chars().count();
+    let word_count = t.split_whitespace().count();
+    if !(16..=140).contains(&chars)
+        || !t.ends_with('.')
+        || !t.starts_with(char::is_uppercase)
+        || crate::rules::lists::starts_with_label(t)
+    {
+        return false;
+    }
+    // Check that no prose/table/list/heading content follows this heading in document order.
+    let has_later_content = (index + 1..model.elements.len()).any(|j| {
+        let role = model.elements[j].mapped.as_str();
+        !matches!(
+            role,
+            "Form" | "Annot" | "Link" | "Artifact" | "NonStruct" | "Div" | "Sect" | "Part" | "Art"
+        ) && !trimmed(&start_of_text(model, j, pages, 24)).is_empty()
+    });
+    if has_later_content {
+        return false;
+    }
+    let Some((_, max_pt, any_bold, any_chromatic)) = heading_leaf_style(model, index, pages) else {
+        return false;
+    };
+    if any_bold {
+        return false;
+    }
+    // Branch 1: document has established non-heading body prose.
+    let has_non_heading_block = texts.blocks.iter().any(|b| {
+        !matches!(
+            model.elements[b.element].mapped.as_str(),
+            "H" | "H1" | "H2" | "H3" | "H4" | "H5" | "H6"
+        )
+    });
+    let usual = &texts.usual;
+    if has_non_heading_block && usual.size > 0.0 && usual.size.is_finite() {
+        return chars >= 20 && word_count >= 5 && max_pt <= 1.05 * usual.size;
+    }
+    // Branch 2: document has no `P` body prose (e.g. a minimal document whose only paragraph was
+    // tagged as `H2`..`H6` directly under a larger styled heading). Require an unstyled dark
+    // sentence (`<= 13 pt`, `>= 4` words) below a strictly larger styled higher-level heading,
+    // and ensure other headings in the document do not also end with a full stop.
+    let own_level = match model.elements[index].mapped.as_str() {
+        "H2" => 2u8,
+        "H3" => 3,
+        "H4" => 4,
+        "H5" => 5,
+        "H6" => 6,
+        _ => return false,
+    };
+    if word_count < 4 || max_pt > 13.0 || any_chromatic {
+        return false;
+    }
+    let mut has_styled_parent_heading = false;
+    for prev in 0..index {
+        let prev_level = match model.elements[prev].mapped.as_str() {
+            "H1" => Some(1u8),
+            "H2" => Some(2),
+            "H3" => Some(3),
+            "H4" => Some(4),
+            "H5" => Some(5),
+            "H6" => Some(6),
+            _ => None,
+        };
+        let Some(pl) = prev_level else {
+            continue;
+        };
+        let prev_text = start_of_text(model, prev, pages, 4 * LONGEST + 4);
+        if trimmed(&prev_text).ends_with('.') {
+            return false;
+        }
+        if pl < own_level {
+            if let Some((_, prev_max_pt, prev_bold, prev_chromatic)) =
+                heading_leaf_style(model, prev, pages)
+            {
+                if prev_max_pt >= 1.2 * max_pt
+                    && (prev_bold || prev_chromatic || prev_max_pt >= 1.35 * max_pt)
+                {
+                    has_styled_parent_heading = true;
+                }
+            }
+        }
+    }
+    has_styled_parent_heading
 }
 
 pub(crate) fn check_heading_text(

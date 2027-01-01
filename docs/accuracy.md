@@ -11,7 +11,7 @@ The results are measured again for each pull request, with the same files and th
 | Set | Wrong files found | By a failure | Only another finding | Nothing found | Right files that pass |
 | --- | --- | --- | --- | --- | --- |
 | veraPDF corpus, PDF/UA-1 and PDF/UA-2 | **233 of 240** (97.1 %) | 233 | 6 | 1 | **181 of 195** (92.8 %) |
-| Techniques for accessible PDF | **37 of 39** (94.9 %) | 12 | 2 | 0 | **42 of 42** (100.0 %) |
+| Techniques for accessible PDF | **38 of 39** (97.4 %) | 12 | 1 | 0 | **42 of 42** (100.0 %) |
 
 <!-- END results -->
 
@@ -31,7 +31,7 @@ The first set tests rules that a program can check. The second one also has mist
 | veraPDF: the same with warnings and advice | 233 of 240 | 240 of 240 |
 | veraPDF: right files that pass | 181 of 195 | 195 of 195 |
 | Techniques: wrong files that fail for their mistake | 12 of 39 | 10 of 39 |
-| Techniques: the same with warnings and advice | 37 of 39 | 10 of 39 |
+| Techniques: the same with warnings and advice | 38 of 39 | 10 of 39 |
 | Techniques: right files that pass | 42 of 42 | 42 of 42 |
 
 <!-- END comparison -->
@@ -477,7 +477,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Warn when tagged prose is visually struck out without replacement text | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
+| 2027-01-01 | Flag plain closing sentences tagged as H2-H6 under larger styled headings without body prose | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
+| 2027-01-01 | [Warn when tagged prose is visually struck out without replacement text](https://github.com/nullptrerror/pave-core/commit/1b35623) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
 | 2027-01-01 | [Detect larger headings inside mixed containers directly above untagged regular body prose](https://github.com/nullptrerror/pave-core/commit/ae484c4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 755 of 755 | 7 of 70 | 138 of 144 | 322 of 364 |
 | 2027-01-01 | [Coalesce out-of-order single-row interlocking text runs into one heading line](https://github.com/nullptrerror/pave-core/commit/1ac9e5f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 321 of 364 |
 | 2027-01-01 | [Detect two-cell section-marker and trailing parenthetical headings in headerless layout tables](https://github.com/nullptrerror/pave-core/commit/1723c74) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 320 of 364 |
@@ -630,12 +631,11 @@ Every file below is something to solve. [Contributing](../CONTRIBUTING.md#solve-
 
 **veraPDF corpus, PDF/UA-1 and PDF/UA-2:** none.
 
-**Techniques for accessible PDF:** 2
+**Techniques for accessible PDF:** 1
 
 | File | What is wrong | Why PAVE does not know it | Help wanted |
 | --- | --- | --- | --- |
 | [UA1_Tpdf-G5_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/fundamentals/5-appropriate-semantics/G5_F03-Single-semantic-unit-of-content-inappropriately-tagged/UA1_Tpdf-G5_F03.pdf) | A paragraph around a picture that is tagged as two | `paragraph-text` looks for a sentence that goes on in the next paragraph, and here each part ends with a full stop. |  |
-| [UA1_Tpdf-H_F03.pdf](https://github.com/pdf-association/techniques-for-accessible-pdf/blob/3e31095d8aeea941eccbbb766a23369374c2e9a6/headings/H_F03-Paragraph-incorrectly-tagged-as-H2/UA1_Tpdf-H_F03.pdf) | A paragraph that is a heading | `heading-style` compares headings with each other, and not with the paragraphs. | [#226](https://github.com/nullptrerror/pave-core/issues/226) |
 
 <!-- END open files -->
 

@@ -23,7 +23,7 @@
   "G5_F06": { "wrong": "Header cells of a table that are something else", "rules": ["table-cells"] },
   "H_F01": { "wrong": "A heading that is a paragraph", "rules": ["headings"] },
   "H_F02": { "wrong": "A heading of two lines that is two headings", "rules": ["heading-text"] },
-  "H_F03": { "wrong": "A paragraph that is a heading", "rules": [] },
+  "H_F03": { "wrong": "A paragraph that is a heading", "rules": ["heading-text"] },
   "H_F04": { "wrong": "Headings in place of the header cells of a table", "rules": ["table-cells"] },
   "H_F05": { "skip": "The heading has level 1 in the published file, although its name says 3." },
   "H_F06": { "wrong": "Headings with and without a level", "rules": ["heading-style"] },
