@@ -82,6 +82,7 @@
   "figure-bbox": ["Picture without its box", "The box says where the picture is and how large. Programs need it to show the picture enlarged, or in one column on a phone."],
   "tagged-drawing": ["Drawing that is no figure", "Lines and areas have no words. If they are a chart, nobody hears it, and if they are a decoration, they are in the way."],
   "drawn-checkbox": ["Check boxes drawn as shapes without text", "A check box and its mark drawn as lines beside text are silent to screen readers, so people hear all options without knowing which one is selected."],
+  "drawn-icon": ["Icon made of stacked symbol glyphs", "A pictographic icon built from overlapping symbol characters in separate text tags is read aloud as disconnected punctuation and shapes instead of one meaningful alternative text."],
   "tagged-image": ["Picture inside of a text", "The picture is part of a paragraph and has no text of its own, so a screen reader goes past it without a word."],
   "formula-alt": ["Formula without alternative text", "The signs of a formula are read one by one, and nobody hears what is above a line or raised. With a description or MathML, a program can say it as a person would."],
   "math-tagging": ["Formula or MathML without a Formula tag", "Mathematical formulas tagged as plain text or loose MathML cannot be read accurately by assistive technology unless enclosed in a Formula element with alternative text or MathML."],

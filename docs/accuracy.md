@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**780 of 787 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**783 of 790 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -170,6 +170,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `decorative-text/leaders` | 41 | 911 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `decorative-text/rule` | 12 | 20 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `drawn-checkbox/no-alternative` | 1 | 6 | 3 | 0 | 0 | 0 | 0 | 0 |
+| `drawn-icon/stacked-glyphs` | 2 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 10 | 21 | 11 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
@@ -302,7 +303,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 139 (96.5 %) | 0 | 5 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 98 (86.0 %) | 8 | 8 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 99 (86.8 %) | 8 | 7 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 107 (93.0 %) | 2 | 6 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 124 (91.9 %) | 0 | 11 |
 
@@ -311,7 +312,7 @@ On all these pages:
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
 | A heading has no heading tag. | 123 | 106 | 10 | 7 |
-| A picture with a meaning has no text. | 25 | 18 | 0 | 7 |
+| A picture with a meaning has no text. | 25 | 19 | 0 | 6 |
 | Readers get other characters than the page shows, or none. | 19 | 16 | 0 | 3 |
 | A list has no list tags. | 7 | 5 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
@@ -441,7 +442,6 @@ This is the list for the next rules.
 | A picture with a meaning has no text. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | The plan has no alternative text. (90 248 1403 929) |
 | A picture with a meaning has no text. | 1 | [ag-energy-round-up-2017-02-24.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ag-energy-round-up-2017-02-24.pdf), p. 1 | The three charts have no alternative text, and each number in them is a part of its own. (544 21 778 577) |
 | A picture with a meaning has no text. | 1 | [bug1868759.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug1868759.pdf), p. 1 | The logo has no tag. (48 716 120 747) |
-| A picture with a meaning has no text. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | The sign is three paragraphs: “▲”, “!” and “CAUTION”. (318 525 340 550) |
 | Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
 | Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
 | Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
@@ -476,7 +476,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Warn when check boxes are drawn as shapes beside text without a form field or text alternative | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 780 of 780 | 7 of 70 | 139 of 144 | 329 of 364 |
+| 2027-01-01 | Warn when composite icons built from stacked symbol glyphs are tagged as separate text elements without a Figure | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 783 of 783 | 7 of 70 | 139 of 144 | 330 of 364 |
+| 2027-01-01 | [Warn when check boxes are drawn as shapes beside text without a form field or text alternative](https://github.com/nullptrerror/pave-core/commit/8b6e7a9) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 780 of 780 | 7 of 70 | 139 of 144 | 329 of 364 |
 | 2027-01-01 | [Warn when inline external URI links have no visual cue distinguishing them from adjacent plain text](https://github.com/nullptrerror/pave-core/commit/65b5d50) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 777 of 777 | 7 of 70 | 139 of 144 | 328 of 364 |
 | 2027-01-01 | [Warn when PDFDocEncoding /Alt or /ActualText strings contain Windows-1252 bytes producing wrong characters](https://github.com/nullptrerror/pave-core/commit/59f544e) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 768 of 768 | 7 of 70 | 139 of 144 | 327 of 364 |
 | 2027-01-01 | [Warn when an external URI link in a list has no visual cue while sibling URI links in the same list are styled](https://github.com/nullptrerror/pave-core/commit/a6386bd) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 765 of 765 | 7 of 70 | 139 of 144 | 325 of 364 |

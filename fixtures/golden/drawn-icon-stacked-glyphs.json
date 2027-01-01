@@ -1,0 +1,234 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "drawn-icon-stacked-glyphs.pdf",
+    "pages": 1,
+    "sizeBytes": 15740
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": false,
+    "durationSeconds": 0.0,
+    "errors": [
+      "Page 1: Text contrast could not be checked: the text is on a sign of a font, and its shape is not read"
+    ]
+  },
+  "results": {
+    "pdfua": {
+      "status": "passed",
+      "counts": {
+        "passed": 128,
+        "warned": 0,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "not-checked",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 78,
+        "warned": 1,
+        "failed": 0,
+        "notChecked": 2
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.1.1",
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [],
+        "notChecked": [
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.4",
+          "1.2.5",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.2",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.3",
+          "2.4.4",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.1",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.2",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 20,
+        "warned": 3,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "drawn-icon/stacked-glyphs",
+      "caption": "Icon made of stacked symbol glyphs is tagged as separate text elements without a Figure",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 13-001",
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 3,
+      "pages": {
+        "1": 3
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 70.0,
+            "bottom": 578.1,
+            "right": 88.9,
+            "top": 609.2
+          },
+          "context": "Stacked symbol \"▲\" and \"!\" with label \"CAUTION\" are tagged as separate text elements instead of a Figure",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 16
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 525.2,
+            "right": 86.4,
+            "top": 549.2
+          },
+          "context": "Stacked symbol \"○\" and \"i\" are tagged as separate text elements instead of a Figure",
+          "element": {
+            "path": "Document/P[6]",
+            "objectNumber": 20
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 435.2,
+            "right": 86.4,
+            "top": 459.2
+          },
+          "context": "Stacked symbol \"●\" and \"?\" are tagged as separate text elements instead of a Figure",
+          "element": {
+            "path": "Document/Table/TR[2]/TD[1]/P[1]",
+            "objectNumber": 28
+          }
+        }
+      ]
+    },
+    {
+      "id": "text-contrast/not-checked",
+      "caption": "Text contrast could not be checked: the text is on a sign of a font, and its shape is not read",
+      "status": "not-checked",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.3 (AA)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 76.0,
+            "bottom": 593.0,
+            "right": 82.0,
+            "top": 603.0
+          },
+          "context": "\"!\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 76.0,
+            "bottom": 443.0,
+            "right": 82.0,
+            "top": 453.0
+          },
+          "context": "\"?\""
+        }
+      ]
+    },
+    {
+      "id": "unicode-mapping/other-character",
+      "caption": "Embedded font has another character for a glyph than /ToUnicode, so the text may be read aloud wrongly",
+      "status": "warning",
+      "standards": [
+        "wcag"
+      ],
+      "references": [
+        "WCAG 2.2, 1.1.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 585.2,
+            "right": 86.4,
+            "top": 609.2
+          },
+          "context": "Font PaveBoxCID: \"\"\" is given as \"▲\", \"#\" as \"○\", \"$\" as \"●\""
+        }
+      ]
+    }
+  ]
+}

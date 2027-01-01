@@ -262,6 +262,7 @@ pub const RULES: &[(&str, &[&str])] = &[
         "drawn-checkbox",
         &["Matterhorn 13-001", "WCAG 2.2, 1.1.1 (A)"],
     ),
+    ("drawn-icon", &["Matterhorn 13-001", "WCAG 2.2, 1.1.1 (A)"]),
     (
         "drawn-text",
         &[

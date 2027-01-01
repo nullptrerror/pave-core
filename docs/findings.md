@@ -931,6 +931,16 @@ Clauses: Matterhorn 01-001; WCAG 2.2, 1.1.1 (A)
 
 Clauses: Matterhorn 13-001; WCAG 2.2, 1.1.1 (A)
 
+### drawn-icon
+
+**Icon made of stacked symbol glyphs.** A pictographic icon built from overlapping symbol characters in separate text tags is read aloud as disconnected punctuation and shapes instead of one meaningful alternative text.
+
+- `drawn-icon/stacked-glyphs` is a warning: Icon made of stacked symbol glyphs is tagged as separate text elements without a Figure.
+
+**Fix:** Tag the composite icon as a single Figure with `/Alt` describing its meaning (or mark decorative shapes as artifacts and keep only the meaningful label).
+
+Clauses: Matterhorn 13-001; WCAG 2.2, 1.1.1 (A)
+
 ### tagged-image
 
 **Picture inside of a text.** The picture is part of a paragraph and has no text of its own, so a screen reader goes past it without a word.
