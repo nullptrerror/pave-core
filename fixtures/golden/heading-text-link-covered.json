@@ -97,7 +97,7 @@
       "status": "warning",
       "counts": {
         "passed": 12,
-        "warned": 2,
+        "warned": 4,
         "failed": 0
       }
     }
@@ -187,6 +187,43 @@
             "path": "Document/P[5]",
             "objectNumber": 16
           }
+        }
+      ]
+    },
+    {
+      "id": "link-color/unstyled",
+      "caption": "Link has no visual cue distinguishing it from surrounding text",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 70.0,
+            "bottom": 586.0,
+            "right": 220.0,
+            "top": 610.0
+          },
+          "context": "No colour, underline, border or style distinguishes external link \"Visit our porta\" from adjacent plain text"
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 536.0,
+            "right": 118.0,
+            "top": 560.0
+          },
+          "context": "No colour, underline, border or style distinguishes external link \"Publi\" from adjacent plain text"
         }
       ]
     }

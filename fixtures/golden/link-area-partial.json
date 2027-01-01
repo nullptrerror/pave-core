@@ -97,7 +97,7 @@
       "status": "warning",
       "counts": {
         "passed": 8,
-        "warned": 2,
+        "warned": 3,
         "failed": 0
       }
     }
@@ -143,6 +143,37 @@
           "element": {
             "path": "Document/P[3]/Link",
             "objectNumber": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "link-color/unstyled",
+      "caption": "Link has no visual cue distinguishing it from surrounding text",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "WCAG 2.2, 1.4.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 68.0,
+            "bottom": 614.0,
+            "right": 192.0,
+            "top": 633.0
+          },
+          "context": "No colour, underline, border or style distinguishes external link \"Holiday\" from adjacent plain text",
+          "element": {
+            "path": "Document/P[2]/Link",
+            "objectNumber": 11
           }
         }
       ]

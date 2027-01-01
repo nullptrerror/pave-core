@@ -4,7 +4,7 @@
   "document": {
     "fileName": "link-color-unstyled.pdf",
     "pages": 1,
-    "sizeBytes": 10889
+    "sizeBytes": 13374
   },
   "scan": {
     "status": "completed",
@@ -15,7 +15,7 @@
     "pdfua": {
       "status": "passed",
       "counts": {
-        "passed": 141,
+        "passed": 225,
         "warned": 0,
         "failed": 0
       }
@@ -25,7 +25,7 @@
       "version": "2.2",
       "level": "AA",
       "counts": {
-        "passed": 83,
+        "passed": 139,
         "warned": 0,
         "failed": 0
       },
@@ -96,8 +96,8 @@
     "quality": {
       "status": "warning",
       "counts": {
-        "passed": 13,
-        "warned": 1,
+        "passed": 18,
+        "warned": 4,
         "failed": 0
       }
     }
@@ -113,9 +113,9 @@
       "references": [
         "WCAG 2.2, 1.4.1 (A)"
       ],
-      "occurrenceCount": 1,
+      "occurrenceCount": 4,
       "pages": {
-        "1": 1
+        "1": 4
       },
       "occurrences": [
         {
@@ -130,6 +130,48 @@
           "element": {
             "path": "Document/L/LI[4]/LBody/Link",
             "objectNumber": 29
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 136.8,
+            "bottom": 497.0,
+            "right": 244.8,
+            "top": 510.0
+          },
+          "context": "No colour, underline, border or style distinguishes external link \"policy guidance\" from adjacent plain text",
+          "element": {
+            "path": "Document/P[2]/Link",
+            "objectNumber": 32
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 100.8,
+            "bottom": 465.0,
+            "right": 223.2,
+            "top": 478.0
+          },
+          "context": "No colour, underline, border or style distinguishes external link \"XML Form Template\" from adjacent plain text",
+          "element": {
+            "path": "Document/P[3]/Link",
+            "objectNumber": 35
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 129.6,
+            "bottom": 433.0,
+            "right": 280.8,
+            "top": 446.0
+          },
+          "context": "No colour, underline, border or style distinguishes external link \"global digital health\" from adjacent plain text",
+          "element": {
+            "path": "Document/P[4]/Link",
+            "objectNumber": 38
           }
         }
       ]

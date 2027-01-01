@@ -3420,6 +3420,123 @@
         "element": "Document/Article/Story[373]/L/LI[87]/LBody/Link[1]",
         "is": "right",
         "why": "The plain-black citation prefix is wrapped in an external URI link with no visual cue, while sibling URI links in the same bibliography list are styled blue."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240101197-eng/9789240101197-eng.pdf",
+        "page": 35,
+        "bounds": [
+          169,
+          321,
+          197,
+          334
+        ],
+        "element": "Document/Article/Story[272]/Body[13]/Link[2]",
+        "is": "right",
+        "why": "\"TSS v2\" is an external URI link styled identically to the surrounding plain black prose with no colour, underline, or border."
+      },
+      {
+        "file": "CDCgov/influenza-resources/docs/epidemiology/summer-2026-influenza-surveillance-guidance-final.pdf",
+        "page": 6,
+        "bounds": [
+          271,
+          530,
+          365,
+          542
+        ],
+        "element": "Document/Sect/P[33]/Link[1]",
+        "is": "right",
+        "why": "\"Dr. Larisa Gubareva\" is an external link styled identically to the surrounding plain black sentence, while other links on the same page are blue and underlined."
+      },
+      {
+        "file": "WorldHealthOrganization/smart-trust/input/images/C.L.38.2023 (Global Digital Health Certification Network) Spanish.pdf",
+        "page": 1,
+        "bounds": [
+          69,
+          93,
+          150,
+          105
+        ],
+        "element": "Sect/Footnote/P/Link[1]",
+        "is": "right",
+        "why": "\"WHA73(28)(2020)\" in footnote 1 is an external URI link styled identically to the surrounding black footnote text with no visual cue."
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240120747-eng/9789240120747-eng.pdf",
+        "page": 4,
+        "bounds": [
+          444,
+          340,
+          536,
+          354
+        ],
+        "element": "Document/Article/Story[3]/Bodycopy[7]/Link",
+        "is": "right",
+        "why": "\"CC BY-NC-SA 3.0 IGO\" in the suggested citation is an external URI link styled identically to the adjacent black text with no visual cue."
+      },
+      {
+        "file": "WorldHealthOrganization/smart-trust/input/images/C.L.38.2023 (Global Digital Health Certification Network) Russian.pdf",
+        "page": 1,
+        "bounds": [
+          365,
+          473,
+          541,
+          487
+        ],
+        "element": "Sect/P[12]/Link[1]",
+        "is": "right",
+        "why": "The Russian strategy title in paragraph 2 is an external URI link styled identically to the surrounding plain black prose with no visual cue."
+      },
+      {
+        "file": "GSA/USSM/assets/files/downloads/fm/Financial-Business-Use-Cases-2024/FMCF-1_ FFM Functions and Activities_FY 2024 Release.pdf",
+        "page": 22,
+        "bounds": [
+          704,
+          302,
+          751,
+          316
+        ],
+        "element": ".../Table[20]/TBody/TR[2]/TD[5]/L/LI[3]/LBody/Link",
+        "is": "right",
+        "why": "\"SFFAS 7:\" inside the reference bullet is an external URI link styled identically to the surrounding black text with no visual cue."
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/Revised-American-Rescue-Plan-Assistance-Listings_10-29-2021.pdf",
+        "page": 1,
+        "bounds": [
+          175,
+          588,
+          219,
+          607
+        ],
+        "element": "Sect/P[1]/Link[3]",
+        "is": "right",
+        "why": "\"economic\" in the opening paragraph is an unstyled plain-black external URI link with no colour, underline, or border, unlike www.sam.gov directly below."
+      },
+      {
+        "file": "etalab/data_pass/public/cgus/cgu_api_declaration_cesu_v1.pdf",
+        "page": 8,
+        "bounds": [
+          69,
+          689,
+          197,
+          710
+        ],
+        "element": "Document/P[61]/Link",
+        "is": "right",
+        "why": "\"DAT-NT-009/ANSSI/SDE/NP)\" in section 5.2 is an external URI link styled identically to the surrounding plain black French prose with no visual cue."
+      },
+      {
+        "file": "italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_2-Strumenti_e_risorse_per_l_attuazionedel_Piano.pdf",
+        "page": 7,
+        "bounds": [
+          327,
+          701,
+          360,
+          716
+        ],
+        "element": "Document/P[31]/Link[1]",
+        "is": "right",
+        "why": "\"i bandi\" in the opening paragraph is an external URI link styled identically to the surrounding plain black prose with no visual cue."
       }
     ],
     "link-destination/missing": [
