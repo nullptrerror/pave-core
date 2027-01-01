@@ -5018,6 +5018,128 @@
         "why": "The `Note` has nothing but blanks, so there is no note."
       }
     ],
+    "note-tagging/untagged": [
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240093362-eng/9789240093362-eng.pdf",
+        "page": 78,
+        "bounds": [
+          58,
+          42,
+          536,
+          70
+        ],
+        "element": "Document/Article/Story[379]/Main_Table_Header",
+        "is": "right"
+      },
+      {
+        "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/486832.pdf",
+        "page": 13,
+        "bounds": [
+          72,
+          72,
+          346,
+          96
+        ],
+        "element": "Part/Sect[1]/Sect[9]/P[2]",
+        "is": "right"
+      },
+      {
+        "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf",
+        "page": 1,
+        "bounds": [
+          90,
+          225,
+          526,
+          238
+        ],
+        "element": "Sect[1]/footer",
+        "is": "right"
+      },
+      {
+        "file": "worldbank/budget-and-expenditure-documents/Papua Nueva Guinea/Execution/2018 Final Budget Outcome (1).pdf",
+        "page": 18,
+        "bounds": [
+          72,
+          75,
+          541,
+          85
+        ],
+        "element": "Part/P[258]",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/Documents/ClipPathLetterFilter-Test1.pdf",
+        "page": 23,
+        "bounds": [
+          72,
+          106,
+          325,
+          118
+        ],
+        "element": "Document/Part[2]/Part/P[391]",
+        "is": "right"
+      },
+      {
+        "file": "WorldHealthOrganization/who-iris/uploads/9789240120747-eng/9789240120747-eng.pdf",
+        "page": 60,
+        "bounds": [
+          96,
+          25,
+          274,
+          35
+        ],
+        "element": "Document/Article/Story[138]/Normal",
+        "is": "right"
+      },
+      {
+        "file": "GSA/CFO.gov/assets/files/M_23-06-Appendix-D_final.pdf",
+        "page": 11,
+        "bounds": [
+          72,
+          72,
+          510,
+          96
+        ],
+        "element": "Part[7]/Sect[7]/P[3]",
+        "is": "right"
+      },
+      {
+        "file": "openpreserve/format-corpus/jhove-errors/PDF-HUL-80/Rosen--Caring-Work.pdf",
+        "page": 9,
+        "bounds": [
+          72,
+          72,
+          538,
+          168
+        ],
+        "element": "Document/Sect[5]/P[2]",
+        "is": "right"
+      },
+      {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000281.pdf",
+        "page": 1,
+        "bounds": [
+          36,
+          316,
+          168,
+          326
+        ],
+        "element": "Document/P[2]",
+        "is": "right"
+      },
+      {
+        "file": "mozilla/pdf.js/test/pdfs/160F-2019.pdf",
+        "page": 1,
+        "bounds": [
+          42,
+          38,
+          525,
+          151
+        ],
+        "element": "Document/Workbook/Worksheet/Table",
+        "is": "right"
+      }
+    ],
     "note-text/several": [
       {
         "file": "italia/pianotriennale-ict.italia.it/assets/pdf/2017-2019/all_5-Paniere_dataset_open_data.pdf",

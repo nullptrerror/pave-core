@@ -1,0 +1,218 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "note-tagging-table.pdf",
+    "pages": 1,
+    "sizeBytes": 9293
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 98,
+        "warned": 2,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 61,
+        "warned": 2,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 4,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "table-shape/irregular-row",
+      "caption": "Table row spans a different number of columns than the rest of the table",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.5",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 42.0,
+            "bottom": 148.6,
+            "right": 354.2,
+            "top": 155.6
+          },
+          "context": "Spans 2 columns instead of 1",
+          "element": {
+            "path": "Document/Table/TR[3]",
+            "objectNumber": 14
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 42.0,
+            "bottom": 126.6,
+            "right": 345.8,
+            "top": 133.6
+          },
+          "context": "Spans 2 columns instead of 1",
+          "element": {
+            "path": "Document/Table/TR[5]",
+            "objectNumber": 19
+          }
+        }
+      ]
+    },
+    {
+      "id": "table-cells/missing",
+      "caption": "Table has no header cells or no data cells",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 15-001",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 42.0,
+            "bottom": 126.6,
+            "right": 354.2,
+            "top": 700.1
+          },
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "note-tagging/untagged",
+      "caption": "Footnote is not tagged as a Note",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "ISO 32000-1:2008, Table 338",
+        "ISO 32000-2:2020, 14.8.4.7.2",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 1,
+      "pages": {
+        "1": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 42.0,
+            "bottom": 126.6,
+            "right": 354.2,
+            "top": 155.6
+          },
+          "context": "2 footnotes (1 to 2) are tagged as table rows",
+          "element": {
+            "path": "Document/Table",
+            "objectNumber": 9
+          }
+        }
+      ]
+    }
+  ]
+}

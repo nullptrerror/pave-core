@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **720**
+Total fixtures: **723**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -400,6 +400,9 @@ Total fixtures: **720**
 | `pdfs/namespace-in-pdfua-1.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a formula in MathML in a PDF/UA-1 file: PDF 1.7 knows no namespaces, so the elements need a mapping in /RoleMap and the formula needs a text (ISO 14289-1, 7.1 and 7.7) |
 | `pdfs/namespace-types-unmapped.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | TOC, which is no type of the PDF 2.0 namespace, a type of an own namespace whose mapping ends in a type of it without a mapping, and a type of a namespace without mappings that /RoleMap maps (ISO 32000-2, 14.8.6) |
 | `pdfs/namespace-types.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF 2.0 types, a formula in MathML, and types of an own namespace that is mapped to PDF 2.0, in a file that is no PDF/UA-1 (ISO 32000-2, 14.7.4 and 14.8.6) |
+| `pdfs/note-tagging-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for untagged footnotes: properly tagged Note, scientific unit exponent m^2, and numbered steps where neighbouring items lack superscript callouts |
+| `pdfs/note-tagging-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | sequential footnotes tagged as consecutive table rows with a wrapped continuation row below matching superscript callouts |
+| `pdfs/note-tagging-untagged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | untagged footnotes tagged as plain paragraphs below matching superscript callouts: a smaller-font colon-separated note and a lower-half superscript note |
 | `pdfs/note-text-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid single-note look-alikes: single note, multi-paragraph note, separated Notes, Note with explicit Lbl and sub-list, numbered sub-lists inside a note, unnumbered intro, years, and numeric prose |
 | `pdfs/note-text-several.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | single Note elements holding multiple consecutive footnotes: superscript notes with a trailing blank paragraph, a multi-page Endnote spanning two pages, and plain-size punctuated notes |
 | `pdfs/notice-first-lines.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | pages that begin with the same first line, which is no running header: below another title on each page, and below a running header that is an artifact |

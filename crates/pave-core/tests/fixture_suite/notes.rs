@@ -256,3 +256,190 @@ pub fn controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// Untagged footnotes tagged as plain `P` elements strictly below matching raised superscript
+/// callouts on the same page:
+/// - Page 1: smaller-font colon-separated footnote (`1 : Economie Sociale et Solidaire`).
+/// - Page 2: lower-half superscript footnote (`1 All references were accessed on 23 April 2026.`).
+pub fn untagged() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 740.0, 18.0, "Registry summary");
+
+    let p1 = d.elem(None, "P");
+    d.text(p1, 0, 72.0, 680.0, 12.0, "Membership in the ESS sector");
+    let sup1 = d.elem(Some(p1), "Span");
+    d.text(sup1, 0, 275.0, 685.0, 6.0, "1");
+
+    let body = d.elem(None, "P");
+    d.text(
+        body,
+        0,
+        72.0,
+        640.0,
+        12.0,
+        "Regular registry details continue across the main body of the certificate.",
+    );
+
+    let fn1 = d.elem(None, "P");
+    d.text(
+        fn1,
+        0,
+        72.0,
+        320.0,
+        9.0,
+        "1 : Economie Sociale et Solidaire",
+    );
+
+    // Page 2: superscript footnote at the bottom of the page.
+    let p2 = d.add_page();
+    let h2 = d.elem(None, "H1");
+    d.text(h2, p2, 72.0, 740.0, 18.0, "References");
+    let sup2 = d.elem(Some(h2), "Span");
+    d.text(sup2, p2, 181.0, 748.0, 9.0, "1");
+
+    d.para(
+        None,
+        p2,
+        680.0,
+        "Main reference list paragraphs appear in the upper portion of the page.",
+    );
+    let fn2 = d.elem(None, "P");
+    let fn2_sup = d.elem(Some(fn2), "Span");
+    d.text(fn2_sup, p2, 72.0, 74.0, 6.5, "1");
+    d.text(
+        fn2,
+        p2,
+        80.0,
+        70.0,
+        10.0,
+        "All references were accessed on 23 April 2026.",
+    );
+
+    d.finish()
+}
+
+/// Sequential footnotes (`1)` and `2)`) tagged as consecutive `TR`/`TD` rows at the bottom of a
+/// `Table`, strictly below matching superscript callouts (`1)` and `2)`) in earlier rows.
+pub fn untagged_in_table() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 16.0, "Salary certificate");
+
+    let table = d.elem(None, "Table");
+    // Row 1: host text with superscript `1)`.
+    let tr1 = d.elem(Some(table), "TR");
+    let td1 = d.elem(Some(tr1), "TD");
+    d.text(td1, 0, 72.0, 690.0, 11.0, "Annual salary credits 2019");
+    d.text(td1, 0, 246.0, 694.5, 7.0, "1)");
+
+    // Row 2: host text with superscript `2)`.
+    let tr2 = d.elem(Some(table), "TR");
+    let td2 = d.elem(Some(tr2), "TD");
+    d.text(td2, 0, 72.0, 640.0, 10.0, "Gross remuneration");
+    d.text(td2, 0, 182.0, 644.0, 6.0, "2)");
+
+    // Footnote rows at the bottom of the table, including a wrapped continuation row.
+    let fn_tr1 = d.elem(Some(table), "TR");
+    let fn_l1 = d.elem(Some(fn_tr1), "TD");
+    d.text(fn_l1, 0, 42.0, 150.0, 7.0, "1)");
+    let fn_b1 = d.elem(Some(fn_tr1), "TD");
+    d.text(
+        fn_b1,
+        0,
+        56.0,
+        150.0,
+        7.0,
+        "This certificate is not used to submit employer wage extracts directly,",
+    );
+    let fn_tr1_cont = d.elem(Some(table), "TR");
+    let fn_c1 = d.elem(Some(fn_tr1_cont), "TD");
+    d.text(
+        fn_c1,
+        0,
+        56.0,
+        140.0,
+        7.0,
+        "because submission must be performed electronically.",
+    );
+
+    let fn_tr2 = d.elem(Some(table), "TR");
+    let fn_l2 = d.elem(Some(fn_tr2), "TD");
+    d.text(fn_l2, 0, 42.0, 128.0, 7.0, "2)");
+    let fn_b2 = d.elem(Some(fn_tr2), "TD");
+    d.text(
+        fn_b2,
+        0,
+        56.0,
+        128.0,
+        7.0,
+        "Report all cash and in-kind remuneration including sickness benefits.",
+    );
+
+    d.finish()
+}
+
+/// Valid look-alikes that must not emit `note-tagging/untagged`:
+/// 1. Footnote properly tagged inside a `Note` element.
+/// 2. Numbered paragraphs (`1.`, `2.`) where only `1` appeared as a superscript above.
+/// 3. Scientific unit exponent (`m` + superscript `2`) above a smaller `2. ...` paragraph.
+pub fn untagged_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let h1 = d.elem(None, "H1");
+    d.text(h1, 0, 72.0, 750.0, 18.0, "Valid footnote look-alikes");
+
+    // 1. Properly tagged Note paired with a superscript 1.
+    let p1 = d.elem(None, "P");
+    d.text(p1, 0, 72.0, 700.0, 12.0, "Tagged footnote reference");
+    let s1 = d.elem(Some(p1), "Span");
+    d.text(s1, 0, 254.0, 705.0, 6.0, "1");
+    let note = d.elem(None, "Note");
+    d.set(note, "ID", text_string("good-note-1"));
+    let np = d.elem(Some(note), "P");
+    d.text(np, 0, 72.0, 160.0, 9.0, "1 : Properly tagged footnote.");
+
+    // 2. Scientific exponent m^2 above a smaller `2. ...` paragraph.
+    let p2 = d.elem(None, "P");
+    d.text(p2, 0, 72.0, 650.0, 12.0, "Total floor area is 45 m");
+    let s2 = d.elem(Some(p2), "Span");
+    d.text(s2, 0, 246.0, 655.0, 6.0, "2");
+    let p_exp = d.elem(None, "P");
+    d.text(
+        p_exp,
+        0,
+        72.0,
+        520.0,
+        9.0,
+        "2. Secondary room dimensions are recorded separately.",
+    );
+
+    // Page 2: numbered list where only item 1 matches a superscript reference above.
+    let p2_idx = d.add_page();
+    let h2 = d.elem(None, "H1");
+    d.text(h2, p2_idx, 72.0, 750.0, 18.0, "Procedure steps");
+    let intro = d.elem(None, "P");
+    d.text(intro, p2_idx, 72.0, 700.0, 12.0, "See the standard policy");
+    let sup = d.elem(Some(intro), "Span");
+    d.text(sup, p2_idx, 239.0, 705.0, 6.0, "1");
+
+    let step1 = d.elem(None, "P");
+    d.text(
+        step1,
+        p2_idx,
+        72.0,
+        620.0,
+        9.0,
+        "1. First procedure step written in smaller print.",
+    );
+    let step2 = d.elem(None, "P");
+    d.text(
+        step2,
+        p2_idx,
+        72.0,
+        604.0,
+        9.0,
+        "2. Second procedure step with no superscript callout above.",
+    );
+
+    d.finish()
+}
