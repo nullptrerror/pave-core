@@ -3675,3 +3675,59 @@ pub fn layout_table_labelled_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// An unheaded document whose page-1 bold display title sits inside a single `P`/`Span` whose
+/// marked-content sequences jump backwards and interlock inside words on one horizontal line
+/// (for example small-caps capitals emitted before surrounding letters).
+pub fn reordered_line() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // PaveBox glyph width is 0.6 * size: at 16pt each char is 9.6pt wide.
+    // Visual line: "Park " (120..168) + "C" (168..177.6) + "lass" (177.6..216)
+    //            + "R" (216..225.6) + "oom " (225.6..264) + "A" (264..273.6) + "pp" (273.6..292.8)
+    let p = d.elem(None, "P");
+    let span = d.elem(Some(p), "Span");
+    d.text_in(span, 0, "B", 264.0, 720.0, 16.0, &pdf_str("A"));
+    d.text_in(span, 0, "B", 168.0, 720.0, 16.0, &pdf_str("C"));
+    d.text_in(span, 0, "B", 216.0, 720.0, 16.0, &pdf_str("R"));
+    d.text_in(span, 0, "B", 120.0, 720.0, 16.0, &pdf_str("Park "));
+    d.text_in(span, 0, "B", 177.6, 720.0, 16.0, &pdf_str("lass"));
+    d.text_in(span, 0, "B", 225.6, 720.0, 16.0, &pdf_str("oom "));
+    d.text_in(span, 0, "B", 273.6, 720.0, 16.0, &pdf_str("pp"));
+
+    let body = d.elem(None, "P");
+    d.text(body, 0, 72.0, 680.0, 11.0, LONG);
+    d.text(body, 0, 72.0, 664.0, 11.0, END);
+    d.finish()
+}
+
+/// Valid look-alikes for reordered single-line coalescing that must stay quiet:
+/// 1. A four-column bold header row in one `P` tagged right-to-left across wide column gaps
+///    (must not coalesce into 1 line because gaps exceed line height).
+/// 2. An out-of-order interlocking bold figure caption (`"Figure 2 Overview"`).
+/// 3. An out-of-order interlocking period-terminated bold sentence (`"Summary line."`).
+pub fn reordered_line_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // 1. Four-column bold row tagged right-to-left across wide horizontal gaps.
+    let row = d.elem(None, "P");
+    d.text_in(row, 0, "B", 420.0, 720.0, 12.0, &pdf_str("Total"));
+    d.text_in(row, 0, "B", 310.0, 720.0, 12.0, &pdf_str("Status"));
+    d.text_in(row, 0, "B", 190.0, 720.0, 12.0, &pdf_str("Region"));
+    d.text_in(row, 0, "B", 72.0, 720.0, 12.0, &pdf_str("Item"));
+
+    // 2. Interlocking out-of-order bold caption ("F" 72..79.2, "igure 2 Ove" 79.2..158.4, "rview" 158.4..194.4).
+    let cap = d.elem(None, "P");
+    d.text_in(cap, 0, "B", 158.4, 680.0, 12.0, &pdf_str("rview"));
+    d.text_in(cap, 0, "B", 72.0, 680.0, 12.0, &pdf_str("F"));
+    d.text_in(cap, 0, "B", 79.2, 680.0, 12.0, &pdf_str("igure 2 Ove"));
+
+    // 3. Period-terminated interlocking out-of-order bold sentence ("Summary line." = 72..165.6).
+    let sent = d.elem(None, "P");
+    d.text_in(sent, 0, "B", 158.4, 656.0, 12.0, &pdf_str("."));
+    d.text_in(sent, 0, "B", 72.0, 656.0, 12.0, &pdf_str("S"));
+    d.text_in(sent, 0, "B", 79.2, 656.0, 12.0, &pdf_str("ummary line"));
+
+    let body = d.elem(None, "P");
+    d.text(body, 0, 72.0, 636.0, 11.0, LONG);
+    d.text(body, 0, 72.0, 620.0, 11.0, END);
+    d.finish()
+}

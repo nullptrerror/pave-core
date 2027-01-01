@@ -11,10 +11,12 @@ use crate::models::Bounds;
 use crate::rules::artifacted::text;
 use crate::rules::contents::{contents, Contents};
 use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
-use crate::rules::reading_order::each_sequence;
+use crate::rules::paragraphs::is_from_right;
+use crate::rules::reading_order::{each_sequence, is_in_a_line};
+use crate::rules::text::page_by_number;
 use crate::rules::text_runs::neighbours;
 use crate::rules::untagged_tables::{tables, Table};
-use crate::structure_model::StructureModel;
+use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 /// How much larger than most of the text a heading is at least if it is not bold.
 pub(super) const LARGER: f64 = 1.15;
@@ -391,6 +393,7 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
             }
         }
     });
+    coalesce_reordered_single_row(model, pages, &mut lines);
     let total_chars: usize = styles.iter().map(|(_, count)| *count).sum();
     if total_chars < 200 {
         // When almost all body text sits inside layout tables (skipped by `each_sequence`),
@@ -458,6 +461,260 @@ fn lines(model: &StructureModel, pages: &[PageContent]) -> (Vec<Line>, Usual) {
             color,
         },
     )
+}
+
+/// Reconstructs visual left-to-right text and ending characters for a single-row LTR element
+/// whose marked-content sequences were tagged out of horizontal order (for example small-caps
+/// capitals emitted before the surrounding letters of the same words).
+fn collect_visual_row_text(
+    model: &StructureModel,
+    pages: &[PageContent],
+    element: usize,
+    page_num: u32,
+) -> Option<(String, usize, [char; ENDING])> {
+    let page = page_by_number(pages, page_num)?;
+    let mut pieces: Vec<(Bounds, String)> = Vec::new();
+    let mut seen: FastSet<*const usize> = FastSet::default();
+    let mut stack = vec![element];
+    while let Some(idx) = stack.pop() {
+        let el = &model.elements[idx];
+        for kid in el.kids.iter().rev() {
+            match *kid {
+                Kid::Element(child) => {
+                    let role = model.elements[child].mapped.as_str();
+                    if is_in_a_line(role) || matches!(role, "P" | "Lbl" | "LBody") {
+                        stack.push(child);
+                    }
+                }
+                Kid::Content(at) => {
+                    let Some(ContentRef::Mcid {
+                        page: Some(pg),
+                        stream,
+                        mcid,
+                        ..
+                    }) = el.content.get(at)
+                    else {
+                        continue;
+                    };
+                    if *pg != page_num {
+                        continue;
+                    }
+                    let Some(leaves) = page.sequence_leaves(*stream, *mcid) else {
+                        continue;
+                    };
+                    if leaves.is_empty() || !seen.insert(leaves.as_ptr()) {
+                        continue;
+                    }
+                    for &leaf_idx in leaves {
+                        let leaf = &page.leaves[leaf_idx];
+                        if leaf.kind != LeafKind::Text || leaf.artifact {
+                            continue;
+                        }
+                        for s in 0..leaf.string_count() {
+                            let Some(bounds) = leaf.bounds(s).map(Bounds::in_order) else {
+                                continue;
+                            };
+                            let mut chunk = String::new();
+                            if read_string(text(leaf, s), Some((&mut chunk, false))).is_some() {
+                                pieces.push((bounds, chunk));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if pieces.len() < 2 {
+        return None;
+    }
+    pieces.sort_by(|a, b| a.0.left.total_cmp(&b.0.left));
+    let mut out = String::new();
+    let mut total = 0usize;
+    let mut end = ['\0'; ENDING];
+    let mut prev: Option<Bounds> = None;
+    for (bounds, chunk) in pieces {
+        let space = match prev {
+            Some(p) => {
+                let n = neighbours(&p, &bounds)?;
+                n && !out.ends_with(char::is_whitespace) && !chunk.starts_with(char::is_whitespace)
+            }
+            None => false,
+        };
+        if space {
+            out.push(' ');
+        }
+        out.push_str(&chunk);
+        for c in chunk.chars().filter(|c| !c.is_whitespace()) {
+            end[total % ENDING] = c;
+            total += 1;
+        }
+        prev = Some(match prev {
+            Some(p) if p.right > bounds.right => Bounds::new(
+                bounds.left,
+                bounds.bottom.min(p.bottom),
+                p.right,
+                bounds.top.max(p.top),
+            ),
+            _ => bounds,
+        });
+    }
+    if total == 0 {
+        return None;
+    }
+    end.rotate_left(total % ENDING);
+    Some((out, total, end))
+}
+
+/// Coalesces contiguous `Line` runs of the same element on the same horizontal row when their
+/// marked-content sequences jump backwards and interlock inside words with no horizontal column
+/// gap, so a single visual heading line is not misclassified as multi-line or tabular (`has_gap`).
+fn coalesce_reordered_single_row(
+    model: &StructureModel,
+    pages: &[PageContent],
+    lines: &mut Vec<Line>,
+) {
+    let mut any = false;
+    let mut scan = 0usize;
+    while scan < lines.len() {
+        let mut next = scan + 1;
+        while next < lines.len() && lines[next].goes_on {
+            next += 1;
+        }
+        if next - scan >= 2 && can_coalesce_row(&lines[scan..next]) {
+            any = true;
+            break;
+        }
+        scan = next;
+    }
+    if !any {
+        return;
+    }
+    let old = std::mem::take(lines);
+    let mut rebuilt = Vec::with_capacity(old.len());
+    let mut iter = old.into_iter().peekable();
+    let mut group: Vec<Line> = Vec::new();
+    while let Some(first) = iter.next() {
+        group.clear();
+        group.push(first);
+        while iter.peek().is_some_and(|l| l.goes_on) {
+            group.push(iter.next().unwrap());
+        }
+        if group.len() >= 2 {
+            if let Some(coalesced) = try_coalesce_row(model, pages, &group) {
+                rebuilt.push(coalesced);
+                continue;
+            }
+        }
+        rebuilt.append(&mut group);
+    }
+    *lines = rebuilt;
+}
+
+fn can_coalesce_row(run: &[Line]) -> bool {
+    if run.len() < 2 {
+        return false;
+    }
+    let total_chars: usize = run.iter().map(|l| l.block.characters).sum();
+    if total_chars > LONGEST {
+        return false;
+    }
+    let first_b = run[0].block.bounds;
+    let mut band = first_b;
+    let mut min_h = first_b.height();
+    let mut has_backward = false;
+    for (idx, l) in run.iter().enumerate() {
+        let b = l.block.bounds;
+        let h = b.height();
+        if h <= 0.0 {
+            return false;
+        }
+        min_h = min_h.min(h);
+        let shared = b.top.min(first_b.top) - b.bottom.max(first_b.bottom);
+        if shared < 0.5 * h.min(first_b.height()) {
+            return false;
+        }
+        if is_from_right(&l.block.text) {
+            return false;
+        }
+        if idx > 0 && b.left + 0.5 < run[idx - 1].block.bounds.left {
+            has_backward = true;
+        }
+        band = union(Some(band), b).unwrap_or(band);
+    }
+    if !has_backward || band.height() > 1.8 * min_h {
+        return false;
+    }
+    let mut sorted: Vec<(Bounds, usize)> = run
+        .iter()
+        .enumerate()
+        .map(|(idx, l)| (l.block.bounds, idx))
+        .collect();
+    sorted.sort_by(|a, b| a.0.left.total_cmp(&b.0.left));
+    let mut max_right = sorted[0].0.right;
+    let mut max_h = sorted[0].0.height();
+    let mut interlocking = false;
+    for &(b, _) in &sorted[1..] {
+        let gap = b.left - max_right;
+        let high = max_h.max(b.height());
+        if gap > high {
+            return false;
+        }
+        if gap <= 0.15 * high {
+            interlocking = true;
+        }
+        max_right = max_right.max(b.right);
+        max_h = max_h.max(b.height());
+    }
+    interlocking
+}
+
+fn try_coalesce_row(model: &StructureModel, pages: &[PageContent], run: &[Line]) -> Option<Line> {
+    if !can_coalesce_row(run) {
+        return None;
+    }
+    let element = run[0].block.element;
+    let page = run[0].block.page;
+    let (text, characters, end) = collect_visual_row_text(model, pages, element, page)?;
+    let mut bounds = run[0].block.bounds;
+    let mut size = run[0].block.size;
+    let mut is_bold = run[0].block.is_bold;
+    let mut weight = run[0].block.weight;
+    let mut color = run[0].block.color;
+    let mut color_mixed = run[0].block.color_mixed;
+    for l in &run[1..] {
+        bounds = union(Some(bounds), l.block.bounds).unwrap_or(bounds);
+        size = size.min(l.block.size);
+        is_bold &= l.block.is_bold;
+        weight = weight.min(l.block.weight);
+        merge_color(
+            &mut color,
+            &mut color_mixed,
+            l.block.color,
+            l.block.color_mixed,
+        );
+    }
+    Some(Line {
+        block: Block {
+            element,
+            page,
+            bounds,
+            last: bounds,
+            lines: 1,
+            text,
+            characters,
+            end,
+            size,
+            is_bold,
+            weight,
+            bold_after_prefix: is_bold,
+            is_part: false,
+            has_gap: false,
+            color,
+            color_mixed,
+        },
+        goes_on: false,
+        start: (size, is_bold, weight),
+    })
 }
 
 /// The text of a document, in the order of its tags.
