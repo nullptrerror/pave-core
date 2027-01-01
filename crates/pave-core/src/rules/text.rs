@@ -842,6 +842,34 @@ pub(super) fn is_replaced(model: &StructureModel, marks: &[Arc<Mark>]) -> bool {
     marks.iter().any(|m| m.actual_text.is_some()) || mark_scope(model, marks, b"ActualText")
 }
 
+/// Whether content with these marks has non-empty `/Alt` text or sits inside a list label (`Lbl`).
+pub(super) fn is_alt_or_label(model: &StructureModel, marks: &[Arc<Mark>]) -> bool {
+    let has_mark_alt = marks
+        .iter()
+        .any(|m| m.alt.as_deref().is_some_and(|a| !a.trim().is_empty()));
+    if has_mark_alt {
+        return true;
+    }
+    marks.iter().any(|m| {
+        let Some(owner) = m
+            .owner
+            .as_deref()
+            .filter(|o| m.mcid.is_some() && model.owner_attached(o))
+        else {
+            return false;
+        };
+        if model.owner_chain_has(owner, b"Alt") {
+            return true;
+        }
+        let Some(idx) = model.index_of(owner) else {
+            return false;
+        };
+        std::iter::once(idx)
+            .chain(model.ancestors(idx))
+            .any(|i| model.elements[i].mapped == "Lbl")
+    })
+}
+
 fn mark_scope(model: &StructureModel, marks: &[Arc<Mark>], key: &[u8]) -> bool {
     marks.iter().any(|m| {
         let owned = m

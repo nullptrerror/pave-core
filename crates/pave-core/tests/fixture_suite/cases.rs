@@ -623,17 +623,26 @@ fn utf16_be(text: &str) -> Object {
 }
 
 fn add_pua_list_font(d: &mut Doc) {
-    // 1: 'A', 2: U+F0B7 (Symbol bullet), 3: U+F0A8 (diamond), 4: U+F06C (Wingdings bullet / lambda),
-    // 5: U+F020 (Symbol space), 6: ' '
-    let values = ["0041", "F0B7", "F0A8", "F06C", "F020", "0020"];
-    let mapped: String = values
+    // 1: U+F020 (blank Symbol space — GID 1 has no outline),
+    // 2: U+F0B7 (Symbol bullet), 3: U+F0A8 (diamond), 4: U+F06C (Wingdings bullet / lambda),
+    // 5: U+F020 (visible outlined glyph mapped to U+F020 — GID 5 has an outline),
+    // 6: ' ', 0x22 (GID 34 = 'A' in font::truetype): 'A'
+    let entries = [
+        (0x0001u16, "F020"),
+        (0x0002, "F0B7"),
+        (0x0003, "F0A8"),
+        (0x0004, "F06C"),
+        (0x0005, "F020"),
+        (0x0006, "0020"),
+        (0x0022, "0041"),
+    ];
+    let mapped: String = entries
         .iter()
-        .enumerate()
-        .map(|(i, v)| format!("<{:04X}> <{v}>\n", i + 1))
+        .map(|(cid, v)| format!("<{cid:04X}> <{v}>\n"))
         .collect();
     let cmap = format!(
         "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-UCS def /CMapType 2 def\n\
-         1 begincodespacerange <0000> <FFFF> endcodespacerange 6 beginbfchar\n{mapped}endbfchar endcmap\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange 7 beginbfchar\n{mapped}endbfchar endcmap\n\
          CMapName currentdict /CMap defineresource pop end end"
     );
     let to_unicode =
@@ -847,7 +856,7 @@ pub fn text_symbols_list_markers() -> Vec<u8> {
 
     // 6. Mid-sentence private-use codepoint (e.g. Symbol lambda U+F06C inside prose).
     let p_mid = d.elem(None, "P");
-    d.text_in(p_mid, 0, "C1", 72.0, 480.0, 12.0, "<00010006000400060001>");
+    d.text_in(p_mid, 0, "C1", 72.0, 480.0, 12.0, "<00220006000400060022>");
 
     d.finish()
 }
@@ -922,9 +931,47 @@ pub fn text_symbols_list_controls() -> Vec<u8> {
     let page0 = d.pages[0];
     d.set(span_empty, "Pg", Object::Reference(page0));
 
-    // 7. Trailing Symbol space U+F020 in a paragraph.
+    // 7. Trailing blank Symbol space U+F020 (GID 1 has no outline) in a paragraph.
     let p_space = d.elem(None, "P");
-    d.text_in(p_space, 0, "C1", 72.0, 500.0, 12.0, "<00010005>");
+    d.text_in(p_space, 0, "C1", 72.0, 500.0, 12.0, "<00220001>");
+
+    d.finish()
+}
+
+/// Outlined TrueType glyph mapped to U+F020 vs empty-outline U+F020 space, Lbl, ActualText, and
+/// Artifact controls.
+pub fn text_pua_outlined_f020() -> Vec<u8> {
+    let mut d = basic();
+    add_pua_list_font(&mut d);
+
+    // Positive: visible outlined glyph (GID 5) mapped to U+F020 inside body P.
+    let p_pos = d.elem(None, "P");
+    d.text_in(p_pos, 0, "C1", 72.0, 620.0, 12.0, "<00220005>");
+
+    // Control 1: blank Symbol space (GID 1 has no outline) mapped to U+F020.
+    let p_blank = d.elem(None, "P");
+    d.text_in(p_blank, 0, "C1", 72.0, 596.0, 12.0, "<00220001>");
+
+    // Control 2: outlined U+F020 inside Lbl (list marker).
+    let l = d.elem(None, "L");
+    d.set(
+        l,
+        "A",
+        dictionary! { "O" => "List", "ListNumbering" => "Disc" },
+    );
+    let li = d.elem(Some(l), "LI");
+    let lbl = d.elem(Some(li), "Lbl");
+    d.text_in(lbl, 0, "C1", 72.0, 572.0, 12.0, "<0005>");
+    let body = d.elem(Some(li), "LBody");
+    d.text(body, 0, 90.0, 572.0, 12.0, "Label item");
+
+    // Control 3: outlined U+F020 replaced by /ActualText.
+    let p_rep = d.elem(None, "P");
+    d.set(p_rep, "ActualText", text_string("A mark"));
+    d.text_in(p_rep, 0, "C1", 72.0, 548.0, 12.0, "<00220005>");
+
+    // Control 4: outlined U+F020 inside Artifact.
+    d.draw(0, "/Artifact BMC BT /C1 12 Tf 72 524 Td <0005> Tj ET EMC");
 
     d.finish()
 }
@@ -4800,6 +4847,7 @@ fixtures! { text;
     };
     "text-symbols-list-markers" => "unlabelled list markers and icons with private-use or U+FFFD /ActualText, plus private-use bullet glyphs inside unlabelled LBody elements and mid-sentence", text_symbols_list_markers;
     "text-symbols-list-controls" => "valid look-alike list markers and symbols with standard Unicode /ActualText, Lbl semantics, artifacts, empty spans, and Symbol spaces", text_symbols_list_controls;
+    "text-pua-outlined-f020" => "outlined TrueType glyph mapped to U+F020 triggers unicode-mapping/private-use while empty-outline U+F020 space, Lbl, ActualText, and Artifact controls stay quiet", text_pua_outlined_f020;
     "text-tounicode-other-letters" => "a font whose /ToUnicode maps two glyphs for fi to i, T_h to h and theta to q, and others to the right letters", || letters_of_other_glyphs(true);
     "text-tounicode-other-letters-replaced" => "a font whose /ToUnicode maps glyphs to the wrong letters, only shown where an /ActualText stands for them", || letters_of_other_glyphs(false);
     "text-tounicode-other-characters" => "a font whose /ToUnicode maps the glyph of > to A and that of 1 to a control character, others to characters that look the same, and one to a wrong character that only an /ActualText stands for", characters_of_other_glyphs;

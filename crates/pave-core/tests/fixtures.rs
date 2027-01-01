@@ -2714,6 +2714,10 @@ fn symbols_need_a_text() {
         contexts("unicode-mapping/replacement", "text-symbols-list-controls"),
         []
     );
+    assert_eq!(
+        contexts("unicode-mapping/private-use", "text-pua-outlined-f020"),
+        [(1, "Font PaveBoxCID: U+F020".to_string())]
+    );
 }
 
 #[test]

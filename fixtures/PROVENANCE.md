@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **735**
+Total fixtures: **736**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -662,6 +662,7 @@ Total fixtures: **735**
 | `pdfs/text-outside-page.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a tagged paragraph drawn above the page |
 | `pdfs/text-pdf20-standard14-firstchar-widths.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | PDF 2.0 Standard-14 Type 1 font (/Helvetica) with explicit /FirstChar 33, /Widths, and /FontDescriptor /MissingWidth 278 must honor FirstChar and MissingWidth (ISO 32000-1, Table 111) |
 | `pdfs/text-pg-not-in-document.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a structure element whose /Pg is a page that is not in the page tree |
+| `pdfs/text-pua-outlined-f020.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | outlined TrueType glyph mapped to U+F020 triggers unicode-mapping/private-use while empty-outline U+F020 space, Lbl, ActualText, and Artifact controls stay quiet |
 | `pdfs/text-symbol-differences-widths.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | untagged text in Symbol and ZapfDingbats without /Widths, with /Differences naming glyphs from their built-in encodings |
 | `pdfs/text-symbolic-tt-encoding.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | the box font flagged symbolic but with /Encoding WinAnsiEncoding |
 | `pdfs/text-symbols-list-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alike list markers and symbols with standard Unicode /ActualText, Lbl semantics, artifacts, empty spans, and Symbol spaces |
