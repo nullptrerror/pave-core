@@ -74,6 +74,9 @@ struct Outcome {
     passed: usize,
     findings: Vec<Finding>,
     wrong_codes: FastMap<u32, WrongLetters>,
+    /// Character codes whose `/ToUnicode` maps to `U+F020` (normally a blank symbol-font space)
+    /// even though the embedded TrueType glyph draws a visible outline.
+    outlined_pua_blanks: FastSet<u32>,
 }
 
 /// The codes of a font that `/ToUnicode` gives other letters than the font program.
@@ -81,6 +84,7 @@ pub struct OtherLetters {
     font: Arc<str>,
     label: String,
     codes: FastMap<u32, WrongLetters>,
+    outlined_pua_blanks: FastSet<u32>,
 }
 
 struct WrongLetters {
@@ -324,11 +328,16 @@ pub fn check_font_programs(
         for _ in 0..outcome.passed {
             collector.record_pass(UA);
         }
-        if let Some(id) = font.id.clone().filter(|_| !outcome.wrong_codes.is_empty()) {
+        if let Some(id) = font
+            .id
+            .clone()
+            .filter(|_| !outcome.wrong_codes.is_empty() || !outcome.outlined_pua_blanks.is_empty())
+        {
             other_letters.push(OtherLetters {
                 font: id,
                 label: super::fonts::font_label(doc, font.font),
                 codes: outcome.wrong_codes,
+                outlined_pua_blanks: outcome.outlined_pua_blanks,
             });
         }
         for finding in outcome.findings {
@@ -368,39 +377,84 @@ pub fn check_other_letters(
     let mut read: Vec<[Read; 2]> = fonts.iter().map(|_| Default::default()).collect();
     let by_id: FastMap<&str, usize> = fonts.iter().map(|f| &*f.font).zip(0..).collect();
     for page in pages {
-        let mut last = None;
+        let mut last: Option<(*const _, bool, Option<bool>)> = None;
         for leaf in page.leaves.iter().filter(|l| l.kind == LeafKind::Text) {
             let font = leaf.font_object.as_deref().and_then(|id| by_id.get(id));
             let Some(&font) = font.filter(|_| !leaf.artifact) else {
                 continue;
             };
-            let (codes, read) = (&fonts[font].codes, &mut read[font]);
-            if read.iter().all(|read| read.found.len() == NAMED_CODES) {
+            let (codes, outlined_blanks, read) = (
+                &fonts[font].codes,
+                &fonts[font].outlined_pua_blanks,
+                &mut read[font],
+            );
+            let want_wrong = !read.iter().all(|read| read.found.len() == NAMED_CODES);
+            let want_blank = !outlined_blanks.is_empty() && !invisible(leaf);
+            if !want_wrong && !want_blank {
                 continue;
             }
             let marks = Arc::as_ptr(&leaf.marks);
-            let is_replaced = match last {
-                Some((known, is_replaced)) if std::ptr::eq(known, marks) => is_replaced,
-                _ => super::text::is_replaced(model, &leaf.marks),
+            let (is_replaced, mut alt_or_label) = match last {
+                Some((known, is_replaced, alt_or_label)) if std::ptr::eq(known, marks) => {
+                    (is_replaced, alt_or_label)
+                }
+                _ => (super::text::is_replaced(model, &leaf.marks), None),
             };
-            last = Some((marks, is_replaced));
             if is_replaced {
+                last = Some((marks, true, alt_or_label));
                 continue;
             }
+            let skip_pua = if want_blank {
+                *alt_or_label
+                    .get_or_insert_with(|| super::text::is_alt_or_label(model, &leaf.marks))
+            } else {
+                true
+            };
+            last = Some((marks, false, alt_or_label));
             for (string, glyphs) in leaf.strings.iter().enumerate() {
-                for glyph in glyphs.unwrap_or_default() {
-                    let Some(wrong) = codes.get(&glyph.code) else {
-                        continue;
-                    };
-                    let Read { found, first } = &mut read[usize::from(wrong.is_certain)];
-                    first.get_or_insert_with(|| {
-                        Occurrence::at(Some(page.page_number), leaf.bounds(string))
-                    });
-                    let is_same =
-                        |f: &&WrongLetters| f.own == wrong.own && *f.given == *wrong.given;
-                    if found.len() < NAMED_CODES && !found.iter().any(is_same) {
-                        found.push(wrong);
+                let glyphs = glyphs.unwrap_or_default();
+                let mut hit_outlined_blank = false;
+                let mut has_other_pua = false;
+                for glyph in glyphs {
+                    if want_wrong {
+                        if let Some(wrong) = codes.get(&glyph.code) {
+                            let Read { found, first } = &mut read[usize::from(wrong.is_certain)];
+                            first.get_or_insert_with(|| {
+                                Occurrence::at(Some(page.page_number), leaf.bounds(string))
+                            });
+                            let is_same =
+                                |f: &&WrongLetters| f.own == wrong.own && *f.given == *wrong.given;
+                            if found.len() < NAMED_CODES && !found.iter().any(is_same) {
+                                found.push(wrong);
+                            }
+                        }
                     }
+                    if !skip_pua {
+                        if outlined_blanks.contains(&glyph.code) {
+                            hit_outlined_blank = true;
+                        }
+                        if glyph.text.as_deref().is_some_and(|t| {
+                            t.chars().any(|c| is_private_use(c) && c != '\u{f020}')
+                        }) {
+                            has_other_pua = true;
+                        }
+                    }
+                }
+                if hit_outlined_blank && !has_other_pua {
+                    let font_name = leaf.font["baseFontName"]
+                        .as_str()
+                        .map_or("Font without a name".to_string(), |name| {
+                            format!("Font {name}")
+                        });
+                    let place = Occurrence::at(Some(page.page_number), leaf.bounds(string))
+                        .about(format!("{font_name}: U+F020"));
+                    collector.add_issue(
+                        "unicode-mapping/private-use",
+                        "Text has a symbol without a standard meaning (private use area); if it says something, it needs a text",
+                        "warning",
+                        &["wcag"],
+                        place,
+                    );
                 }
             }
         }
@@ -937,6 +991,11 @@ impl Outcome {
             }
             // Values that say nothing have findings of their own.
             if given.is_empty() || given.chars().any(says_nothing) {
+                if given.chars().any(|c| c == '\u{f020}')
+                    && matches!(&program.program, FontProgram::TrueType(tt) if tt.has_outline(glyph))
+                {
+                    self.outlined_pua_blanks.insert(code);
+                }
                 continue;
             }
             names += usize::from(own.text.is_some());

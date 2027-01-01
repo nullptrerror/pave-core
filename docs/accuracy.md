@@ -299,7 +299,7 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 137 (95.1 %) | 0 | 7 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 93 (81.6 %) | 11 | 10 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 102 (88.7 %) | 5 | 8 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 114 (84.4 %) | 7 | 14 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 115 (85.2 %) | 7 | 13 |
 
 On all these pages:
 
@@ -307,7 +307,7 @@ On all these pages:
 | --- | --- | --- | --- | --- |
 | A heading has no heading tag. | 123 | 93 | 23 | 7 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
-| Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
+| Readers get other characters than the page shows, or none. | 19 | 14 | 0 | 5 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 3 |
 | A list has no list tags. | 7 | 5 | 0 | 2 |
@@ -358,7 +358,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 138 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 478 of 508 | 131 of 508 |
+| All pages: any finding | 479 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -373,7 +373,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A picture with a meaning has no text. | 25 | 19 | 21 | 21 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 18 | 31 | 17 |
 | A decoration is tagged as content. | 17 | 11 | 17 | 11 |
-| Readers get other characters than the page shows, or none. | 19 | 7 | 13 | 7 |
+| Readers get other characters than the page shows, or none. | 19 | 7 | 14 | 7 |
 | A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 6 | 12 | 6 |
 | A table only arranges things on the page. | 9 | 0 | 9 | 6 |
 | Text is left out for readers. | 6 | 3 | 5 | 5 |
@@ -447,7 +447,6 @@ This is the list for the next rules.
 | A picture with a meaning has no text. | 1 | [bug1868759.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/bug1868759.pdf), p. 1 | The logo has no tag. (48 716 120 747) |
 | A picture with a meaning has no text. | 1 | [usageRights.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/signatures/adbe.pkcs7.detached/usageRights.pdf), p. 2 | The sign is three paragraphs: “▲”, “!” and “CAUTION”. (318 525 340 550) |
 | Readers get other characters than the page shows, or none. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | Some letters of the title are missing or out of order. (124 662 488 688) |
-| Readers get other characters than the page shows, or none. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Two signs without a meaning in Unicode. (466 323 478 333) |
 | Readers get other characters than the page shows, or none. | 2 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”. (90 361 521 472)<br>The alternative text of an item starts with “Ł” instead of a dot. (108 99 502 155) |
 | Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
 | Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
@@ -486,7 +485,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect hanging-indent paragraph boundaries inside one paragraph element in paragraph-text/several | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 309 of 364 |
+| 2027-01-01 | Report unicode-mapping/private-use when an outlined TrueType glyph maps to U+F020 | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 310 of 364 |
+| 2027-01-01 | [Detect hanging-indent paragraph boundaries inside one paragraph element in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/b5267f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 309 of 364 |
 | 2027-01-01 | [Warn when mathematical formulas typeset in math fonts or alphanumerics are tagged as plain text](https://github.com/nullptrerror/pave-core/commit/a3f4bf4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 744 of 744 | 7 of 70 | 137 of 144 | 308 of 364 |
 | 2027-01-01 | [Scope localized XObject unread errors to their enclosing marked-content sequences](https://github.com/nullptrerror/pave-core/commit/6e28b3a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 307 of 364 |
 | 2027-01-01 | [Warn when compact field labels in a container are all read before their larger values](https://github.com/nullptrerror/pave-core/commit/3a2c9c0) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 306 of 364 |
