@@ -383,7 +383,7 @@ impl<'a> Paragraph<'a> {
     /// ending a sentence, followed by an outdented sentence-starting line whose next continuation
     /// line returns to the same hanging-indent left margin (such as bibliographies or transcript
     /// appearance entries merged in one `P` without extra vertical spacing).
-    fn record_hanging_last(&mut self) {
+    fn record_hanging_last(&mut self, next_line: Option<&Line<'a>>) {
         if self.hanging_second.is_some() || self.is_from_right {
             self.hanging = None;
             return;
@@ -428,41 +428,65 @@ impl<'a> Paragraph<'a> {
             }
         }
 
-        let mut txt: Option<String> = None;
-        let (ends, ends_sent) = if line.may_end_sentence() {
-            let t = txt.get_or_insert_with(|| line.text());
-            let es = ends_sentence(t);
-            (es && words(t).take(2).count() == 2, es)
-        } else {
-            (false, false)
+        let Some(nl) = next_line else {
+            self.hanging = None;
+            return;
         };
-        let next_candidate = self.hanging.as_ref().and_then(|state| {
-            if !state.prev_ended || ends || ends_sent {
-                return None;
+
+        let cand_geom_ok = self.hanging.as_ref().is_some_and(|state| {
+            if !state.prev_ended {
+                return false;
             }
             let dist = state.prev_bounds.bottom - b.bottom;
             let indent = state.prev_bounds.left - b.left;
-            let geom_ok = state.page == page
+            state.page == page
                 && state.direction.is_like(dir)
                 && (h - state.height).abs() <= 1.0
                 && dist > 0.0
                 && dist <= FURTHEST[1] * h
                 && indent >= 0.8 * h
                 && indent <= 6.0 * h
-                && line.first.starts_sentence();
-            if !geom_ok {
-                return None;
-            }
-            let t = txt.get_or_insert_with(|| line.text());
-            let ok = !starts_with_label(t) && words(t).take(3).count() == 3;
-            ok.then(|| {
-                (
-                    state.prev_bounds.left,
-                    state.prev_bounds.right,
-                    line.clone(),
-                )
-            })
+                && line.first.starts_sentence()
         });
+        let next_may_outdent = {
+            let nh = nl.first.height();
+            let dist = b.bottom - nl.bounds.bottom;
+            let indent = b.left - nl.bounds.left;
+            nl.first.direction.is_along_side()
+                && !nl.has_columns
+                && nl.first.page == page
+                && dir.is_like(nl.first.direction)
+                && (nh - h).abs() <= 1.0
+                && dist > 0.0
+                && dist <= FURTHEST[1] * nh
+                && indent >= 0.8 * nh
+                && indent <= 6.0 * nh
+                && nl.first.starts_sentence()
+        };
+
+        let mut txt: Option<String> = None;
+        let (ends, ends_sent) = if (cand_geom_ok || next_may_outdent) && line.may_end_sentence() {
+            let t = txt.get_or_insert_with(|| line.text());
+            let es = ends_sentence(t);
+            (es && words(t).take(2).count() == 2, es)
+        } else {
+            (false, false)
+        };
+        let next_candidate = if cand_geom_ok && !ends && !ends_sent {
+            self.hanging.as_ref().and_then(|state| {
+                let t = txt.get_or_insert_with(|| line.text());
+                let ok = !starts_with_label(t) && words(t).take(3).count() == 3;
+                ok.then(|| {
+                    (
+                        state.prev_bounds.left,
+                        state.prev_bounds.right,
+                        line.clone(),
+                    )
+                })
+            })
+        } else {
+            None
+        };
         self.hanging = Some(HangingState {
             page,
             direction: dir,
@@ -624,7 +648,7 @@ impl<'a> Paragraph<'a> {
         } else {
             self.record_question_last();
             self.record_checkbox_last(model, page_checkboxes);
-            self.record_hanging_last();
+            self.record_hanging_last(Some(&next));
         }
         let line = self.last();
         let height = next.first.height();
@@ -650,7 +674,9 @@ impl<'a> Paragraph<'a> {
     fn end_page(&mut self, model: &StructureModel, page_checkboxes: &[Vec<Bounds>]) {
         self.record_question_last();
         self.record_checkbox_last(model, page_checkboxes);
-        self.record_hanging_last();
+        if self.hanging.as_ref().is_some_and(|s| s.candidate.is_some()) {
+            self.record_hanging_last(None);
+        }
         let is_second = |line: &&Line| {
             let Some(at) = line.starts_after.filter(|_| !line.has_columns) else {
                 return false;
@@ -1088,30 +1114,57 @@ impl Direction {
 /// The place of the visible characters of a string, turned so that the text runs to the right, and
 /// the widest gap between them.
 fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)> {
+    let cells = leaf.glyph_rects.get(string)?;
+    let glyphs = leaf.strings.get(string)?;
+    let len = cells.len().min(glyphs.len());
+    let is_visible = |glyph: &Glyph| {
+        let first = glyph.text.as_deref().and_then(|text| text.bytes().next());
+        // Most characters are of this kind, and the other test takes longer.
+        first.is_some_and(|byte| byte.is_ascii_graphic() || !glyph.is_blank())
+    };
+    let mut first = None;
+    let mut last = 0usize;
+    let mut gap = 0.0_f64;
+    if direction.0 == 1.0 && direction.1 == 0.0 {
+        for (idx, glyph) in glyphs.iter().enumerate().take(len) {
+            if !is_visible(glyph) {
+                continue;
+            }
+            if first.is_none() {
+                first = Some(idx);
+            } else if idx > last + 1 {
+                gap = gap.max(cells[idx].in_order().left - cells[last].in_order().right);
+            }
+            last = idx;
+        }
+        let first = first?;
+        let first_b = cells[first].in_order();
+        let bounds = if last == first {
+            first_b
+        } else {
+            union(Some(first_b), cells[last].in_order())?
+        };
+        return bounds.is_finite().then_some((bounds, gap));
+    }
     // It takes time to find the size, and only slanted texts need it.
     let size = if direction.is_along_side() {
         0.0
     } else {
         effective_font_size_pt(leaf)
     };
-    let cells = leaf.glyph_rects.get(string)?;
-    let glyphs = leaf.strings.get(string)?.iter().zip(0..cells.len());
-    let is_visible = |glyph: &Glyph| {
-        let first = glyph.text.as_deref().and_then(|text| text.bytes().next());
-        // Most characters are of this kind, and the other test takes longer.
-        first.is_some_and(|byte| byte.is_ascii_graphic() || !glyph.is_blank())
-    };
-    let mut visible = glyphs.filter(|(glyph, _)| is_visible(glyph));
     let place = |cell: usize| direction.turn(&cells[cell], size);
-    let (_, first) = visible.next()?;
-    let (mut last, mut gap) = (first, 0.0_f64);
-    for (_, next) in visible {
-        // A gap is wide where blank characters are.
-        if next > last + 1 {
-            gap = gap.max(place(next).left - place(last).right);
+    for (idx, glyph) in glyphs.iter().enumerate().take(len) {
+        if !is_visible(glyph) {
+            continue;
         }
-        last = next;
+        if first.is_none() {
+            first = Some(idx);
+        } else if idx > last + 1 {
+            gap = gap.max(place(idx).left - place(last).right);
+        }
+        last = idx;
     }
+    let first = first?;
     let first_b = place(first);
     let bounds = if last == first {
         first_b
@@ -1393,14 +1446,9 @@ fn check_table_cell_paragraphs<'a>(
     let mut stack: Vec<(usize, usize, usize)> = Vec::new();
 
     for (cell_idx, el) in model.elements.iter().enumerate() {
-        if el.mapped != "TD" || !in_table_only[cell_idx] {
+        if el.mapped != "TD" || !in_table_only[cell_idx] || el.kids.is_empty() {
             continue;
         }
-        seen_nodes.clear();
-        stack.clear();
-        seen_nodes.insert(cell_idx);
-        stack.push((cell_idx, 0, cell_idx));
-
         let mut last: Option<Paragraph<'a>> = None;
         let mut open: Option<Paragraph<'a>> = None;
         let mut finish = |last: &mut Option<Paragraph<'a>>,
@@ -1411,6 +1459,52 @@ fn check_table_cell_paragraphs<'a>(
             emit_split_paragraph(model, last.as_ref(), &paragraph, collector, false);
             *last = Some(paragraph);
         };
+
+        if el.children.is_empty() {
+            for kid in &el.kids {
+                let Kid::Content(ci) = *kid else { continue };
+                let ContentRef::Mcid {
+                    page: Some(page_num),
+                    stream,
+                    mcid,
+                    ..
+                } = &el.content[ci]
+                else {
+                    continue;
+                };
+                let Some(&number) = numbers.get(page_num) else {
+                    continue;
+                };
+                let page = &pages[number];
+                let Some(leaves) = page
+                    .sequence_leaves(*stream, *mcid)
+                    .filter(|leaves| seen_sequences.insert(leaves.as_ptr()))
+                else {
+                    continue;
+                };
+                feed_sequence(
+                    model,
+                    pages,
+                    &[],
+                    number,
+                    leaves,
+                    cell_idx,
+                    &mut open,
+                    &mut last,
+                    None,
+                    &mut finish,
+                );
+            }
+            if let Some(paragraph) = open.take() {
+                finish(&mut last, paragraph, None);
+            }
+            continue;
+        }
+
+        seen_nodes.clear();
+        stack.clear();
+        seen_nodes.insert(cell_idx);
+        stack.push((cell_idx, 0, cell_idx));
 
         while let Some((index, next, block)) = stack.pop() {
             let element = &model.elements[index];

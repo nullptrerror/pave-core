@@ -236,8 +236,11 @@ pub struct StructureModel<'a> {
     /// True if any structure element's `ObjectId` resolved through a chained indirect reference
     /// (rather than directly to a dictionary or stream).
     has_indirect_ref_id: bool,
-    /// Per element: bitmask of inherited `/ActualText` (1), `/Lang` (2), `/Alt` (4), `/E` (8).
-    element_chain_flags: OnceLock<Vec<u8>>,
+    /// Per element: bitmask of inherited (bits 0..3) and own (bits 4..7) text flags
+    /// (`/ActualText`, `/Lang`, `/Alt`, `/E`) plus own `/C` (bit 8) and `/A` (bit 9).
+    element_flags: Vec<u16>,
+    /// Cached `/ClassMap` dictionary from `StructTreeRoot`, if present.
+    class_map: Option<&'a Dictionary>,
     /// Per element: its number among the kids of its parent with the same type, or 0 if it is
     /// the only one.
     ordinals: OnceLock<Vec<u32>>,
@@ -413,7 +416,8 @@ impl<'a> StructureModel<'a> {
             index_of: FastMap::with_capacity_and_hasher(est, Default::default()),
             index_at: FastMap::with_capacity_and_hasher(est, Default::default()),
             has_indirect_ref_id: false,
-            element_chain_flags: OnceLock::new(),
+            element_flags: Vec::new(),
+            class_map: root.and_then(|r| get_dict(doc, get_dict_entry(doc, r, b"ClassMap")?)),
             ordinals: OnceLock::new(),
             first_pages: OnceLock::new(),
         };
@@ -442,6 +446,7 @@ impl<'a> StructureModel<'a> {
                 }
             }
         }
+        model.build_element_flags();
         model
     }
 
@@ -1013,11 +1018,9 @@ impl<'a> StructureModel<'a> {
         }
         // An element comes after its parent.
         for index in (0..self.elements.len()).rev() {
-            for kid in &self.elements[index].kids {
-                if let Kid::Element(kid) = *kid {
-                    let (before, from_kid) = own.split_at_mut(kid);
-                    before[index].add_all(&from_kid[0]);
-                }
+            for &kid in &self.elements[index].children {
+                let (before, from_kid) = own.split_at_mut(kid);
+                before[index].add_all(&from_kid[0]);
             }
         }
         self.locations = own;
@@ -1271,6 +1274,20 @@ impl<'a> StructureModel<'a> {
     }
 
     pub fn text_entry(&self, index: usize, key: &[u8]) -> Option<String> {
+        let own_bit = match key {
+            b"ActualText" => 1u16 << 4,
+            b"Alt" => 1u16 << 6,
+            b"E" => 1u16 << 7,
+            _ => 0,
+        };
+        if own_bit != 0
+            && self
+                .element_flags
+                .get(index)
+                .is_none_or(|&f| f & own_bit == 0)
+        {
+            return None;
+        }
         self.dict(index)
             .and_then(|d| get_dict_entry(self.doc, d, key))
             .and_then(get_str)
@@ -1280,6 +1297,19 @@ impl<'a> StructureModel<'a> {
     /// language.
     #[inline]
     pub fn has_text_entry(&self, index: usize, key: &[u8]) -> bool {
+        let own_bit = match key {
+            b"ActualText" => 1u16 << 4,
+            b"Lang" => 1u16 << 5,
+            b"Alt" => 1u16 << 6,
+            b"E" => 1u16 << 7,
+            _ => 0,
+        };
+        if own_bit != 0 {
+            return self
+                .element_flags
+                .get(index)
+                .is_some_and(|&f| f & own_bit != 0);
+        }
         let dict = self.dicts.get(index);
         dict.is_some_and(|dict| self.holds_text(dict, key))
     }
@@ -1292,6 +1322,17 @@ impl<'a> StructureModel<'a> {
         })
     }
 
+    #[inline]
+    fn holds_text_obj(&self, obj: &Object, is_lang: bool) -> bool {
+        resolve(self.doc, obj).is_some_and(|entry| {
+            if is_lang {
+                get_str(entry).is_some_and(|tag| Tag::read(&tag).is_declaration())
+            } else {
+                matches!(entry, Object::String(..)) || get_str(entry).is_some()
+            }
+        })
+    }
+
     /// Whether element `index` has the text `key`, and it is more than white space.
     pub fn has_visible_text(&self, index: usize, key: &[u8]) -> bool {
         self.has_text_entry(index, key)
@@ -1300,30 +1341,45 @@ impl<'a> StructureModel<'a> {
                 .is_some_and(|text| !text.chars().all(char::is_whitespace))
     }
 
-    fn element_chain_flags(&self) -> &[u8] {
-        self.element_chain_flags.get_or_init(|| {
-            let mut flags = vec![0u8; self.elements.len()];
-            for (i, el) in self.elements.iter().enumerate() {
-                let mut bits = el.parent.map_or(0, |p| flags[p]);
-                if bits != 0b1111 {
-                    let dict = self.dicts[i];
-                    if bits & 1 == 0 && self.holds_text(dict, b"ActualText") {
-                        bits |= 1;
+    fn build_element_flags(&mut self) {
+        let mut flags = vec![0u16; self.elements.len()];
+        for (i, el) in self.elements.iter().enumerate() {
+            let mut chain = el.parent.map_or(0u16, |p| flags[p] & 0x0F);
+            let mut own = 0u16;
+            for (k, v) in self.dicts[i].iter() {
+                match k.as_slice() {
+                    b"ActualText" => {
+                        if self.holds_text_obj(v, false) {
+                            own |= 1 << 4;
+                            chain |= 1;
+                        }
                     }
-                    if bits & 2 == 0 && self.holds_text(dict, b"Lang") {
-                        bits |= 2;
+                    b"Lang" => {
+                        if self.holds_text_obj(v, true) {
+                            own |= 1 << 5;
+                            chain |= 2;
+                        }
                     }
-                    if bits & 4 == 0 && self.holds_text(dict, b"Alt") {
-                        bits |= 4;
+                    b"Alt" => {
+                        if self.holds_text_obj(v, false) {
+                            own |= 1 << 6;
+                            chain |= 4;
+                        }
                     }
-                    if bits & 8 == 0 && self.holds_text(dict, b"E") {
-                        bits |= 8;
+                    b"E" => {
+                        if self.holds_text_obj(v, false) {
+                            own |= 1 << 7;
+                            chain |= 8;
+                        }
                     }
+                    b"C" => own |= 1 << 8,
+                    b"A" => own |= 1 << 9,
+                    _ => {}
                 }
-                flags[i] = bits;
             }
-            flags
-        })
+            flags[i] = chain | own;
+        }
+        self.element_flags = flags;
     }
 
     pub fn owner_chain_has(&self, id: &str, key: &[u8]) -> bool {
@@ -1340,7 +1396,7 @@ impl<'a> StructureModel<'a> {
         if let Some(bit) = bit {
             if let Some(&index) = self.index_of.get(&id) {
                 if self.elements[index].depth < MAX_STRUCTURE_DEPTH {
-                    return self.element_chain_flags()[index] & bit != 0;
+                    return self.element_flags[index] & u16::from(bit) != 0;
                 }
             }
             if let Some(&known) = self
@@ -1485,23 +1541,73 @@ impl<'a> StructureModel<'a> {
     }
 
     pub fn placement(&self, index: usize) -> Option<Placement> {
-        let mut result = None;
-        for dict in self.attribute_sources(index) {
+        let flags = self.element_flags[index];
+        if flags & ((1 << 8) | (1 << 9)) == 0 {
+            return None;
+        }
+        let read_one = |dict: &'a Dictionary, result: &mut Option<Placement>| {
             let Some(value) = dict
                 .get_opt(b"Placement")
                 .and_then(|v| self.doc.dereference(v).ok())
                 .and_then(|(_, v)| v.as_name().ok())
             else {
-                continue;
+                return;
             };
-            result = Some(match value {
+            *result = Some(match value {
                 b"Block" => Placement::Block,
                 b"Inline" => Placement::Inline,
                 b"Before" => Placement::Before,
                 b"Start" => Placement::Start,
                 b"End" => Placement::End,
-                _ => continue,
+                _ => return,
             });
+        };
+        let visit = |object: &'a Object, count: &mut usize, result: &mut Option<Placement>| {
+            if let Some(items) = get_array(self.doc, object) {
+                for item in items.iter().take(MAX_ATTRIBUTE_OBJECTS) {
+                    if let Some(dict) = get_dict(self.doc, item) {
+                        *count += 1;
+                        read_one(dict, result);
+                    }
+                }
+            } else if let Some(dict) = get_dict(self.doc, object) {
+                *count += 1;
+                read_one(dict, result);
+            }
+        };
+        let mut result = None;
+        if flags & (1 << 8) != 0 {
+            if let Some(class) = self.dicts[index].get_opt(b"C") {
+                if let Some(class_map) = self.class_map() {
+                    let mut count = 0usize;
+                    match self.doc.dereference(class).map(|(_, o)| o) {
+                        Ok(Object::Name(name)) => {
+                            if let Ok(attributes) = class_map.get(name.as_slice()) {
+                                visit(attributes, &mut count, &mut result);
+                            }
+                        }
+                        Ok(Object::Array(items)) => {
+                            for item in items.iter().take(MAX_ATTRIBUTE_OBJECTS) {
+                                if count >= MAX_ATTRIBUTE_OBJECTS {
+                                    break;
+                                }
+                                if let Ok((_, Object::Name(name))) = self.doc.dereference(item) {
+                                    if let Ok(attributes) = class_map.get(name.as_slice()) {
+                                        visit(attributes, &mut count, &mut result);
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if flags & (1 << 9) != 0 {
+            if let Some(a) = self.dicts[index].get_opt(b"A") {
+                let mut count = 0usize;
+                visit(a, &mut count, &mut result);
+            }
         }
         result
     }
@@ -1616,9 +1722,18 @@ impl<'a> StructureModel<'a> {
         owner: Option<&'static str>,
         key: &'static [u8],
     ) -> Option<&'a Object> {
+        let flags = self.element_flags[index];
+        if flags & ((1 << 8) | (1 << 9)) == 0 {
+            return None;
+        }
         let entry = |key: &[u8]| get_dict_entry(self.doc, self.dicts[index], key);
-        let own = entry(b"A").and_then(|a| self.listed_attribute(a, owner, key));
+        let own = (flags & (1 << 9) != 0)
+            .then(|| entry(b"A").and_then(|a| self.listed_attribute(a, owner, key)))
+            .flatten();
         own.or_else(|| {
+            if flags & (1 << 8) == 0 {
+                return None;
+            }
             let (classes, class_map) = (entry(b"C")?, self.class_map()?);
             let of_class = |name: &'a Object| {
                 let name = resolve(self.doc, name)?.as_name().ok()?;
@@ -1677,8 +1792,9 @@ impl<'a> StructureModel<'a> {
         place.and_then(value_at)
     }
 
+    #[inline]
     fn class_map(&self) -> Option<&'a Dictionary> {
-        get_dict(self.doc, get_dict_entry(self.doc, self.root?, b"ClassMap")?)
+        self.class_map
     }
 }
 

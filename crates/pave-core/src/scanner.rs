@@ -117,13 +117,13 @@ impl Scanner {
         phase("load");
 
         #[cfg(not(target_arch = "wasm32"))]
-        let (content, mut model, precomputed_files) = {
+        let (content, mut model, precomputed_doc) = {
             let cores = std::thread::available_parallelism().map_or(1, usize::from);
             let overlap_tree = cores >= 2
                 && ctx.struct_tree_root.is_some()
                 && (page_ids.len() >= 2 || doc.objects.len() >= 512);
-            let overlap_files = cores >= 3 && doc.objects.len() >= 1_024;
-            if overlap_tree || overlap_files {
+            let overlap_doc = cores >= 2 && (page_ids.len() >= 2 || doc.objects.len() >= 512);
+            if overlap_tree || overlap_doc {
                 let real_parser = lopdf::real_parser();
                 let wants_locations = hooks.wants_locations();
                 std::thread::scope(|scope| {
@@ -139,12 +139,19 @@ impl Scanner {
                             )
                         })
                     });
-                    let files_handle = overlap_files.then(|| {
+                    let doc_handle = overlap_doc.then(|| {
                         scope.spawn(|| {
                             lopdf::set_real_parser(real_parser);
+                            let bad_meta = metadata_undecodable(&doc);
                             let mut c = IssueCollector::with_locations(wants_locations);
+                            check_stream_lengths(&doc, &mut c);
+                            check_damaged_objects(&doc, &mut c);
+                            check_catalog_and_metadata(&ctx, &mut c);
+                            check_optional_content(&ctx, &mut c);
+                            check_media(&ctx, &mut c);
+                            check_encryption(&doc, &mut c);
                             check_file_specifications(&doc, ctx.catalog, &mut c);
-                            c
+                            (bad_meta, c)
                         })
                     });
                     let failing = content_model::lone_cr_streams(&doc, bytes);
@@ -163,9 +170,9 @@ impl Scanner {
                             hooks,
                         ),
                     };
-                    let precomputed_files =
-                        files_handle.map(|h| h.join().expect("the check of the files panicked"));
-                    (content, model, precomputed_files)
+                    let precomputed_doc =
+                        doc_handle.map(|h| h.join().expect("the doc-level checks panicked"));
+                    (content, model, precomputed_doc)
                 })
             } else {
                 let failing = content_model::lone_cr_streams(&doc, bytes);
@@ -185,10 +192,10 @@ impl Scanner {
             }
         };
         #[cfg(target_arch = "wasm32")]
-        let (content, mut model, precomputed_files): (
+        let (content, mut model, precomputed_doc): (
             Vec<content_model::PageContent>,
             StructureModel<'_>,
-            Option<IssueCollector>,
+            Option<(bool, IssueCollector)>,
         ) = {
             let failing = content_model::lone_cr_streams(&doc, bytes);
             phase("stream_scan");
@@ -208,7 +215,7 @@ impl Scanner {
         model.locate(&content);
         phase("structure_model");
 
-        let mut collector = Self::run_checks(&ctx, &model, &content, hooks, precomputed_files);
+        let mut collector = Self::run_checks(&ctx, &model, &content, hooks, precomputed_doc);
         phase("run_checks");
 
         if collector.lists_locations() {
@@ -254,7 +261,7 @@ impl Scanner {
         model: &StructureModel,
         content: &[content_model::PageContent],
         hooks: &dyn ScanHooks,
-        mut precomputed_files: Option<IssueCollector>,
+        mut precomputed_doc: Option<(bool, IssueCollector)>,
     ) -> IssueCollector {
         #[cfg(not(target_arch = "wasm32"))]
         macro_rules! run {
@@ -278,7 +285,11 @@ impl Scanner {
         let doc = ctx.doc;
         let list = hooks.wants_locations();
         let mut collector = IssueCollector::with_locations(list);
-        if metadata_undecodable(doc) {
+        let (bad_meta, mut precomputed_doc_col) = match precomputed_doc.take() {
+            Some((bad_meta, col)) => (bad_meta, Some(col)),
+            None => (metadata_undecodable(doc), None),
+        };
+        if bad_meta {
             collector.add_issue(
                 "file-syntax/metadata-stream",
                 "Metadata stream whose data is no FlateDecode (zlib) data, as its /Filter says (ISO 32000-1, 7.4.4)",
@@ -287,21 +298,23 @@ impl Scanner {
                 crate::models::Occurrence::document(),
             );
         }
-        run!(&mut collector, check_colour_operands(content));
-        run!(&mut collector, check_content_defects(content));
-        run!(&mut collector, check_stream_defects(doc, content));
-        run!(&mut collector, check_stream_lengths(doc));
-        run!(&mut collector, check_damaged_objects(doc));
-        run!(&mut collector, check_catalog_and_metadata(ctx));
-        run!(&mut collector, check_optional_content(ctx));
-        run!(&mut collector, check_media(ctx));
-        run!(&mut collector, check_encryption(doc));
+        let content_prefix = |c: &mut IssueCollector| {
+            run!(c, check_colour_operands(content));
+            run!(c, check_content_defects(content));
+            run!(c, check_stream_defects(doc, content));
+        };
+        let doc_and_files = |c: &mut IssueCollector| {
+            run!(c, check_stream_lengths(doc));
+            run!(c, check_damaged_objects(doc));
+            run!(c, check_catalog_and_metadata(ctx));
+            run!(c, check_optional_content(ctx));
+            run!(c, check_media(ctx));
+            run!(c, check_encryption(doc));
+            run!(c, check_file_specifications(doc, ctx.catalog));
+        };
 
         let document_lang = crate::language::entry(doc, ctx.catalog);
         let document_has_lang = crate::language::is_declared(doc, ctx.catalog);
-        let files = |c: &mut IssueCollector| {
-            run!(c, check_file_specifications(doc, ctx.catalog));
-        };
         let structure = |c: &mut IssueCollector| {
             run!(
                 c,
@@ -444,7 +457,7 @@ impl Scanner {
                 lopdf::set_real_parser(real_parser);
                 collected(check)
             };
-            let pre_files = precomputed_files.take();
+            let pre_doc = precomputed_doc_col.take();
             let sections = std::thread::scope(|scope| {
                 let texts_handle = scope.spawn(|| {
                     lopdf::set_real_parser(real_parser);
@@ -452,8 +465,14 @@ impl Scanner {
                 });
                 let structure_and_io = scope.spawn(|| {
                     lopdf::set_real_parser(real_parser);
-                    let col_files = pre_files.unwrap_or_else(|| collected(&files));
-                    (col_files, collected(&structure), collected(&rest))
+                    let col_content_prefix = collected(&content_prefix);
+                    let col_doc = pre_doc.unwrap_or_else(|| collected(&doc_and_files));
+                    (
+                        col_content_prefix,
+                        col_doc,
+                        collected(&structure),
+                        collected(&rest),
+                    )
                 });
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
@@ -467,18 +486,22 @@ impl Scanner {
                 let (col_a_tags, col_a_texts, col_a_headings, col_a_rest, col_readable) =
                     std::thread::scope(|inner| {
                         let readable_ref = &readable;
-                        let non_texts = inner.spawn(|| {
+                        let tags_handle = inner.spawn(|| {
                             lopdf::set_real_parser(real_parser);
                             let mut col_tags = IssueCollector::with_locations(list);
+                            elements_a_tags(readable_ref, &mut col_tags);
+                            col_tags
+                        });
+                        let rest_handle = inner.spawn(|| {
+                            lopdf::set_real_parser(real_parser);
                             let mut col_rest = IssueCollector::with_locations(list);
                             let mut col_readable = IssueCollector::with_locations(list);
-                            elements_a_tags(readable_ref, &mut col_tags);
                             elements_a_rest(readable_ref, &mut col_rest);
                             run!(
                                 &mut col_readable,
                                 check_readable(ctx, model, content, readable_ref)
                             );
-                            (col_tags, col_rest, col_readable)
+                            (col_rest, col_readable)
                         });
                         let texts = texts_handle.join().expect("the text blocks panicked");
                         let (col_texts, col_headings) = std::thread::scope(|tscope| {
@@ -495,12 +518,14 @@ impl Scanner {
                                 headings_handle.join().expect("the heading checks panicked");
                             (col_texts, col_headings)
                         });
-                        let (col_tags, col_rest, col_readable) =
-                            non_texts.join().expect("the tag checks panicked");
+                        let col_tags = tags_handle.join().expect("the tag checks panicked");
+                        let (col_rest, col_readable) = rest_handle
+                            .join()
+                            .expect("the list/readable checks panicked");
                         (col_tags, col_texts, col_headings, col_rest, col_readable)
                     });
 
-                let (col_files, col_structure, col_rest) = structure_and_io
+                let (col_content_prefix, col_doc, col_structure, col_rest) = structure_and_io
                     .join()
                     .expect("the structure checks panicked");
                 let col_fonts = fonts.join().expect("the check of the fonts panicked");
@@ -513,7 +538,8 @@ impl Scanner {
                 let col_tail_b = elem_tail_b.join().expect("the language checks panicked");
                 let col_contrast = contrast.join().expect("the check of the contrast panicked");
                 [
-                    col_files,
+                    col_content_prefix,
+                    col_doc,
                     col_structure,
                     col_fonts,
                     col_a_tags,
@@ -544,12 +570,18 @@ impl Scanner {
                 lopdf::set_real_parser(real_parser);
                 collected(check)
             };
-            let pre_files = precomputed_files.take();
+            let pre_doc = precomputed_doc_col.take();
             let sections = std::thread::scope(|scope| {
                 let structure_and_io = scope.spawn(|| {
                     lopdf::set_real_parser(real_parser);
-                    let col_files = pre_files.unwrap_or_else(|| collected(&files));
-                    (col_files, collected(&structure), collected(&rest))
+                    let col_content_prefix = collected(&content_prefix);
+                    let col_doc = pre_doc.unwrap_or_else(|| collected(&doc_and_files));
+                    (
+                        col_content_prefix,
+                        col_doc,
+                        collected(&structure),
+                        collected(&rest),
+                    )
                 });
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
@@ -573,7 +605,7 @@ impl Scanner {
                 let mut col_a = IssueCollector::with_locations(list);
                 let mut col_readable = IssueCollector::with_locations(list);
                 elements_a(&mut col_a, &mut col_readable);
-                let (col_files, col_structure, col_rest) = structure_and_io
+                let (col_content_prefix, col_doc, col_structure, col_rest) = structure_and_io
                     .join()
                     .expect("the structure checks panicked");
                 let col_fonts = fonts.join().expect("the check of the fonts panicked");
@@ -588,7 +620,8 @@ impl Scanner {
                 };
                 let col_contrast = contrast.join().expect("the check of the contrast panicked");
                 [
-                    col_files,
+                    col_content_prefix,
+                    col_doc,
                     col_structure,
                     col_fonts,
                     col_a,
@@ -614,23 +647,27 @@ impl Scanner {
                 lopdf::set_real_parser(real_parser);
                 collected(check)
             };
-            let pre_files = precomputed_files.take();
+            let pre_doc = precomputed_doc_col.take();
             let sections = std::thread::scope(|scope| {
-                let files_handle = pre_files.is_none().then(|| scope.spawn(|| beside(&files)));
+                let doc_handle = pre_doc
+                    .is_none()
+                    .then(|| scope.spawn(|| beside(&doc_and_files)));
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
-                let (structure, elements, rest) = (
+                let (col_content_prefix, structure, elements, rest) = (
+                    collected(&content_prefix),
                     collected(&structure),
                     collected(&elements),
                     collected(&rest),
                 );
-                let col_files = match (pre_files, files_handle) {
+                let col_doc = match (pre_doc, doc_handle) {
                     (Some(c), _) => c,
-                    (None, Some(h)) => h.join().expect("the check of the files panicked"),
+                    (None, Some(h)) => h.join().expect("the doc-level checks panicked"),
                     (None, None) => unreachable!(),
                 };
                 [
-                    col_files,
+                    col_content_prefix,
+                    col_doc,
                     structure,
                     fonts.join().expect("the check of the fonts panicked"),
                     elements,
@@ -642,10 +679,11 @@ impl Scanner {
                 collector.merge_from(section);
             }
         } else {
-            if let Some(col_files) = precomputed_files.take() {
-                collector.merge_from(col_files);
+            content_prefix(&mut collector);
+            if let Some(col_doc) = precomputed_doc_col.take() {
+                collector.merge_from(col_doc);
             } else {
-                files(&mut collector);
+                doc_and_files(&mut collector);
             }
             structure(&mut collector);
             fonts(&mut collector);

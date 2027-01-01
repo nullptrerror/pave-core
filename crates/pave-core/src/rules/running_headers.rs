@@ -9,7 +9,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
 use crate::fasthash::{FastHasher, FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
-use crate::rules::artifacted::{body, intersects, text, text_and_place, REPEATED_ON};
+use crate::rules::artifacted::{body, intersects, text, REPEATED_ON};
 use crate::rules::contrast::{effective_font_size_pt, is_checked};
 use crate::rules::fonts::invisible;
 use crate::rules::readable::is_shown;
@@ -131,12 +131,16 @@ pub fn check_running_headers(
     let total_pages = pages.len() as u32;
     let check_repeated = pages.len() >= REPEATED_ON as usize;
     let mut texts: Vec<Text> = Vec::new();
+    let mut elements: FastMap<usize, MarginElement> = Default::default();
+    let mut artifacts: Vec<Bounds> = Vec::new();
     for page in pages {
         texts_in_margins(
             model,
             page,
             total_pages,
             &mut texts,
+            &mut elements,
+            &mut artifacts,
             part == 1 && check_repeated,
         );
     }
@@ -870,6 +874,12 @@ fn repeated_on(repeated: &Repetitions, text: &Text) -> u32 {
     found.map(|found| found.pages).max().unwrap_or(0)
 }
 
+/// Strict positive-area rectangle intersection when both boxes are already `in_order()`.
+#[inline]
+fn intersects_ordered(a: &Bounds, b: &Bounds) -> bool {
+    a.right > b.left && a.left < b.right && a.top > b.bottom && a.bottom < b.top
+}
+
 /// Those of the pages with the numbers `wanted` that show nothing else in their bodies than others
 /// do, such as the copies of a form. Their margins say nothing about running headers.
 fn copies(pages: &[PageContent], wanted: &FastSet<u32>) -> FastSet<u32> {
@@ -877,24 +887,50 @@ fn copies(pages: &[PageContent], wanted: &FastSet<u32>) -> FastSet<u32> {
         let Some(body) = page.crop_box.or(page.media_box).map(|b| body(&b)) else {
             return Vec::new();
         };
-        let leaves = page.leaves.iter().filter(|l| l.kind == LeafKind::Text);
-        let strings = leaves.flat_map(|leaf| (0..leaf.string_count()).map(move |i| (leaf, i)));
-        let strings = strings.filter_map(|(leaf, i)| {
-            let rect = leaf.bounds(i).filter(|rect| intersects(rect, &body))?;
-            let letters = text(leaf, i).flat_map(str::chars);
-            let letters = letters.filter(|c| c.is_alphanumeric()).count();
-            let mut hasher = FastHasher::default();
-            text_and_place(leaf, i, &rect).hash(&mut hasher);
-            Some((hasher.finish(), letters))
-        });
-        strings.collect()
+        let mut out = Vec::with_capacity(page.leaves.len());
+        for leaf in &page.leaves {
+            if leaf.kind != LeafKind::Text {
+                continue;
+            }
+            for i in 0..leaf.string_count() {
+                let Some(rect) = leaf.bounds(i) else {
+                    continue;
+                };
+                if !intersects(&rect, &body) {
+                    continue;
+                }
+                let mut text_hasher = FastHasher::default();
+                let mut letters = 0usize;
+                for part in text(leaf, i) {
+                    if part.is_ascii() {
+                        for &b in part.as_bytes() {
+                            text_hasher.write_u32(u32::from(b));
+                            letters += usize::from(b.is_ascii_alphanumeric());
+                        }
+                    } else {
+                        for c in part.chars() {
+                            text_hasher.write_u32(c.into());
+                            letters += usize::from(c.is_alphanumeric());
+                        }
+                    }
+                }
+                let place =
+                    [rect.left, rect.bottom, rect.right, rect.top].map(|n| n.round() as i64);
+                let mut hasher = FastHasher::default();
+                (text_hasher.finish(), place).hash(&mut hasher);
+                out.push((hasher.finish(), letters));
+            }
+        }
+        out
     };
     let wanted = pages.iter().filter(|p| wanted.contains(&p.page_number));
     let bodies: Vec<(u32, Vec<(u64, usize)>)> = wanted
         .map(|page| (page.page_number, strings(page)))
         .collect();
+    let total_strings: usize = bodies.iter().map(|(_, s)| s.len()).sum();
     // For each string the last page that has it, and whether another one has it too.
-    let mut shared: FastMap<u64, (u32, bool)> = Default::default();
+    let mut shared: FastMap<u64, (u32, bool)> =
+        FastMap::with_capacity_and_hasher(total_strings.min(131_072), Default::default());
     for (page, strings) in &bodies {
         for (string, _) in strings {
             let (first, is_shared) = shared.entry(*string).or_insert((*page, false));
@@ -916,12 +952,21 @@ fn copies(pages: &[PageContent], wanted: &FastSet<u32>) -> FastSet<u32> {
     copies.map(|(page, _)| *page).collect()
 }
 
+/// The number of an element in `texts`, and whether it has text in the body.
+#[derive(Default)]
+struct MarginElement {
+    number: Option<usize>,
+    in_body: bool,
+}
+
 /// Adds what the elements of a page show in its margins.
 fn texts_in_margins(
     model: &StructureModel,
     page: &PageContent,
     total_pages: u32,
     texts: &mut Vec<Text>,
+    elements: &mut FastMap<usize, MarginElement>,
+    artifacts: &mut Vec<Bounds>,
     pagination: bool,
 ) {
     let Some(area) = page.crop_box.or(page.media_box) else {
@@ -936,15 +981,9 @@ fn texts_in_margins(
     let body = body(&area);
     let (mut top, mut bottom) = (None, None);
     let from = texts.len();
-    /// The number of an element in `texts`, and whether it has text in the body.
-    #[derive(Default)]
-    struct Known {
-        number: Option<usize>,
-        in_body: bool,
-    }
-    let mut elements: FastMap<usize, Known> = Default::default();
+    elements.clear();
+    artifacts.clear();
     let mut last: Option<(*const std::sync::Arc<Mark>, usize, bool)> = None;
-    let mut artifacts: Vec<Bounds> = Vec::new();
     let body_ordered = body.top > body.bottom;
     for leaf in &page.leaves {
         if leaf.kind != LeafKind::Text {
@@ -1024,7 +1063,7 @@ fn texts_in_margins(
             let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
                 continue;
             };
-            if intersects(&rect, &body) {
+            if intersects_ordered(&rect, &body) {
                 if in_body {
                     continue;
                 }
