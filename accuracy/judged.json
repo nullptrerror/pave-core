@@ -2473,6 +2473,19 @@
         ],
         "element": "Document/Article",
         "is": "right"
+      },
+      {
+        "file": "Hopding/pdf-lib/assets/pdfs/examples/modify_document.pdf",
+        "page": 1,
+        "bounds": [
+          36,
+          577,
+          189,
+          591
+        ],
+        "element": "Document/Part[2]/Part",
+        "is": "right",
+        "why": "Bold section heading \"How To Fill In Form 1040-V\" inside the mixed Part container directly above the untagged Line 1 to Line 4 instructions."
       }
     ],
     "heading-text/paragraph": [

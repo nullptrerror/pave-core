@@ -2551,6 +2551,99 @@ fn has_checkbox_left(pages: &[PageContent], block: &Block) -> bool {
     false
 }
 
+/// Whether `block` (a larger-than-body heading inside a mixed container) sits directly above at
+/// least two consecutive lines of untagged, non-artifact, regular-weight body prose in the same
+/// column (which `texts::lines` skips because untagged leaves have no marked-content owner).
+fn has_untagged_body_below(
+    model: &StructureModel,
+    pages: &[PageContent],
+    block: &Block,
+    usual: &Usual,
+) -> bool {
+    if !usual.is_smaller_than(block) || !usual.size.is_finite() || usual.size <= 0.0 {
+        return false;
+    }
+    let Some(page) = page_by_number(pages, block.page) else {
+        return false;
+    };
+    if page.rotation % 360 != 0 {
+        return false;
+    }
+    let min_y = block.bounds.bottom - 6.0 * block.size;
+    let max_top = block.bounds.bottom + 0.5 * block.last.height();
+    let mut pieces: Vec<(Bounds, usize)> = Vec::new();
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text
+            || leaf.artifact
+            || leaf.mcid_mark().is_some()
+            || !is_shown(leaf)
+        {
+            continue;
+        }
+        let fs = effective_font_size_pt(leaf);
+        if fs < SMALLER * usual.size || fs > 1.05 * usual.size || block.size < LARGER * fs {
+            continue;
+        }
+        if is_bold_font(model.doc, leaf) || is_drawn_bold(leaf, fs) {
+            continue;
+        }
+        for i in 0..leaf.string_count() {
+            let Some(r) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            if r.top > max_top
+                || r.bottom < min_y
+                || !overlaps_x(&block.bounds, &r)
+                || r.left < block.bounds.left - 2.0 * block.size
+            {
+                continue;
+            }
+            let chars = leaf_text(leaf, i)
+                .flat_map(str::chars)
+                .filter(|c| !c.is_whitespace())
+                .count();
+            if chars > 0 {
+                pieces.push((r, chars));
+            }
+        }
+    }
+    if pieces.is_empty() {
+        return false;
+    }
+    crate::fasthash::shell_sort_by(&mut pieces, |a, b| {
+        b.0.top
+            .total_cmp(&a.0.top)
+            .then_with(|| a.0.left.total_cmp(&b.0.left))
+    });
+    let mut lines: Vec<(Bounds, usize)> = Vec::new();
+    for (r, chars) in pieces {
+        if let Some((last_b, last_c)) = lines.last_mut() {
+            let min_h = last_b.height().min(r.height());
+            let v_ov = last_b.top.min(r.top) - last_b.bottom.max(r.bottom);
+            if min_h > 0.0 && v_ov >= 0.4 * min_h {
+                *last_b = union(Some(*last_b), r).unwrap_or(*last_b);
+                *last_c += chars;
+                continue;
+            }
+        }
+        lines.push((r, chars));
+    }
+    if lines.len() < 2 {
+        return false;
+    }
+    let (first_b, first_c) = lines[0];
+    let (second_b, second_c) = lines[1];
+    let gap0 = block.bounds.bottom - first_b.top;
+    let gap1 = first_b.bottom - second_b.top;
+    let line_h = first_b.height().max(second_b.height()).max(usual.size);
+    first_c >= LEAST_BELOW
+        && second_c >= LEAST_BELOW
+        && gap0 >= -0.5 * block.last.height()
+        && gap0 <= 2.5 * block.size
+        && gap1 >= -0.5 * line_h
+        && gap1 <= 2.5 * line_h
+}
+
 /// Headings that are in one element with other text.
 pub(super) fn check_headings_in_text(
     ctx: &ValidationContext,
@@ -2603,7 +2696,11 @@ pub(super) fn check_headings_in_text(
             let is_text = is_full && (below.lines > 1 || is_sentence);
             is_text || text.starts_with(char::is_numeric)
         });
-        if !colored && !is_paragraph && title != Some(at) {
+        if !colored
+            && !is_paragraph
+            && title != Some(at)
+            && !has_untagged_body_below(model, pages, block, usual)
+        {
             continue;
         }
         let how = if colored {

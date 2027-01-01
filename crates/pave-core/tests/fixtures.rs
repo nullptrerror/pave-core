@@ -2336,6 +2336,20 @@ fn a_title_is_tagged_as_a_heading() {
         contexts("heading-text/in-text", "heading-text-masthead-controls"),
         Vec::<(i64, String)>::new()
     );
+    assert_eq!(
+        contexts("heading-text/in-text", "heading-text-untagged-body"),
+        [(
+            1,
+            "\"How To Complete Section 2\" is larger than most of the text, and bold".to_string()
+        )]
+    );
+    assert_eq!(
+        contexts(
+            "heading-text/in-text",
+            "heading-text-untagged-body-controls"
+        ),
+        Vec::<(i64, String)>::new()
+    );
 }
 
 /// Without any heading, large or bold lines with text below them are likely to be some.
