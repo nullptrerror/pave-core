@@ -715,6 +715,99 @@ fn is_same_word(a: &str, b: &str) -> bool {
     first(a).is_some_and(|word| word.chars().all(char::is_alphabetic) && first(b) == Some(word))
 }
 
+/// Whether a short heading is actually a form symbol legend (such as `"* = required"` or
+/// `"* = mandatory"`) rather than a section title.
+fn is_legend_key(text: &str) -> bool {
+    let t = trimmed(text);
+    if t.chars().count() > 40 {
+        return false;
+    }
+    let Some(rest) = t.strip_prefix(['*', '\u{2020}', '\u{2021}']) else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    let Some(after) = rest.strip_prefix('=') else {
+        return false;
+    };
+    after.chars().filter(|c| c.is_alphabetic()).count() >= 3
+}
+
+/// Whether `index` is a regular-weight, body-sized, single complete sentence tagged as a heading
+/// that has no subsequent prose, list, table, or figure content anywhere after it in the document
+/// (for example, a closing confirmation note before a Submit button).
+fn is_closing_sentence_heading(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    texts: &Texts,
+    text: &str,
+) -> bool {
+    let t = trimmed(text);
+    if t.chars().count() < 20
+        || t.chars().count() > 140
+        || !t.ends_with('.')
+        || t.split_whitespace().count() < 5
+        || !t.starts_with(char::is_uppercase)
+    {
+        return false;
+    }
+    // Check that no prose/table/list/heading content follows this heading in document order.
+    let has_later_content = (index + 1..model.elements.len()).any(|j| {
+        let role = model.elements[j].mapped.as_str();
+        !matches!(
+            role,
+            "Form" | "Annot" | "Link" | "Artifact" | "NonStruct" | "Div" | "Sect" | "Part" | "Art"
+        ) && !trimmed(&start_of_text(model, j, pages, 24)).is_empty()
+    });
+    if has_later_content {
+        return false;
+    }
+    // Must match plain body text (not bold, not larger than the document's usual body text).
+    let usual = &texts.usual;
+    if usual.size <= 0.0 || !usual.size.is_finite() {
+        return false;
+    }
+    let mut any_leaf = false;
+    let mut all_plain_body = true;
+    for pg in pages {
+        let Some(bounds) = model.pages(index).bounds_on(pg.page_number) else {
+            continue;
+        };
+        let _ = bounds;
+        for content in &model.elements[index].content {
+            let crate::structure_model::ContentRef::Mcid {
+                page: Some(pnum),
+                stream,
+                mcid,
+                ..
+            } = *content
+            else {
+                continue;
+            };
+            if pnum != pg.page_number {
+                continue;
+            }
+            let Some(leaves) = pg.sequence_leaves(stream, mcid) else {
+                continue;
+            };
+            for &li in leaves {
+                let leaf = &pg.leaves[li];
+                if leaf.kind != LeafKind::Text || leaf.artifact {
+                    continue;
+                }
+                any_leaf = true;
+                let pt = crate::rules::contrast::effective_font_size_pt(leaf);
+                let bold = crate::rules::contrast::is_bold_font(model.doc, leaf)
+                    || crate::rules::contrast::is_drawn_bold(leaf, pt);
+                if bold || pt > 1.05 * usual.size {
+                    all_plain_body = false;
+                }
+            }
+        }
+    }
+    any_leaf && all_plain_body
+}
+
 pub(crate) fn check_heading_text(
     ctx: &ValidationContext,
     model: &StructureModel,
@@ -745,6 +838,26 @@ pub(crate) fn check_heading_text(
                 "heading-text/paragraph",
                 "Heading holds a whole paragraph of text",
                 format!("The heading has more than {LONGEST} characters"),
+            );
+        } else if is_legend_key(&text) {
+            report(
+                index,
+                "heading-text/paragraph",
+                "Heading holds a whole paragraph of text",
+                format!(
+                    "{} is a symbol legend rather than a heading",
+                    quoted(trimmed(&text))
+                ),
+            );
+        } else if is_closing_sentence_heading(model, index, pages, texts, &text) {
+            report(
+                index,
+                "heading-text/paragraph",
+                "Heading holds a whole paragraph of text",
+                format!(
+                    "{} is a plain body-sized sentence with no section content below it",
+                    quoted(trimmed(&text))
+                ),
             );
         }
     }
