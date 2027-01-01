@@ -7146,6 +7146,45 @@ fixtures! { place;
     "notice-running-headers-controls" => "four pages with shifted non-page-number labels in the top margin that must not be flagged as running headers", notices::running_headers_controls;
     "notice-slide-title-continuation-controls" => "eight slides whose top-margin titles carry parenthesized sub-series counters or sit at 28 pt above a single 54 pt Roman numeral callout and smaller body prose", notices::slide_title_continuation_controls;
     "notice-slide-running-header" => "four slides with a smaller repeated top-margin section running header and a bottom footer whose parenthesized total matches the page count", notices::slide_running_header;
+    "notice-two-page-running-header" => "a two-page document repeating an outermost top-margin running header alongside consecutive page numbers 152 and 153", || {
+        let mut d = basic();
+        for (page, num, body) in [
+            (0, 152, "Daily discharge measurements recorded at the upstream gauging station."),
+            (1, 153, "Monthly summary totals compiled for the water year across all stations."),
+        ] {
+            if page > 0 {
+                d.add_page();
+            }
+            let header = d.elem(None, "P");
+            d.text(header, page, 72.0, 752.0, 10.0, "SANTEE RIVER BASIN");
+            d.draw(page, &format!("/Artifact BMC BT /F1 10 Tf 500 752 Td ({num}) Tj ET EMC"));
+            d.para(None, page, 560.0, body);
+        }
+        d.finish()
+    };
+    "notice-two-page-running-header-controls" => "two-page margin look-alikes that must stay quiet: non-exclusive repeated numbers in a footer, year numbers beside a large title, and a Figure logo", || {
+        let mut d = basic();
+        for (page, year, num, body) in [
+            (0, 2025, 1, "First page summary of account terms and schedule of fees."),
+            (1, 2026, 2, "Second page summary of account terms and schedule of fees."),
+        ] {
+            if page > 0 {
+                d.add_page();
+            }
+            let title = d.elem(None, "P");
+            d.text(title, page, 72.0, 752.0, 18.0, "Quarterly Overview");
+            d.draw(page, &format!("/Artifact BMC BT /F1 10 Tf 500 752 Td ({year}) Tj ET EMC"));
+            let logo = d.elem(None, "Figure");
+            d.set(logo, "Alt", text_string("Agency emblem"));
+            d.set(logo, "A", dictionary! { "O" => "Layout", "BBox" => rect([72.0, 724.0, 140.0, 738.0]) });
+            d.text(logo, page, 72.0, 726.0, 10.0, "ACME CORP");
+            d.draw(page, &format!("/Artifact BMC BT /F1 10 Tf 500 726 Td ({num}) Tj ET EMC"));
+            d.para(None, page, 560.0, body);
+            let footer = d.elem(None, "P");
+            d.text(footer, page, 72.0, 30.0, 10.0, "ABN 48 123 123 124");
+        }
+        d.finish()
+    };
     "notice-first-lines" => "pages that begin with the same first line, which is no running header: below another title on each page, and below a running header that is an artifact", notices::same_first_lines;
     "notice-form-copies" => "four copies of a form, whose first line is no running header", notices::copies_of_a_form;
     "notice-scope-contradictory" => "a table with two header rows, of which the second has /Scope /Row, and a row whose header cell has /Scope /Column; a form in a table with an empty data cell", notices::contradictory_scopes;

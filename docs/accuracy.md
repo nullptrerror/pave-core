@@ -217,7 +217,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `role-map-meaning/heading` | 8 | 119 | 11 | 2 | 1 | 1 | 0 | 0 |
 | `running-header/line-numbers` | 1 | 39 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `running-header/page-number` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
-| `running-header/tagged` | 19 | 307 | 17 | 0 | 0 | 3 | 0 | 0 |
+| `running-header/tagged` | 20 | 309 | 17 | 0 | 0 | 3 | 0 | 0 |
 | `scanned-page/hidden-text` | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | `scanned-page/no-text` | 1 | 2 | 2 | 0 | 0 | 9 | 0 | 0 |
 | `spaced-text/letters` | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
@@ -294,7 +294,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 133 (92.4 %) | 0 | 11 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 88 (77.2 %) | 11 | 15 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 89 (78.1 %) | 11 | 14 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 97 (84.3 %) | 5 | 13 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 112 (83.0 %) | 8 | 15 |
 
@@ -317,7 +317,6 @@ On all these pages:
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 30 | 0 | 1 |
 | A decoration is tagged as content. | 17 | 16 | 0 | 1 |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 10 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | Text is left out for readers. | 6 | 5 | 0 | 1 |
 | The rows or columns of a table are not those that the page shows. | 6 | 5 | 0 | 1 |
@@ -327,6 +326,7 @@ On all these pages:
 | The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
 | The name of a form field does not say what belongs into it. | 13 | 13 | 0 | 0 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 11 | 0 | 0 |
 | A table only arranges things on the page. | 9 | 9 | 0 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 6 | 0 | 0 |
 | A form field has no tag. | 4 | 4 | 0 | 0 |
@@ -355,7 +355,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 136 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 467 of 508 | 131 of 508 |
+| All pages: any finding | 468 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -388,7 +388,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
 | The text is read in another order than a person would. | 20 | 0 | 19 | 0 |
 | The tags do not say where the paragraphs are. | 16 | 0 | 14 | 0 |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 10 | 0 |
+| The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 11 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
 | A list has no list tags. | 7 | 0 | 4 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 6 | 0 |
@@ -474,7 +474,6 @@ This is the list for the next rules.
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
 | Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
 | A decoration is tagged as content. | 1 | [issue8702.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue8702.pdf), p. 1 | The background is in a Span element. (0 0 720 540) |
-| The header or footer of the page, or something else that nobody needs, is read as text. | 1 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The page header. (54 741 341 747) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
@@ -498,7 +497,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-31 | warn when all tagged heading elements in a document are empty | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 297 of 364 |
+| 2026-12-31 | detect two-page running headers paired with consecutive page numbers | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 298 of 364 |
+| 2026-12-31 | [warn when all tagged heading elements in a document are empty](https://github.com/nullptrerror/pave-core/commit/8179d0a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 297 of 364 |
 | 2026-12-31 | [skip standalone large paragraphs covered by Link annotations in heading-text/in-paragraph](https://github.com/nullptrerror/pave-core/commit/4f83590) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 7 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [skip XML namespace URIs introduced in prose in url-text/no-link](https://github.com/nullptrerror/pave-core/commit/04ffe36) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 8 of 70 | 132 of 144 | 297 of 364 |
 | 2026-12-31 | [guard visible-label fields, column-gap headings, logo artifact fonts, and diagram identifier pages](https://github.com/nullptrerror/pave-core/commit/833488f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 721 of 721 | 9 of 70 | 132 of 144 | 297 of 364 |

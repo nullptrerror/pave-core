@@ -2945,6 +2945,18 @@ fn what_only_a_person_can_judge_is_a_warning() {
             "Line numbers 1\u{2013}8 (8 tagged in the margin)".to_string()
         )]
     );
+    assert_eq!(
+        contexts("running-header/tagged", "notice-two-page-running-header"),
+        [
+            (1, "On 2 pages: \"SANTEE RIVER BASIN\"".to_string()),
+            (2, "On 2 pages: \"SANTEE RIVER BASIN\"".to_string()),
+        ]
+    );
+    assert!(contexts(
+        "running-header/tagged",
+        "notice-two-page-running-header-controls"
+    )
+    .is_empty());
 }
 
 #[test]

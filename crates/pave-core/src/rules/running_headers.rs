@@ -276,6 +276,127 @@ pub fn check_running_headers(
     for page in pages {
         check_margin_line_numbers(model, page, standards, collector);
     }
+    if pages.len() == 2 {
+        check_two_page_running_header(model, pages, &texts, standards, collector);
+    }
+}
+
+/// Extracts standalone positive integer tokens (excluding 4-digit year-like numbers `1900..=2100`)
+/// appearing in the same vertical margin band (`bottom - 6 ..= top + 6`) on `page`, regardless
+/// of whether they are tagged, marked as artifacts, or untagged.
+fn band_page_numbers(page: &PageContent, bottom: f64, top: f64) -> Vec<u32> {
+    let mut nums = Vec::new();
+    for leaf in &page.leaves {
+        if leaf.kind != LeafKind::Text || !is_shown(leaf) || invisible(leaf) {
+            continue;
+        }
+        for i in 0..leaf.string_count() {
+            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                continue;
+            };
+            if rect.top < bottom - 6.0 || rect.bottom > top + 6.0 {
+                continue;
+            }
+            let s: String = text(leaf, i).collect();
+            for tok in s.split_whitespace() {
+                if (1..=5).contains(&tok.len()) && tok.bytes().all(|b| b.is_ascii_digit()) {
+                    if let Ok(n) = tok.parse::<u32>() {
+                        if n >= 1 && !(1900..=2100).contains(&n) && !nums.contains(&n) {
+                            nums.push(n);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    nums
+}
+
+/// On a 2-page document, detects an identical outermost top- or bottom-margin text repeated at the
+/// same vertical position on both pages when not larger than body prose and paired with consecutive
+/// page numbers (`N` on page 1, `N + 1` on page 2) in the same margin band (for example, a 2-page
+/// excerpt from a numbered report or journal).
+fn check_two_page_running_header(
+    model: &StructureModel,
+    pages: &[PageContent],
+    texts: &[Text],
+    standards: &[&str],
+    collector: &mut IssueCollector,
+) {
+    let [p1, p2] = pages else { return };
+    if p1.rotation % 360 != 0 || p2.rotation % 360 != 0 {
+        return;
+    }
+    let page1_texts: Vec<&Text> = texts
+        .iter()
+        .filter(|t| t.page == p1.page_number && t.element.is_some())
+        .collect();
+    let page2_texts: Vec<&Text> = texts
+        .iter()
+        .filter(|t| t.page == p2.page_number && t.element.is_some())
+        .collect();
+    let is_outermost = |t: &Text, peers: &[&Text]| {
+        !peers
+            .iter()
+            .any(|o| !std::ptr::eq(t, *o) && t.is_inside_of(&o.bounds))
+    };
+    let is_plain_running = |el: usize| {
+        can_be_running(model, el)
+            && !std::iter::once(el)
+                .chain(model.ancestors(el))
+                .any(|i| matches!(model.elements[i].mapped.as_str(), "Figure" | "Formula"))
+    };
+    let body1 = largest_in_body(pages, p1.page_number);
+    let body2 = largest_in_body(pages, p2.page_number);
+    for &t1 in &page1_texts {
+        let Some(el1) = t1.element else { continue };
+        if !matches!(t1.edge, Edge::Top | Edge::Bottom)
+            || t1.text.is_empty()
+            || t1.text.len() > 120
+            || t1.text.chars().filter(|c| c.is_alphabetic()).count() < 2
+            || !is_plain_running(el1)
+            || !is_outermost(t1, &page1_texts)
+            || (body1 > 0.0 && t1.points > 1.05 * body1)
+        {
+            continue;
+        }
+        let norm1 = t1.text.trim();
+        let Some(&t2) = page2_texts.iter().find(|&&t2| {
+            let Some(el2) = t2.element else { return false };
+            t2.edge == t1.edge
+                && t2.text.trim() == norm1
+                && (t1.bounds.bottom - t2.bounds.bottom).abs() <= 4.0
+                && (t1.bounds.top - t2.bounds.top).abs() <= 4.0
+                && is_plain_running(el2)
+                && is_outermost(t2, &page2_texts)
+                && (body2 <= 0.0 || t2.points <= 1.05 * body2)
+        }) else {
+            continue;
+        };
+        let Some(el2) = t2.element else { continue };
+        let nums1 = band_page_numbers(p1, t1.bounds.bottom, t1.bounds.top);
+        if nums1.is_empty() {
+            continue;
+        }
+        let nums2 = band_page_numbers(p2, t2.bounds.bottom, t2.bounds.top);
+        if !nums1
+            .iter()
+            .any(|&n| !nums2.contains(&n) && nums2.contains(&(n + 1)) && !nums1.contains(&(n + 1)))
+        {
+            continue;
+        }
+        for (t, el) in [(t1, el1), (t2, el2)] {
+            collector.add_issue(
+                "running-header/tagged",
+                "Text in the margin is the same on several pages but is tagged as content; a running header or footer must be an artifact",
+                "warning",
+                standards,
+                Occurrence::at(Some(t.page), Some(t.bounds))
+                    .in_element(el)
+                    .about(format!("On 2 pages: {}", quoted(norm1))),
+            );
+        }
+    }
 }
 
 /// Whether `element` (or its ancestors) can hold tagged margin line numbers interrupting body prose.

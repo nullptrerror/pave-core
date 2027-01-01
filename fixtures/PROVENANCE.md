@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **711**
+Total fixtures: **713**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -416,6 +416,8 @@ Total fixtures: **711**
 | `pdfs/notice-server-map.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | links with /IsMap true, with /IsMap false and without it |
 | `pdfs/notice-slide-running-header.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four slides with a smaller repeated top-margin section running header and a bottom footer whose parenthesized total matches the page count |
 | `pdfs/notice-slide-title-continuation-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | eight slides whose top-margin titles carry parenthesized sub-series counters or sit at 28 pt above a single 54 pt Roman numeral callout and smaller body prose |
+| `pdfs/notice-two-page-running-header-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two-page margin look-alikes that must stay quiet: non-exclusive repeated numbers in a footer, year numbers beside a large title, and a Figure logo |
+| `pdfs/notice-two-page-running-header.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a two-page document repeating an outermost top-margin running header alongside consecutive page numbers 152 and 153 |
 | `pdfs/page-content-cut-data.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject whose compressed data ends early: what comes before the end is checked, and page-content/not-checked says that the rest is missing (ISO 32000-1, 7.4.4) |
 | `pdfs/page-content-cyclic-form.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page whose two Form XObjects draw each other cannot be checked, which page-content/not-checked reports instead of passing the page (ISO 32000-1, 8.10) |
 | `pdfs/page-content-flushed-data.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Form XObject whose compressed data ends with a flush marker instead of a final block: nothing is missing, so its untagged text is found like any other (RFC 1951, 3.2.4) |
