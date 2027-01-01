@@ -1,0 +1,231 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "list-tagging-detached-numbered.pdf",
+    "pages": 2,
+    "sizeBytes": 11738
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "warning",
+      "counts": {
+        "passed": 206,
+        "warned": 4,
+        "failed": 0
+      }
+    },
+    "wcag": {
+      "status": "warning",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 144,
+        "warned": 4,
+        "failed": 0
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.3.2",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 42,
+        "warned": 2,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "list-tagging/paragraphs",
+      "caption": "Paragraphs look like a list but are not tagged as one",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.6",
+        "Matterhorn 16-003",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 1,
+        "2": 1
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 104.0,
+            "bottom": 452.4,
+            "right": 346.6,
+            "top": 648.8
+          },
+          "context": "The first of 4 paragraphs start with 1. and 2.",
+          "element": {
+            "path": "Document/P[2]",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 260.0,
+            "bottom": 489.8,
+            "right": 478.6,
+            "top": 648.8
+          },
+          "context": "The first of 4 items start with Step 1 and Step 2",
+          "element": {
+            "path": "Document/P[11]",
+            "objectNumber": 20
+          }
+        }
+      ]
+    },
+    {
+      "id": "reading-order/row-blocks",
+      "caption": "Blocks in a horizontal row are read out of left-to-right order; a person has to check the reading order",
+      "status": "warning",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.2",
+        "Matterhorn 09-001",
+        "WCAG 2.2, 1.3.2 (A)"
+      ],
+      "occurrenceCount": 4,
+      "pages": {
+        "2": 4
+      },
+      "occurrences": [
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 260.0,
+            "bottom": 638.0,
+            "right": 284.0,
+            "top": 648.0
+          },
+          "context": "\"Step\" is read after \"Plan the implementationof each intervent\", which is to its right",
+          "element": {
+            "path": "Document/P[10]",
+            "objectNumber": 19
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 260.0,
+            "bottom": 593.0,
+            "right": 284.0,
+            "top": 603.0
+          },
+          "context": "\"Step\" is read after \"Develop an operationalplan for each inte\", which is to its right",
+          "element": {
+            "path": "Document/P[13]",
+            "objectNumber": 22
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 260.0,
+            "bottom": 548.0,
+            "right": 284.0,
+            "top": 558.0
+          },
+          "context": "\"Step\" is read after \"Develop a budget foreach intervention\", which is to its right",
+          "element": {
+            "path": "Document/P[16]",
+            "objectNumber": 25
+          }
+        },
+        {
+          "pageNumber": 2,
+          "bounds": {
+            "left": 260.0,
+            "bottom": 503.0,
+            "right": 284.0,
+            "top": 513.0
+          },
+          "context": "\"Step\" is read after \"Implement eachplanned intervention\", which is to its right",
+          "element": {
+            "path": "Document/P[19]",
+            "objectNumber": 28
+          }
+        }
+      ]
+    }
+  ]
+}

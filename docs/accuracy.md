@@ -192,7 +192,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `list-tagging/flattened-sublist` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/in-paragraph` | 5 | 8 | 6 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/nested-list` | 19 | 55 | 10 | 0 | 0 | 0 | 0 | 0 |
-| `list-tagging/paragraphs` | 20 | 54 | 18 | 0 | 1 | 1 | 0 | 0 |
+| `list-tagging/paragraphs` | 21 | 58 | 18 | 0 | 1 | 1 | 0 | 0 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/table-split` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
@@ -290,11 +290,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 134 of 144 mistakes on the 30 newest pages at their place (93.1 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 10. Pages checked by a person: 0.
+**PAVE finds 136 of 144 mistakes on the 30 newest pages at their place (94.4 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 8. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 134 (93.1 %) | 0 | 10 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 136 (94.4 %) | 0 | 8 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 91 (79.8 %) | 11 | 12 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 100 (87.0 %) | 5 | 10 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 113 (83.7 %) | 7 | 15 |
@@ -306,10 +306,10 @@ On all these pages:
 | A heading has no heading tag. | 123 | 93 | 23 | 7 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
-| A list has no list tags. | 7 | 3 | 0 | 4 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 3 |
 | The tags do not say where the paragraphs are. | 16 | 14 | 0 | 2 |
+| A list has no list tags. | 7 | 5 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
@@ -354,9 +354,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 136 of 144 | 31 of 144 |
+| The newest pages: any finding | 137 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 473 of 508 | 131 of 508 |
+| All pages: any finding | 474 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -391,7 +391,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | The tags do not say where the paragraphs are. | 16 | 0 | 14 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 0 | 11 | 0 |
 | The text is in another language than the tags say. | 11 | 0 | 11 | 0 |
-| A list has no list tags. | 7 | 0 | 4 | 0 |
+| A list has no list tags. | 7 | 0 | 5 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 6 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
 | A table has no table tags. | 5 | 0 | 4 | 0 |
@@ -449,10 +449,6 @@ This is the list for the next rules.
 | Readers get other characters than the page shows, or none. | 2 | [PDFBOX-4417-001031.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-001031.pdf), p. 3 | The alternative text of a paragraph has “FDA™s” instead of “FDA’s” and “CeDER” instead of “CDER”. (90 361 521 472)<br>The alternative text of an item starts with “Ł” instead of a dot. (108 99 502 155) |
 | Readers get other characters than the page shows, or none. | 1 | [ocr-example-tagged.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-ocr/ocr-example-tagged.pdf), p. 1 | The text behind the picture has “¼” instead of “⅛” and “tum” instead of “turn”. (136 793 1916 1001) |
 | Readers get other characters than the page shows, or none. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | “ADDRESSES TO BE KEPT CONFIDENTIAL” is read letter by letter. (29 470 38 772) |
-| A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
-| A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
-| A list has no list tags. | 1 | [9789240101197-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240101197-eng/9789240101197-eng.pdf), p. 44 | The four steps. (263 435 422 577) |
-| A list has no list tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The numbers 1 to 4. (104 161 548 372) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [links.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-links/links.pdf), p. 1 | Nothing shows that the last entry is a link. (108 571 169 583) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | Nothing shows that the heading is a link. (71 279 211 297) |
 | Nothing, or only the colour, shows that a text is a link. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Nothing shows that the numbers of the references are links. (262 687 276 700) |
@@ -461,6 +457,8 @@ This is the list for the next rules.
 | Only the look of a text says something that matters. | 1 | [fpki-common-cp-2501.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-common-cp-2501.pdf), p. 3 | Only lines through and under the text say what was removed and added. (72 426 542 615) |
 | The tags do not say where the paragraphs are. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The hint for the ZIP code and the text of the check box are one paragraph. (144 480 303 506) |
 | The tags do not say where the paragraphs are. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The paragraphs start and end in the middle of a sentence. (126 249 536 727) |
+| A list has no list tags. | 1 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | Four lists of names. (54 95 336 674) |
+| A list has no list tags. | 1 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | Lists of names. (72 82 514 683) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 10 | The inner lists are next to the items, not in them. (127 45 683 428) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The inner list is not in the item that it belongs to. (108 500 403 614) |
 | A tag has another meaning than its content, or none. | 1 | [complete.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/complete.pdf), p. 5 | The page number is tagged as a quote. (306 201 310 211) |
@@ -492,7 +490,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Warn when bottom-of-page or table footnotes are tagged as plain paragraphs or table rows instead of Note/FENote (note-tagging/untagged) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 134 of 144 | 304 of 364 |
+| 2027-01-01 | Detect detached aligned numbered and step lists paired with separate description paragraphs | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 136 of 144 | 304 of 364 |
+| 2027-01-01 | [Warn when bottom-of-page or table footnotes are tagged as plain paragraphs or table rows instead of Note/FENote (note-tagging/untagged)](https://github.com/nullptrerror/pave-core/commit/54f81f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 134 of 144 | 304 of 364 |
 | 2027-01-01 | [Recognise upright relative font-weight steps for untagged headings](https://github.com/nullptrerror/pave-core/commit/5633249) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 302 of 364 |
 | 2027-01-01 | [Flag symbol-legend headings and closing plain body-sized sentence headings](https://github.com/nullptrerror/pave-core/commit/588f4b7) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 301 of 364 |
 | 2027-01-01 | [Detect wide vertical break before bare numbered first item in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/2d9a8b1) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 134 of 144 | 299 of 364 |

@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also detects untagged detached aligned numbered lists (`1.`..`N.`) and step lists (`Step 1`..`Step N`) whose markers sit in standalone paragraphs aligned in a column beside separate description paragraphs (`list-tagging/paragraphs`), while leaving two-item pairs, non-aligned markers, section headings, and properly tagged `L` lists quiet.
 - PAVE warns when smaller bottom-of-page footnotes matching an in-text superscript footnote callout on the same page, or bottom-of-table footnote blocks starting with a superscript or note marker, are tagged as plain paragraphs or table rows instead of `Note`/`FENote` (`note-tagging/untagged`), while leaving properly tagged `Note`/`FENote` elements, mathematical exponents, units, and ordinary numbered lists quiet.
 - PAVE also recognises upright relative font-weight steps of at least 200 (such as Light 300 to Medium 500 or Regular 400 to SemiBold 600, inferred from `/FontWeight` or non-italic font name suffixes) when detecting untagged headings (`heading-text/in-paragraph` and `heading-text/in-text`), while keeping italic/oblique medium and semibold text quiet.
 - PAVE also flags short form symbol legends (such as `* = required`) and plain body-sized regular-weight closing sentences with no subsequent section content tagged as headings (`heading-text/paragraph`), while leaving bold or larger closing headings, sentence headings followed by body content, and real section headings quiet.

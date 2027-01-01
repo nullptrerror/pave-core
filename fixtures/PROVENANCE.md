@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **723**
+Total fixtures: **725**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -376,6 +376,8 @@ Total fixtures: **723**
 | `pdfs/list-tagging-bullet-continuation.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | indented note paragraphs splitting same-bullet lists at body indent and nested sublist indent |
 | `pdfs/list-tagging-bullets.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two paragraphs that start with a bullet instead of a list (Matterhorn 16-003) |
 | `pdfs/list-tagging-continuation.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two indented continuations outside the bodies of consecutively numbered list items |
+| `pdfs/list-tagging-detached-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid detached-number look-alikes that must not trigger list-tagging/paragraphs: bare digits without step keywords, two-item sequences, and multi-column tables |
+| `pdfs/list-tagging-detached-numbered.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | detached numbered lists whose aligned markers (1. through 4. and Step 1 through Step 4) sit in separate paragraphs from their paired right-hand item descriptions |
 | `pdfs/list-tagging-div-numbered-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid Div-wrapped numbered blocks that must not trigger list-tagging/paragraphs: numbered sections separated by body prose and two-item sequences |
 | `pdfs/list-tagging-div-numbered.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | four Div-wrapped sequentially numbered form statements (1. through 4.) interleaved with inline same-row option labels |
 | `pdfs/list-tagging-flattened-sublist-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid lists that must not trigger list-tagging/flattened-sublist: single-level shifted labels and single indented continuation note |

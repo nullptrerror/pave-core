@@ -1328,6 +1328,7 @@ pub(crate) fn check_list_tagging(
     check_flattened_sublists(model, pages, readable, collector);
     check_table_split_lists(model, pages, readable, collector);
     check_wrapped_numbered_lists(model, pages, readable, texts, &reported_firsts, collector);
+    check_detached_numbered_lists(model, pages, &reported_firsts, collector);
 }
 
 /// Checks whether a container's `Div`-wrapped (or inline-form-interleaved) paragraphs form a
@@ -1576,6 +1577,423 @@ fn check_wrapped_numbered_lists(
             } else {
                 i += 1;
             }
+        }
+    }
+}
+
+/// Detects visually aligned numbered lists (`1..N`, `N >= 3`) whose labels (`1.`, `2.`, `3.`, ...
+/// or keyword-prefixed `Step 1`, `Step 2`, `Step 3`, ...) sit in separate `P` elements from their
+/// paired right-hand item descriptions (Matterhorn 16-003; WCAG 2.2, 1.3.1).
+fn check_detached_numbered_lists(
+    model: &StructureModel,
+    pages: &[PageContent],
+    reported_firsts: &FastSet<usize>,
+    collector: &mut IssueCollector,
+) {
+    const EXCLUDED_ROLES: &[&str] = &[
+        "Table", "L", "LI", "TOC", "TOCI", "Figure", "Note", "FENote", "Formula", "Caption", "H",
+        "H1", "H2", "H3", "H4", "H5", "H6",
+    ];
+    const STEP_KEYWORDS: &[&str] = &[
+        "step", "phase", "stage", "item", "part", "point", "goal", "tip", "rule",
+    ];
+
+    let is_excluded = |idx: usize| -> bool {
+        std::iter::once(idx)
+            .chain(model.ancestors(idx))
+            .any(|a| EXCLUDED_ROLES.contains(&model.elements[a].mapped.as_str()))
+    };
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum MarkerKind {
+        Punct(u8),
+        Bare,
+    }
+
+    struct Marker {
+        elem: usize,
+        raw: Bounds,
+        tb: Bounds,
+        value: u32,
+        kind: MarkerKind,
+        label: String,
+        kw_bounds: Option<Bounds>,
+        kw_text: Option<String>,
+    }
+
+    struct Desc {
+        elem: usize,
+        raw: Bounds,
+        tb: Bounds,
+        is_prose: bool,
+    }
+
+    let parse_marker_line = |text: &str| -> Option<(u32, MarkerKind, String)> {
+        let s = trimmed(text);
+        if s.is_empty() || s.len() > 4 {
+            return None;
+        }
+        if let Some(d) = s.strip_suffix('.') {
+            if !d.is_empty() && !d.starts_with('0') && d.bytes().all(|b| b.is_ascii_digit()) {
+                let n: u32 = d.parse().ok()?;
+                if (1..=99).contains(&n) {
+                    return Some((n, MarkerKind::Punct(b'.'), s.to_string()));
+                }
+            }
+            return None;
+        }
+        if let Some(d) = s.strip_suffix(')') {
+            if !d.is_empty() && !d.starts_with('0') && d.bytes().all(|b| b.is_ascii_digit()) {
+                let n: u32 = d.parse().ok()?;
+                if (1..=99).contains(&n) {
+                    return Some((n, MarkerKind::Punct(b')'), s.to_string()));
+                }
+            }
+            return None;
+        }
+        if !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit()) {
+            let n: u32 = s.parse().ok()?;
+            if (1..=99).contains(&n) {
+                return Some((n, MarkerKind::Bare, s.to_string()));
+            }
+        }
+        None
+    };
+
+    for page in pages {
+        // Collect per-P non-artifact visual lines on this page.
+        let mut p_lines: FastMap<usize, Vec<(Bounds, Bounds, String)>> = FastMap::default();
+        let mut excluded_cache: FastMap<usize, bool> = FastMap::default();
+
+        for leaf in &page.leaves {
+            if leaf.kind != LeafKind::Text || leaf.artifact {
+                continue;
+            }
+            let Some(owner) = leaf
+                .mcid_mark()
+                .and_then(|m| m.owner.as_deref())
+                .and_then(|o| model.index_of(o))
+            else {
+                continue;
+            };
+            // Resolve enclosing P (up through inline Span).
+            let p_elem = if model.elements[owner].mapped == "P" {
+                owner
+            } else {
+                let Some(p) = model
+                    .ancestors(owner)
+                    .find(|&a| model.elements[a].mapped == "P")
+                else {
+                    continue;
+                };
+                p
+            };
+            let excl = *excluded_cache
+                .entry(p_elem)
+                .or_insert_with(|| is_excluded(p_elem));
+            if excl {
+                continue;
+            }
+            let lines = p_lines.entry(p_elem).or_default();
+            for i in 0..leaf.string_count() {
+                let Some(raw) = leaf.bounds(i).map(Bounds::in_order) else {
+                    continue;
+                };
+                let text: String = crate::rules::artifacted::text(leaf, i).collect();
+                if trimmed(&text).is_empty() {
+                    continue;
+                }
+                let tb = turned(&raw, page.rotation);
+                let h = tb.height().max(4.0);
+                if let Some((last_raw, last_tb, last_txt)) = lines.last_mut() {
+                    let same_line =
+                        (tb.bottom - last_tb.bottom).abs() <= 0.45 * h.max(last_tb.height());
+                    if same_line {
+                        if tb.left - last_tb.right > 0.15 * h
+                            && !last_txt.ends_with(char::is_whitespace)
+                            && !text.starts_with(char::is_whitespace)
+                        {
+                            last_txt.push(' ');
+                        }
+                        *last_raw = union(Some(*last_raw), raw).unwrap_or(raw);
+                        *last_tb = union(Some(*last_tb), tb).unwrap_or(tb);
+                        last_txt.push_str(&text);
+                        continue;
+                    }
+                }
+                lines.push((raw, tb, text));
+            }
+        }
+
+        if p_lines.len() < 6 {
+            continue;
+        }
+
+        // Collect standalone step-keyword paragraphs (`Step`, `Phase`, etc.), candidate markers,
+        // and candidate prose descriptions.
+        let mut keywords: Vec<(Bounds, Bounds, String, String)> = Vec::new();
+        let mut markers: Vec<Marker> = Vec::new();
+        let mut descs: Vec<Desc> = Vec::new();
+
+        for (&elem, lines) in &p_lines {
+            let full_raw = lines.iter().fold(None, |acc, (r, _, _)| union(acc, *r));
+            let full_tb = lines.iter().fold(None, |acc, (_, t, _)| union(acc, *t));
+            let (Some(raw), Some(tb)) = (full_raw, full_tb) else {
+                continue;
+            };
+            if lines.len() == 1 {
+                let s = trimmed(&lines[0].2);
+                let lower = s.to_ascii_lowercase();
+                if STEP_KEYWORDS.contains(&lower.as_str()) && tb.width() <= 60.0 {
+                    keywords.push((raw, tb, lower, s.to_string()));
+                }
+                if let Some((value, kind, label)) = parse_marker_line(s) {
+                    if tb.width() <= 28.0 {
+                        markers.push(Marker {
+                            elem,
+                            raw,
+                            tb,
+                            value,
+                            kind,
+                            label,
+                            kw_bounds: None,
+                            kw_text: None,
+                        });
+                        continue;
+                    }
+                }
+            } else {
+                // Multi-line P may hold standalone punctuated markers (`1.` at the end of a prompt,
+                // or `3.` and `4.` on separate lines inside one P).
+                for (lraw, ltb, ltxt) in lines {
+                    if let Some((value, MarkerKind::Punct(delim), label)) = parse_marker_line(ltxt)
+                    {
+                        if ltb.width() <= 24.0 {
+                            markers.push(Marker {
+                                elem,
+                                raw: *lraw,
+                                tb: *ltb,
+                                value,
+                                kind: MarkerKind::Punct(delim),
+                                label,
+                                kw_bounds: None,
+                                kw_text: None,
+                            });
+                        }
+                    }
+                }
+            }
+
+            let joined: String = lines
+                .iter()
+                .map(|(_, _, t)| trimmed(t))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let letters = joined.chars().filter(|c| c.is_alphabetic()).count();
+            let digits = joined.chars().filter(char::is_ascii_digit).count();
+            let words = joined
+                .split_whitespace()
+                .filter(|w| w.chars().any(char::is_alphabetic))
+                .count();
+            let is_prose = letters >= 10 && words >= 2 && letters >= digits * 2;
+            descs.push(Desc {
+                elem,
+                raw,
+                tb,
+                is_prose,
+            });
+        }
+
+        // Attach matching step keywords to bare-digit markers and drop bare markers without one.
+        markers.retain_mut(|m| {
+            if m.kind != MarkerKind::Bare {
+                return true;
+            }
+            let h = m.tb.height().max(8.0);
+            let matched = keywords.iter().find(|(_, ktb, _, _)| {
+                let overlap = ktb.top.min(m.tb.top) - ktb.bottom.max(m.tb.bottom);
+                overlap >= 0.45 * ktb.height().min(h)
+                    && m.tb.left >= ktb.right - 2.0
+                    && m.tb.left - ktb.right <= 24.0
+            });
+            if let Some((kraw, _, klower, _)) = matched {
+                m.kw_bounds = Some(*kraw);
+                m.kw_text = Some(klower.clone());
+                true
+            } else {
+                false
+            }
+        });
+
+        if markers.len() < FEWEST_NUMBERED || !markers.iter().any(|m| m.value == 1) {
+            continue;
+        }
+
+        // Sort markers top-to-bottom.
+        crate::fasthash::shell_sort_by(&mut markers, |a, b| {
+            b.tb.top
+                .total_cmp(&a.tb.top)
+                .then_with(|| a.tb.left.total_cmp(&b.tb.left))
+        });
+
+        // Group markers into vertically aligned columns of matching kind/keyword.
+        let mut used = vec![false; markers.len()];
+        for start in 0..markers.len() {
+            if used[start] || markers[start].value != 1 {
+                continue;
+            }
+            let mut run = vec![start];
+            let mut expected = 2u32;
+            for cand in (start + 1)..markers.len() {
+                if used[cand] {
+                    continue;
+                }
+                let prev = &markers[*run.last().unwrap()];
+                let next = &markers[cand];
+                if next.value != expected
+                    || next.kind != prev.kind
+                    || next.kw_text != prev.kw_text
+                    || (next.tb.left - markers[start].tb.left).abs() > 6.0
+                {
+                    continue;
+                }
+                let gap = prev.tb.bottom - next.tb.top;
+                if gap < -2.0 || gap > 120.0 {
+                    continue;
+                }
+                run.push(cand);
+                expected += 1;
+            }
+            if run.len() < FEWEST_NUMBERED {
+                continue;
+            }
+
+            // Pair each marker 1-to-1 with a distinct right-hand prose `P` element.
+            let mut paired: Vec<usize> = Vec::with_capacity(run.len());
+            let mut all_paired = true;
+            for (pos, &m_idx) in run.iter().enumerate() {
+                let m = &markers[m_idx];
+                let h = m.tb.height().max(8.0);
+                let next_marker_top = run
+                    .get(pos + 1)
+                    .map_or(f64::NEG_INFINITY, |&ni| markers[ni].tb.top);
+                let best = descs
+                    .iter()
+                    .enumerate()
+                    .filter(|&(di, d)| {
+                        d.is_prose
+                            && d.elem != m.elem
+                            && !paired.contains(&di)
+                            && d.tb.left > m.tb.right + 2.0
+                            && d.tb.left - m.tb.right <= 80.0
+                            && d.tb.top <= m.tb.top + 1.2 * h
+                            && d.tb.top >= m.tb.bottom - 1.5 * h
+                            && d.tb.top > next_marker_top + 2.0
+                    })
+                    .min_by(|(_, a), (_, b)| {
+                        let da = (a.tb.top - m.tb.top).abs() + (a.tb.left - m.tb.right);
+                        let db = (b.tb.top - m.tb.top).abs() + (b.tb.left - m.tb.right);
+                        da.total_cmp(&db)
+                    });
+                if let Some((di, _)) = best {
+                    paired.push(di);
+                } else {
+                    all_paired = false;
+                    break;
+                }
+            }
+            if !all_paired {
+                continue;
+            }
+
+            // Require all paired descriptions to share one left column and descend top-to-bottom.
+            let min_dl = paired
+                .iter()
+                .map(|&di| descs[di].tb.left)
+                .fold(f64::INFINITY, f64::min);
+            let max_dl = paired
+                .iter()
+                .map(|&di| descs[di].tb.left)
+                .fold(f64::NEG_INFINITY, f64::max);
+            let descending = paired
+                .windows(2)
+                .all(|w| descs[w[0]].tb.top > descs[w[1]].tb.top);
+            if max_dl - min_dl > 8.0 || !descending {
+                continue;
+            }
+
+            // Reject multi-column tables where extra data blocks sit to the right on most rows.
+            let extra_col_rows = paired
+                .iter()
+                .filter(|&&di| {
+                    let d = &descs[di];
+                    descs.iter().enumerate().any(|(oj, other)| {
+                        oj != di
+                            && other.tb.left > d.tb.right + 8.0
+                            && other.tb.top.min(d.tb.top) - other.tb.bottom.max(d.tb.bottom)
+                                > 0.3 * d.tb.height().min(other.tb.height())
+                    })
+                })
+                .count();
+            if extra_col_rows * 2 >= paired.len() {
+                continue;
+            }
+
+            let first_elem = markers[run[0]].elem;
+            if reported_firsts.contains(&first_elem)
+                || reported_firsts.contains(&descs[paired[0]].elem)
+            {
+                continue;
+            }
+
+            for &m_idx in &run {
+                used[m_idx] = true;
+            }
+
+            let mut combined: Option<Bounds> = None;
+            for &m_idx in &run {
+                combined = union(combined, markers[m_idx].raw);
+                if let Some(kb) = markers[m_idx].kw_bounds {
+                    combined = union(combined, kb);
+                }
+            }
+            for &di in &paired {
+                combined = union(combined, descs[di].raw);
+            }
+
+            let context = if let Some(kw) = markers[run[0]].kw_text.as_deref() {
+                let cap_kw = format!(
+                    "{}{}",
+                    kw.chars().next().unwrap_or('S').to_ascii_uppercase(),
+                    &kw[1..]
+                );
+                format!(
+                    "The first of {} items start with {cap_kw} {} and {cap_kw} {}",
+                    run.len(),
+                    markers[run[0]].label,
+                    markers[run[1]].label
+                )
+            } else {
+                format!(
+                    "The first of {} paragraphs start with {} and {}",
+                    run.len(),
+                    markers[run[0]].label,
+                    markers[run[1]].label
+                )
+            };
+            let place = Occurrence {
+                page_number: Some(page.page_number),
+                bounds: combined,
+                context: Some(context),
+                ..model.location(first_elem)
+            };
+            collector.add_issue(
+                "list-tagging/paragraphs",
+                "Paragraphs look like a list but are not tagged as one",
+                "warning",
+                QUALITY,
+                model.named(first_elem, place),
+            );
         }
     }
 }
