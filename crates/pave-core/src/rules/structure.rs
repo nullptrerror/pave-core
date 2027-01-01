@@ -24,15 +24,23 @@ pub fn enumerate_structure(
     pages: &[PageContent],
     collector: &mut IssueCollector,
 ) {
-    for index in 0..model.elements.len() {
+    let n = model.elements.len();
+    for index in 0..n {
         check_text_with_alt(model, index, pages, collector);
     }
+    let declared: Vec<DeclaredParent> = (0..n).map(|i| model.declared_parent(i)).collect();
     if let Some(root) = root {
-        wrong_parents(model, collector, model.roots.iter().copied(), Some(root));
+        wrong_parents(
+            model,
+            collector,
+            &declared,
+            model.roots.iter().copied(),
+            Some(root),
+        );
     }
-    for index in 0..model.elements.len() {
+    for index in 0..n {
         if matches!(
-            model.declared_parent(index),
+            declared[index],
             DeclaredParent::Missing | DeclaredParent::Unresolved
         ) {
             collector.add_element_issue(
@@ -45,7 +53,7 @@ pub fn enumerate_structure(
             );
         } else {
             let kids = model.kid_elements(index);
-            wrong_parents(model, collector, kids, model.elements[index].id);
+            wrong_parents(model, collector, &declared, kids, model.elements[index].id);
         }
     }
 }
@@ -53,11 +61,12 @@ pub fn enumerate_structure(
 fn wrong_parents(
     model: &StructureModel,
     collector: &mut IssueCollector,
+    declared: &[DeclaredParent],
     kids: impl IntoIterator<Item = usize>,
     expected: Option<ObjectId>,
 ) {
     for kid in kids {
-        let DeclaredParent::Object(actual) = model.declared_parent(kid) else {
+        let DeclaredParent::Object(actual) = declared[kid] else {
             continue;
         };
         if Some(actual) == expected {

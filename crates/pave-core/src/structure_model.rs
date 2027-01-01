@@ -233,6 +233,9 @@ pub struct StructureModel<'a> {
     index_of: FastMap<ObjectId, usize>,
     /// The elements by the address of their dictionaries.
     index_at: FastMap<usize, usize>,
+    /// True if any structure element's `ObjectId` resolved through a chained indirect reference
+    /// (rather than directly to a dictionary or stream).
+    has_indirect_ref_id: bool,
     /// Per element: bitmask of inherited `/ActualText` (1), `/Lang` (2), `/Alt` (4), `/E` (8).
     element_chain_flags: OnceLock<Vec<u8>>,
     /// Per element: its number among the kids of its parent with the same type, or 0 if it is
@@ -366,20 +369,40 @@ impl<'a> StructureModel<'a> {
         content: &[PageContent],
         hooks: &'a dyn ScanHooks,
     ) -> Self {
+        let mut model = Self::build_tree(doc, root, role_map, pages, hooks);
+        model.locate(content);
+        model
+    }
+
+    /// Builds the structure tree and annotation page index from `doc` without touching page
+    /// content, so tree construction can overlap with page content walking. Call [`Self::locate`]
+    /// once `PageContent` is available.
+    pub(crate) fn build_tree(
+        doc: &'a Document,
+        root: Option<&'a Dictionary>,
+        role_map: RoleMap,
+        pages: &BTreeMap<u32, ObjectId>,
+        hooks: &'a dyn ScanHooks,
+    ) -> Self {
         let page_numbers = pages.iter().map(|(n, id)| (*id, *n)).collect();
+        let est = if root.is_some() {
+            (doc.objects.len() / 8).clamp(64, 8_192)
+        } else {
+            0
+        };
         let mut model = Self {
             doc,
-            elements: Vec::new(),
+            elements: Vec::with_capacity(est),
             roots: Vec::new(),
             role_map,
             hooks,
             page_numbers,
             locations: Vec::new(),
-            dicts: Vec::new(),
+            dicts: Vec::with_capacity(est),
             root,
             annotation_pages: FastMap::default(),
             orphan_annotations: OnceLock::new(),
-            kid_defects: Vec::new(),
+            kid_defects: Vec::with_capacity(est),
             attached_memo: Mutex::new(FastMap::default()),
             listed_attributes: Mutex::new(FastMap::default()),
             chain_memo: Mutex::new(FastMap::default()),
@@ -387,8 +410,9 @@ impl<'a> StructureModel<'a> {
             too_deep: Vec::new(),
             unread_kids: Vec::new(),
             kid_lists: SharedLists::default(),
-            index_of: FastMap::default(),
-            index_at: FastMap::default(),
+            index_of: FastMap::with_capacity_and_hasher(est, Default::default()),
+            index_at: FastMap::with_capacity_and_hasher(est, Default::default()),
+            has_indirect_ref_id: false,
             element_chain_flags: OnceLock::new(),
             ordinals: OnceLock::new(),
             first_pages: OnceLock::new(),
@@ -418,7 +442,6 @@ impl<'a> StructureModel<'a> {
                 }
             }
         }
-        model.locate(content);
         model
     }
 
@@ -580,13 +603,23 @@ impl<'a> StructureModel<'a> {
     pub fn declared_parent(&self, index: usize) -> DeclaredParent {
         match self.dicts[index].get_opt(b"P") {
             None => DeclaredParent::Missing,
-            Some(Object::Reference(id))
-                if matches!(
-                    self.doc.get_object(*id),
-                    Ok(Object::Dictionary(_) | Object::Stream(_))
-                ) =>
-            {
-                DeclaredParent::Object(*id)
+            Some(Object::Reference(id)) => {
+                let known_dict = !self.has_indirect_ref_id
+                    && (self.elements[index]
+                        .parent
+                        .and_then(|p| self.elements[p].id)
+                        == Some(*id)
+                        || self.index_of.contains_key(id));
+                if known_dict
+                    || matches!(
+                        self.doc.get_object(*id),
+                        Ok(Object::Dictionary(_) | Object::Stream(_))
+                    )
+                {
+                    DeclaredParent::Object(*id)
+                } else {
+                    DeclaredParent::Unresolved
+                }
             }
             Some(_) => DeclaredParent::Unresolved,
         }
@@ -617,10 +650,10 @@ impl<'a> StructureModel<'a> {
         }
     }
 
-    fn page_object_of(dict: &Dictionary) -> Option<ObjectId> {
-        match dict.get_opt(b"Pg")? {
-            Object::Reference(id) => Some(*id),
-            _ => None,
+    fn page_of_both(&self, dict: &Dictionary) -> (Option<u32>, Option<ObjectId>) {
+        match dict.get_opt(b"Pg") {
+            Some(Object::Reference(id)) => (self.page_numbers.get(id).copied(), Some(*id)),
+            _ => (None, None),
         }
     }
 
@@ -638,11 +671,52 @@ impl<'a> StructureModel<'a> {
             }
             return None;
         }
-        let id = match object {
-            Object::Reference(id) => Some(*id),
-            _ => None,
+        let (id, dict) = match object {
+            Object::Reference(id) => {
+                let target = self.doc.get_object(*id).ok()?;
+                let d = match target {
+                    Object::Dictionary(d) => d,
+                    Object::Stream(s) => &s.dict,
+                    Object::Reference(_) => {
+                        self.has_indirect_ref_id = true;
+                        get_dict(self.doc, target)?
+                    }
+                    _ => return None,
+                };
+                (Some(*id), d)
+            }
+            Object::Dictionary(d) => (None, d),
+            Object::Stream(s) => (None, &s.dict),
+            _ => return None,
         };
-        let dict: &'a Dictionary = get_dict(self.doc, object)?;
+        self.add_dict(
+            id,
+            dict,
+            parent,
+            inherited_page,
+            inherited_page_obj,
+            depth,
+            true,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_dict(
+        &mut self,
+        id: Option<ObjectId>,
+        dict: &'a Dictionary,
+        parent: Option<usize>,
+        inherited_page: Option<u32>,
+        inherited_page_obj: Option<ObjectId>,
+        depth: usize,
+        check_type: bool,
+    ) -> Option<usize> {
+        if depth > MAX_STRUCTURE_DEPTH {
+            if let Some(parent) = parent.filter(|p| self.too_deep.last() != Some(p)) {
+                self.too_deep.push(parent);
+            }
+            return None;
+        }
         // An element keeps its first place, so that the tree stays one: elements that share kids
         // would otherwise stand for exponentially many places. One without a number can be in a
         // list that several elements share.
@@ -656,18 +730,19 @@ impl<'a> StructureModel<'a> {
             }
             return None;
         }
-        let type_name = dict.get_opt(b"Type").and_then(|t| t.as_name().ok());
-        if matches!(type_name, Some(b"MCR") | Some(b"OBJR")) {
-            return None;
+        if check_type {
+            let type_name = dict.get_opt(b"Type").and_then(|t| t.as_name().ok());
+            if matches!(type_name, Some(b"MCR") | Some(b"OBJR")) {
+                return None;
+            }
         }
-        if !dict.has(b"S") {
-            return None;
-        }
-        let role = get_dict_entry(self.doc, dict, b"S")
+        let s_val = dict.get_opt(b"S")?;
+        let role = resolve(self.doc, s_val)
             .and_then(structure_type)
             .unwrap_or_default();
-        let page = self.page_of(dict).or(inherited_page);
-        let page_obj = Self::page_object_of(dict).or(inherited_page_obj);
+        let (own_page, own_page_obj) = self.page_of_both(dict);
+        let page = own_page.or(inherited_page);
+        let page_obj = own_page_obj.or(inherited_page_obj);
         let index = self.elements.len();
         self.index_at.insert(address, index);
         if let Some(id) = id {
@@ -691,10 +766,65 @@ impl<'a> StructureModel<'a> {
         self.dicts.push(dict);
         self.kid_defects.push(None);
         let mut own_page_state: Option<PageRefState> = None;
-        let fail = |model: &mut Self, message: &'static str| {
-            model.kid_defects[index].get_or_insert(message);
+        let Some(raw_k) = dict.get_opt(b"K") else {
+            return Some(index);
         };
-        let kids = kids(self.doc, dict);
+        let kid_slice: Option<&'a [Object]> = match raw_k {
+            Object::Array(items) => Some(items),
+            Object::Reference(k_id) => match self.doc.get_object(*k_id) {
+                Err(_) => return Some(index),
+                Ok(Object::Array(items)) => Some(items),
+                Ok(target @ Object::Reference(_)) => match resolve(self.doc, target) {
+                    None => return Some(index),
+                    Some(Object::Array(items)) => Some(items),
+                    Some(_) => {
+                        self.elements[index].kids.reserve_exact(1);
+                        self.add_kid(
+                            index,
+                            dict,
+                            page,
+                            page_obj,
+                            depth,
+                            &mut own_page_state,
+                            Some(*k_id),
+                            target,
+                        );
+                        return Some(index);
+                    }
+                },
+                Ok(target) => {
+                    self.elements[index].kids.reserve_exact(1);
+                    self.add_kid(
+                        index,
+                        dict,
+                        page,
+                        page_obj,
+                        depth,
+                        &mut own_page_state,
+                        Some(*k_id),
+                        target,
+                    );
+                    return Some(index);
+                }
+            },
+            other => {
+                self.elements[index].kids.reserve_exact(1);
+                self.add_kid(
+                    index,
+                    dict,
+                    page,
+                    page_obj,
+                    depth,
+                    &mut own_page_state,
+                    None,
+                    other,
+                );
+                return Some(index);
+            }
+        };
+        let Some(kids) = kid_slice else {
+            return Some(index);
+        };
         if !self.kid_lists.reads(kids) {
             self.unread_kids.push(index);
             return Some(index);
@@ -703,85 +833,127 @@ impl<'a> StructureModel<'a> {
             self.elements[index].kids.reserve_exact(1);
         }
         for kid in kids {
-            let resolved = match kid {
-                Object::Reference(id) => self.doc.get_object(*id).unwrap_or(&Object::Null),
-                other => other,
+            let (kid_id, resolved) = match kid {
+                Object::Reference(kid_id) => (
+                    Some(*kid_id),
+                    self.doc.get_object(*kid_id).unwrap_or(&Object::Null),
+                ),
+                other => (None, other),
             };
-            match resolved {
-                Object::Integer(mcid) => {
-                    let state = *own_page_state.get_or_insert_with(|| self.page_ref_state(dict));
-                    if state != PageRefState::Page {
-                        fail(self, PG_NOT_SET);
+            self.add_kid(
+                index,
+                dict,
+                page,
+                page_obj,
+                depth,
+                &mut own_page_state,
+                kid_id,
+                resolved,
+            );
+        }
+        Some(index)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_kid(
+        &mut self,
+        index: usize,
+        dict: &'a Dictionary,
+        page: Option<u32>,
+        page_obj: Option<ObjectId>,
+        depth: usize,
+        own_page_state: &mut Option<PageRefState>,
+        kid_id: Option<ObjectId>,
+        resolved: &'a Object,
+    ) {
+        let fail = |model: &mut Self, message: &'static str| {
+            model.kid_defects[index].get_or_insert(message);
+        };
+        match resolved {
+            Object::Integer(mcid) => {
+                let state = *own_page_state.get_or_insert_with(|| self.page_ref_state(dict));
+                if state != PageRefState::Page {
+                    fail(self, PG_NOT_SET);
+                }
+                self.push_content(
+                    index,
+                    ContentRef::Mcid {
+                        page,
+                        page_obj,
+                        stream: None,
+                        mcid: *mcid,
+                    },
+                );
+            }
+            _ => {
+                let kd = match resolved {
+                    Object::Dictionary(d) => d,
+                    Object::Stream(s) => &s.dict,
+                    Object::Reference(_) => {
+                        let Some(d) = get_dict(self.doc, resolved) else {
+                            fail(self, INVALID_KID);
+                            return;
+                        };
+                        self.has_indirect_ref_id = true;
+                        d
                     }
+                    _ => {
+                        fail(self, INVALID_KID);
+                        return;
+                    }
+                };
+                let kind = kd.get_opt(b"Type").and_then(|t| t.as_name().ok());
+                if !matches!(kind, None | Some(b"StructElem" | b"MCR" | b"OBJR")) {
+                    fail(self, INVALID_KID);
+                    return;
+                }
+                if kind == Some(b"MCR") || (kd.has(b"MCID") && !kd.has(b"S")) {
+                    let Some(mcid) =
+                        get_dict_entry(self.doc, kd, b"MCID").and_then(|m| m.as_i64().ok())
+                    else {
+                        return;
+                    };
+                    let state = *own_page_state.get_or_insert_with(|| self.page_ref_state(dict));
+                    if state != PageRefState::Page && self.page_ref_state(kd) != PageRefState::Page
+                    {
+                        fail(self, MCR_PG_NULL);
+                    }
+                    let stream = match kd.get_opt(b"Stm") {
+                        Some(Object::Reference(id)) => Some(*id),
+                        _ => None,
+                    };
+                    let (kd_page, kd_page_obj) = self.page_of_both(kd);
                     self.push_content(
                         index,
                         ContentRef::Mcid {
-                            page,
-                            page_obj,
-                            stream: None,
-                            mcid: *mcid,
+                            page: kd_page.or(page),
+                            page_obj: kd_page_obj.or(page_obj),
+                            stream,
+                            mcid,
                         },
-                    )
-                }
-                _ => {
-                    let Some(kd) = get_dict(self.doc, kid) else {
-                        fail(self, INVALID_KID);
-                        continue;
-                    };
-                    let kind = kd.get_opt(b"Type").and_then(|t| t.as_name().ok());
-                    if !matches!(kind, None | Some(b"StructElem" | b"MCR" | b"OBJR")) {
-                        fail(self, INVALID_KID);
-                        continue;
-                    }
-                    if kind == Some(b"MCR") || (kd.has(b"MCID") && !kd.has(b"S")) {
-                        let Some(mcid) =
-                            get_dict_entry(self.doc, kd, b"MCID").and_then(|m| m.as_i64().ok())
-                        else {
-                            continue;
-                        };
-                        let state =
-                            *own_page_state.get_or_insert_with(|| self.page_ref_state(dict));
-                        if state != PageRefState::Page
-                            && self.page_ref_state(kd) != PageRefState::Page
-                        {
-                            fail(self, MCR_PG_NULL);
-                        }
-                        let stream = match kd.get_opt(b"Stm") {
-                            Some(Object::Reference(id)) => Some(*id),
-                            _ => None,
-                        };
+                    );
+                } else if kind == Some(b"OBJR") {
+                    if let Ok(Object::Reference(object)) = kd.get(b"Obj") {
+                        let object = *object;
+                        let own_page = self.page_of(kd);
                         self.push_content(
                             index,
-                            ContentRef::Mcid {
-                                page: self.page_of(kd).or(page),
-                                page_obj: Self::page_object_of(kd).or(page_obj),
-                                stream,
-                                mcid,
+                            ContentRef::Objr {
+                                page: own_page.or(page),
+                                own_page,
+                                object,
+                                unindexed: self.page_ref_state(kd) == PageRefState::Unindexed,
                             },
                         );
-                    } else if kind == Some(b"OBJR") {
-                        if let Ok(Object::Reference(object)) = kd.get(b"Obj") {
-                            let object = *object;
-                            self.push_content(
-                                index,
-                                ContentRef::Objr {
-                                    page: self.page_of(kd).or(page),
-                                    own_page: self.page_of(kd),
-                                    object,
-                                    unindexed: self.page_ref_state(kd) == PageRefState::Unindexed,
-                                },
-                            );
-                        }
-                    } else if let Some(child) =
-                        self.add(kid, Some(index), page, page_obj, depth + 1)
-                    {
-                        self.elements[index].children.push(child);
-                        self.elements[index].kids.push(Kid::Element(child));
                     }
+                } else if let Some(child) =
+                    self.add_dict(kid_id, kd, Some(index), page, page_obj, depth + 1, false)
+                {
+                    self.elements[index].children.push(child);
+                    self.elements[index].kids.push(Kid::Element(child));
                 }
             }
         }
-        Some(index)
     }
 
     fn push_content(&mut self, index: usize, content: ContentRef) {
@@ -790,7 +962,7 @@ impl<'a> StructureModel<'a> {
         e.content.push(content);
     }
 
-    fn locate(&mut self, pages: &[PageContent]) {
+    pub(crate) fn locate(&mut self, pages: &[PageContent]) {
         let mut page_ids: Option<FastMap<u32, ObjectId>> = None;
         let mut own = vec![Places::Empty; self.elements.len()];
         let mut forms = FastMap::default();
@@ -1355,18 +1527,17 @@ impl<'a> StructureModel<'a> {
                 ));
             }
         }
-        if !matches!(
-            resolved(b"C"),
-            None | Some(Ok(Object::Name(_) | Object::Array(_)))
-        ) {
+        let c_entry = resolved(b"C");
+        if !matches!(c_entry, None | Some(Ok(Object::Name(_) | Object::Array(_)))) {
             defects.push((
                 "file-syntax/attribute-value",
                 "Structure element whose /C is no name or array (ISO 32000-1, Table 323)"
                     .to_string(),
             ));
         }
+        let a_entry = resolved(b"A");
         if !matches!(
-            resolved(b"A"),
+            a_entry,
             None | Some(Ok(Object::Dictionary(_)
                 | Object::Stream(_)
                 | Object::Array(_)))
@@ -1376,6 +1547,9 @@ impl<'a> StructureModel<'a> {
                 "Structure element whose /A is no attribute object or array (ISO 32000-1, Table 323)"
                     .to_string(),
             ));
+        }
+        if c_entry.is_none() && a_entry.is_none() {
+            return defects;
         }
         for source in self.attribute_sources(index) {
             let value = |key: &[u8]| {
@@ -1509,9 +1683,12 @@ impl<'a> StructureModel<'a> {
 }
 
 pub fn kids<'a>(doc: &'a Document, dict: &'a Dictionary) -> &'a [Object] {
-    match get_dict_entry(doc, dict, b"K") {
+    let Some(raw) = dict.get_opt(b"K") else {
+        return &[];
+    };
+    match resolve(doc, raw) {
         Some(Object::Array(items)) => items,
-        Some(_) => dict.get_opt(b"K").map_or(&[], std::slice::from_ref),
+        Some(_) => std::slice::from_ref(raw),
         None => &[],
     }
 }
