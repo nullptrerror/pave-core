@@ -1662,6 +1662,68 @@ pub(super) fn check_untagged_headings(
         let substep_period = !is_list_item
             && !is_nested_section
             && below_block.is_some_and(|below| is_substep_period_heading(block, below, usual));
+        let period_display_title = !is_list_item
+            && !is_nested_section
+            && block.page == 1
+            && title.is_none()
+            && block.is_bold
+            && block.size >= 1.25 * usual.size
+            && block.lines <= 2
+            && !block.has_gap
+            && below_block.is_some_and(|below| {
+                !usual.is_unlike(below)
+                    && below.lines >= 2
+                    && below.characters >= LEAST_BELOW * below.lines
+            })
+            && {
+                let t = trimmed(&block.text);
+                let p1_range = blocks
+                    .iter()
+                    .take_while(|b| b.page == 1)
+                    .map(|b| b.bounds)
+                    .reduce(|a, b| union(Some(a), b).unwrap_or(a));
+                let on_top =
+                    p1_range.is_some_and(|all| block.bounds.bottom > (all.top + all.bottom) / 2.0);
+                let is_largest = blocks
+                    .iter()
+                    .take_while(|b| b.page == 1)
+                    .all(|b| b.size <= block.size + 0.5);
+                let no_same_row = !blocks.iter().enumerate().any(|(j, other)| {
+                    j != at
+                        && other.page == 1
+                        && on_same_row(&block.bounds, &other.bounds)
+                        && !is_side_badge(block, other)
+                });
+                on_top
+                    && is_largest
+                    && no_same_row
+                    && t.ends_with('.')
+                    && t.split_whitespace().count() <= 12
+                    && !t.strip_suffix('.').unwrap_or(t).contains(". ")
+                    && block.is_title_with_period(true)
+            };
+        let question_above_link = !is_list_item
+            && !is_nested_section
+            && below_block.is_none()
+            && block.is_bold
+            && block.size >= LARGER * usual.size
+            && block.lines <= 2
+            && !block.has_gap
+            && block.is_title()
+            && {
+                let t = trimmed(&block.text);
+                t.ends_with(['?', '\u{FF1F}'])
+                    && t.split_whitespace().count() >= 3
+                    && !UnderlineCache::has_link_relation(model, block.element)
+                    && !underline_cache.overlaps_link(block.page, &block.bounds)
+            }
+            && blocks.get(at + 1).is_some_and(|next| {
+                next.page == block.page
+                    && block.is_above(&next.bounds, next.last.height())
+                    && next.characters >= LEAST_BELOW
+                    && (UnderlineCache::has_link_relation(model, next.element)
+                        || underline_cache.overlaps_link(next.page, &next.bounds))
+            });
         let all_caps_section = is_nested_section && {
             let t = trimmed(&block.text);
             !t.contains(char::is_lowercase)
@@ -1670,13 +1732,17 @@ pub(super) fn check_untagged_headings(
         let is_side_section = !is_list_item && !is_nested_section && side_sections.contains(&at);
         if !colored
             && (!heading_styled
-                || !block.is_title_with_period(all_caps_section || substep_period)
+                || !block.is_title_with_period(
+                    all_caps_section || substep_period || period_display_title,
+                )
                 || texts.entries.contains(&block.element)
                 || block.size < SMALLER * usual.size && repeated.contains(trimmed(&block.text))
                 || !is_nested_section
                     && !is_underlined
                     && !shaded_banner
                     && !substep_period
+                    && !period_display_title
+                    && !question_above_link
                     && !is_side_section
                     && below_block.is_none()
                     && !has_table(block, is_list_item)
