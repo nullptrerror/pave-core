@@ -2503,6 +2503,26 @@ fn a_table_has_its_tags() {
         findings_of("table-tagging", "table-tagging-in-figure-controls"),
         []
     );
+    let form_grids = contexts("table-tagging/paragraphs", "table-tagging-form-grid");
+    assert_eq!(
+        form_grids,
+        [
+            (
+                1,
+                "3 rows and 3 columns of form fields, the first row is \"Child(ren) Address(es) Prior Address\""
+                    .to_string(),
+            ),
+            (
+                2,
+                "3 rows and 3 columns of form fields, the first row is \"Full Name Relationship Birth Date\""
+                    .to_string(),
+            ),
+        ]
+    );
+    assert_eq!(
+        findings_of("table-tagging", "table-tagging-form-grid-controls"),
+        []
+    );
 }
 
 /// ISO 14289-1, 7.21.7: a character maps to a real Unicode value, not to 0, U+FEFF, or U+FFFE

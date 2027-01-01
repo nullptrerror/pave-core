@@ -8168,6 +8168,18 @@
         ],
         "element": "Document/Part[2]/Part/P[733]/InlineShape",
         "is": "right"
+      },
+      {
+        "file": "SuffolkLITLab/massaccess/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf",
+        "page": 2,
+        "bounds": [
+          100,
+          473,
+          564,
+          666
+        ],
+        "element": "Document/Page[2]/Sect[2]/Div[5]/P",
+        "is": "right"
       }
     ],
     "tagged-drawing/no-figure": [

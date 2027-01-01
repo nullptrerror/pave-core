@@ -5,6 +5,7 @@
 //! letters say that something else does. For the rules about text that is tagged as something else.
 
 use crate::content_model::{union, LeafKind, PageContent};
+use crate::context::ValidationContext;
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::Bounds;
 use crate::rules::artifacted::text;
@@ -469,12 +470,16 @@ pub(crate) struct Texts {
     pub(super) tables: Vec<Table>,
 }
 
-pub(crate) fn texts(model: &StructureModel, pages: &[PageContent]) -> Texts {
+pub(crate) fn texts(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    pages: &[PageContent],
+) -> Texts {
     let (lines, usual) = lines(model, pages);
     let contents = contents(model, &lines);
     let entries = contents.iter().flat_map(|c| &c.elements);
     let entries = entries.copied().collect();
-    let tables = tables(model, &lines);
+    let tables = tables(ctx, model, pages, &lines);
     let mut blocks: Vec<Block> = Vec::new();
     for line in lines {
         let last = blocks.last_mut().filter(|_| line.goes_on);

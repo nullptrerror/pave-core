@@ -245,7 +245,7 @@ impl Scanner {
             run!(c, check_tags(model, content, readable, ctx.part));
             run!(c, check_figure_backgrounds(model, content));
             run!(c, check_list_numbering(model, content, ctx.part));
-            let texts = &texts(model, content);
+            let texts = &texts(ctx, model, content);
             run!(c, check_contents_tagging(texts));
             run!(c, check_table_tagging(model, content, texts));
             run!(c, check_list_tagging(model, content, readable, texts));
@@ -286,7 +286,7 @@ impl Scanner {
             run!(c, check_tags(model, content, readable, ctx.part));
             run!(c, check_figure_backgrounds(model, content));
             run!(c, check_list_numbering(model, content, ctx.part));
-            let texts = &texts(model, content);
+            let texts = &texts(ctx, model, content);
             run!(c, check_contents_tagging(texts));
             run!(c, check_table_tagging(model, content, texts));
             run!(c, check_list_tagging(model, content, readable, texts));
