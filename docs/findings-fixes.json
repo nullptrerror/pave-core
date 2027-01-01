@@ -136,6 +136,7 @@
     "formula-alt/missing": "Write the formula in words into `/Alt`.",
     "formula-alt/blank-replacement": "Write the formula into `/ActualText`, or remove this entry and write an `/Alt`.",
     "math-tagging": "Put the MathML elements into a Formula element.",
+    "math-tagging/plain-text": "Tag the mathematical formula as a Formula element with an `/Alt` text alternative or MathML.",
     "media/film": "Give the film captions and an audio description, or put a transcript next to it that also says what it shows. Nothing may flash more than three times in a second.",
     "media/sound": "Put a transcript next to the sound.",
     "media/starts-by-itself": "Let readers start it. Remove the action for opening the page, or set the condition of `/Activation` to `XA`.",

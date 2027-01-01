@@ -930,13 +930,14 @@ Clauses: ISO 14289-1:2014, 7.7; Matterhorn 17-002; WCAG 2.2, 1.1.1 (A)
 
 ### math-tagging
 
-**MathML outside of a formula.** Programs look for MathML inside of a Formula element. In another place, it is not used, or read as loose signs.
+**Formula or MathML without a Formula tag.** Mathematical formulas tagged as plain text or loose MathML cannot be read accurately by assistive technology unless enclosed in a Formula element with alternative text or MathML.
 
 - `math-tagging/outside` fails PDF/UA: MathML is outside any Formula element.
+  **Fix:** Put the MathML elements into a Formula element.
+- `math-tagging/plain-text` is a warning: Mathematical formula is tagged as plain text instead of Formula.
+  **Fix:** Tag the mathematical formula as a Formula element with an `/Alt` text alternative or MathML.
 
-**Fix:** Put the MathML elements into a Formula element.
-
-Clauses: ISO 14289-2:2024, 8.2.5.29
+Clauses: ISO 14289-2:2024, 8.2.5.29; ISO 14289-1:2014, 7.7; WCAG 2.2, 1.3.1 (A)
 
 ### media
 

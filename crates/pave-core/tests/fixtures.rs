@@ -1554,6 +1554,40 @@ fn a_blank_replacement_text_is_no_alternative_for_wcag() {
     }
 }
 
+#[test]
+fn plain_text_mathematical_formulas_are_warnings() {
+    let name = "math-tagging-plain-text";
+    let found = listed("math-tagging/plain-text", name);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(found[0]["pageNumber"].as_i64(), Some(1));
+    assert_eq!(found[0]["element"]["path"], "Document/P[2]");
+    assert_eq!(found[1]["pageNumber"].as_i64(), Some(1));
+    assert_eq!(found[1]["element"]["path"], "Document/P[3]");
+
+    let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.id == "math-tagging/plain-text")
+        .expect("math-tagging/plain-text issue");
+    assert_eq!(issue.status, "warning");
+    assert_eq!(issue.standards, ["quality"]);
+
+    let controls = "math-tagging-plain-text-controls";
+    assert!(findings_of("math-tagging", controls).is_empty());
+    let control_report = Scanner::scan_bytes(&build(controls), controls, None).expect("scan");
+    assert_eq!(
+        control_report.results.pdfua.status, "passed",
+        "unexpected control issues: {:?}",
+        control_report.issues
+    );
+    assert_eq!(
+        control_report.results.wcag.status, "passed",
+        "unexpected control issues: {:?}",
+        control_report.issues
+    );
+}
+
 /// Where the findings of `id` in fixture `name` are: the page, the left and the bottom.
 fn places(id: &str, name: &str) -> Vec<(u32, i64, i64)> {
     let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");

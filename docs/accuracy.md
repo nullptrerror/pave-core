@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**741 of 748 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**744 of 751 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -195,6 +195,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `list-tagging/paragraphs` | 21 | 58 | 18 | 0 | 1 | 1 | 0 | 0 |
 | `list-tagging/split` | 30 | 78 | 18 | 0 | 0 | 0 | 0 | 0 |
 | `list-tagging/table-split` | 3 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| `math-tagging/plain-text` | 1 | 55 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `note-label/missing` | 34 | 217 | 19 | 0 | 0 | 1 | 0 | 0 |
 | `note-reference/none` | 22 | 140 | 14 | 0 | 0 | 1 | 0 | 0 |
 | `note-tagging/untagged` | 12 | 23 | 10 | 0 | 0 | 0 | 0 | 0 |
@@ -296,7 +297,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 137 (95.1 %) | 0 | 7 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 91 (79.8 %) | 11 | 12 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 92 (80.7 %) | 11 | 11 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 102 (88.7 %) | 5 | 8 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 114 (84.4 %) | 7 | 14 |
 
@@ -318,7 +319,6 @@ On all these pages:
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | Text is left out for readers. | 6 | 5 | 0 | 1 |
 | The rows or columns of a table are not those that the page shows. | 6 | 5 | 0 | 1 |
-| A formula has no Formula tag. | 1 | 0 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
 | The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
@@ -335,6 +335,7 @@ On all these pages:
 | A comment or an attached file has no tag. | 3 | 3 | 0 | 0 |
 | A link has no text. | 3 | 3 | 0 | 0 |
 | The tags do not say where a note starts and ends. | 3 | 3 | 0 | 0 |
+| A formula has no Formula tag. | 1 | 1 | 0 | 0 |
 
 <!-- END pages -->
 
@@ -357,7 +358,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 138 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 476 of 508 | 131 of 508 |
+| All pages: any finding | 477 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -398,7 +399,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A table has no table tags. | 5 | 0 | 5 | 0 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 2 | 0 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 0 |
-| A formula has no Formula tag. | 1 | 0 | 0 | 0 |
+| A formula has no Formula tag. | 1 | 0 | 1 | 0 |
 
 </details>
 
@@ -468,7 +469,6 @@ This is the list for the next rules.
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
-| A formula has no Formula tag. | 1 | [testJournalParser.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf), p. 5 | The formulas are plain text. (45 80 572 738) |
 
 <!-- END missed mistakes -->
 
@@ -487,7 +487,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Scope localized XObject unread errors to their enclosing marked-content sequences | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 307 of 364 |
+| 2027-01-01 | Warn when mathematical formulas typeset in math fonts or alphanumerics are tagged as plain text | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 744 of 744 | 7 of 70 | 137 of 144 | 308 of 364 |
+| 2027-01-01 | [Scope localized XObject unread errors to their enclosing marked-content sequences](https://github.com/nullptrerror/pave-core/commit/6e28b3a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 307 of 364 |
 | 2027-01-01 | [Warn when compact field labels in a container are all read before their larger values](https://github.com/nullptrerror/pave-core/commit/3a2c9c0) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 306 of 364 |
 | 2027-01-01 | [Detect sentence-ending lines combined with bold or outdented checkbox labels in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/db2a6c4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 738 of 738 | 7 of 70 | 137 of 144 | 305 of 364 |
 | 2027-01-01 | [Detect untagged multi-column fillable form grids under shared column headers](https://github.com/nullptrerror/pave-core/commit/fd1074d) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 738 of 738 | 7 of 70 | 137 of 144 | 304 of 364 |

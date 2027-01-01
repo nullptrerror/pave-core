@@ -24,6 +24,7 @@ use crate::rules::{
     figure_background::check_figure_backgrounds,
     font_programs::check_other_letters,
     fonts::check_fonts,
+    formulas::check_untagged_formulas,
     headings::check_heading_text,
     link_color::check_link_colors,
     lists::{check_list_numbering, check_list_tagging},
@@ -256,6 +257,7 @@ impl Scanner {
             run!(c, check_combined_notes(model, content));
             run!(c, check_untagged_notes(model, content));
             run!(c, check_element_extras(model));
+            run!(c, check_untagged_formulas(model, content));
             run!(c, check_contents_language(ctx, model));
             run!(readable_c, check_readable(ctx, model, content, readable));
         };
@@ -297,6 +299,7 @@ impl Scanner {
             run!(c, check_combined_notes(model, content));
             run!(c, check_untagged_notes(model, content));
             run!(c, check_element_extras(model));
+            run!(c, check_untagged_formulas(model, content));
             run!(c, check_contents_language(ctx, model));
             elements_b(c);
             elements_text(c);

@@ -645,6 +645,150 @@ fn add_pua_list_font(d: &mut Doc) {
     d.add_font(0, "C1", font);
 }
 
+/// Adds a Type0 font named `PAVEAA+CambriaMath` (`M1`) and a plain-named Type0 font (`U1`)
+/// mapping CIDs `1..=14` to math variables, operators, and UI symbols for formula-tagging tests.
+fn add_math_fonts(d: &mut Doc) {
+    // 1:'V', 2:'u', 3:'h', 4:'l', 5:'1', 6:'2', 7:'>', 8:'≤', 9:'=', 10:'±', 11:'≥',
+    // 12:'☑', 13:'→', 14:'𝑥'(U+1D465), 15:'𝑦'(U+1D466), 16:'𝑧'(U+1D467), 17:'+'
+    let values = [
+        "0056", "0075", "0068", "006C", "0031", "0032", "003E", "2264", "003D", "00B1", "2265",
+        "2611", "2192", "D835DC65", "D835DC66", "D835DC67", "002B",
+    ];
+    let mapped: String = values
+        .iter()
+        .enumerate()
+        .map(|(i, v)| format!("<{:04X}> <{v}>\n", i + 1))
+        .collect();
+    let cmap = format!(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Pave-Math def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange {} beginbfchar\n{mapped}endbfchar endcmap\n\
+         CMapName currentdict /CMap defineresource pop end end",
+        values.len()
+    );
+    let to_unicode =
+        d.d.add_object(Stream::new(lopdf::Dictionary::new(), cmap.into_bytes()));
+    let make_cid_font = |d: &mut Doc, base: &str| {
+        let program = super::font::truetype_with(super::font::ASCENT, super::font::DESCENT, &[]);
+        let file = d.d.add_object(Stream::new(
+            dictionary! { "Length1" => program.len() as i64 },
+            program,
+        ));
+        let descriptor = d.d.add_object(dictionary! {
+            "Type" => "FontDescriptor", "FontName" => name(base), "Flags" => 32,
+            "FontBBox" => vec![0.into(), (-180).into(), (super::font::ADVANCE as i64).into(), (super::font::CAP_HEIGHT as i64).into()],
+            "ItalicAngle" => 0, "Ascent" => super::font::ASCENT as i64, "Descent" => super::font::DESCENT as i64,
+            "CapHeight" => super::font::CAP_HEIGHT as i64, "StemV" => 80, "FontFile2" => file,
+        });
+        let cid = d.d.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => name(base),
+            "CIDSystemInfo" => dictionary! { "Registry" => text_string("Adobe"), "Ordering" => text_string("Identity"), "Supplement" => 0 },
+            "FontDescriptor" => descriptor, "DW" => super::font::ADVANCE as i64,
+            "CIDToGIDMap" => name("Identity"),
+        });
+        d.d.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type0", "BaseFont" => name(base),
+            "Encoding" => "Identity-H", "DescendantFonts" => vec![cid.into()],
+            "ToUnicode" => to_unicode,
+        })
+    };
+    let math_font = make_cid_font(d, "PAVEAA+CambriaMath");
+    d.add_font(0, "M1", math_font);
+    let unicode_font = make_cid_font(d, "PaveMathUnicode");
+    d.add_font(0, "U1", unicode_font);
+}
+
+/// Paragraphs containing mathematical formulas tagged as plain `P` instead of `Formula`:
+/// 1. Subscripted math-font variables (`V_{uh} > V_{ul}`) inside a plain `P`.
+/// 2. Multi-variable Mathematical Alphanumeric equation (`𝑥 + 𝑦 = 𝑧 ≤ 𝑥`) in a regular font `P`.
+pub fn math_tagging_plain_text() -> Vec<u8> {
+    let mut d = basic();
+    add_math_fonts(&mut d);
+
+    // P[1]: CambriaMath subscripted variables with relational operator `>`.
+    let p1 = d.elem(None, "P");
+    d.text(p1, 0, 72.0, 620.0, 10.0, "Since ");
+    d.text_in(p1, 0, "M1", 104.0, 620.0, 10.0, "<0001>"); // V
+    d.text_in(p1, 0, "M1", 111.0, 617.5, 6.5, "<00020003>"); // uh (subscript)
+    d.text_in(p1, 0, "M1", 123.0, 620.0, 10.0, "<0007>"); // >
+    d.text_in(p1, 0, "M1", 132.0, 620.0, 10.0, "<0001>"); // V
+    d.text_in(p1, 0, "M1", 139.0, 617.5, 6.5, "<00040005>"); // l1 (subscript)
+    d.text(p1, 0, 152.0, 620.0, 10.0, " holds for all steps.");
+
+    // P[2]: Mathematical Alphanumeric equation in a plain-named font (`𝑥 + 𝑦 = 𝑧 ≤ 𝑥`).
+    let p2 = d.elem(None, "P");
+    d.text(p2, 0, 72.0, 590.0, 10.0, "Bound: ");
+    d.text_in(p2, 0, "U1", 112.0, 590.0, 10.0, "<000E>"); // 𝑥
+    d.text_in(p2, 0, "U1", 120.0, 590.0, 10.0, "<0011>"); // +
+    d.text_in(p2, 0, "U1", 128.0, 590.0, 10.0, "<000F>"); // 𝑦
+    d.text_in(p2, 0, "U1", 136.0, 590.0, 10.0, "<0009>"); // =
+    d.text_in(p2, 0, "U1", 144.0, 590.0, 10.0, "<0010>"); // 𝑧
+    d.text_in(p2, 0, "U1", 152.0, 590.0, 10.0, "<0008>"); // ≤
+    d.text_in(p2, 0, "U1", 160.0, 590.0, 10.0, "<000E>"); // 𝑥
+
+    d.finish()
+}
+
+/// Valid look-alike controls that must stay quiet for `math-tagging/plain-text`:
+/// 1. Proper `Formula` element with `/Alt` holding the same subscripted equation.
+/// 2. Paragraph with `/ActualText` overriding the equation.
+/// 3. Prose using `CambriaMath` only for a single comparison or tolerance symbol (`≥ 18`, `± 2`).
+/// 4. Prose using `CambriaMath` only for checkbox/arrow UI symbols (`☑`, `→`).
+/// 5. Regular-font chemical formula (`H2O`) and simple prose inequality (`p < 0.05`).
+pub fn math_tagging_plain_text_controls() -> Vec<u8> {
+    let mut d = basic();
+    add_math_fonts(&mut d);
+
+    // 1. Properly tagged Formula with /Alt.
+    let p_f = d.elem(None, "P");
+    let formula = d.elem(Some(p_f), "Formula");
+    d.set(
+        formula,
+        "Alt",
+        text_string("V sub uh is greater than V sub l1"),
+    );
+    d.text_in(formula, 0, "M1", 72.0, 620.0, 10.0, "<0001>");
+    d.text_in(formula, 0, "M1", 79.0, 617.5, 6.5, "<00020003>");
+    d.text_in(formula, 0, "M1", 91.0, 620.0, 10.0, "<0007>");
+    d.text_in(formula, 0, "M1", 100.0, 620.0, 10.0, "<0001>");
+    d.text_in(formula, 0, "M1", 107.0, 617.5, 6.5, "<00040005>");
+
+    // 2. Paragraph with /ActualText.
+    let p_act = d.elem(None, "P");
+    d.set(p_act, "ActualText", text_string("x plus y equals z"));
+    d.text_in(p_act, 0, "U1", 72.0, 595.0, 10.0, "<000E>");
+    d.text_in(p_act, 0, "U1", 80.0, 595.0, 10.0, "<0011>");
+    d.text_in(p_act, 0, "U1", 88.0, 595.0, 10.0, "<000F>");
+    d.text_in(p_act, 0, "U1", 96.0, 595.0, 10.0, "<0009>");
+    d.text_in(p_act, 0, "U1", 104.0, 595.0, 10.0, "<0010>");
+    d.text_in(p_act, 0, "U1", 112.0, 595.0, 10.0, "<0008>");
+    d.text_in(p_act, 0, "U1", 120.0, 595.0, 10.0, "<000E>");
+
+    // 3. Single CambriaMath fallback symbols in business prose (`age ≥ 18`, `5 ± 2%`).
+    let p_sym = d.elem(None, "P");
+    d.text(p_sym, 0, 72.0, 570.0, 10.0, "Applicants age ");
+    d.text_in(p_sym, 0, "M1", 148.0, 570.0, 10.0, "<000B>"); // ≥
+    d.text(p_sym, 0, 158.0, 570.0, 10.0, " 18 within tolerance 5 ");
+    d.text_in(p_sym, 0, "M1", 268.0, 570.0, 10.0, "<000A>"); // ±
+    d.text(p_sym, 0, 278.0, 570.0, 10.0, " 2 percent.");
+
+    // 4. CambriaMath UI checkbox/arrow symbols.
+    let p_ui = d.elem(None, "P");
+    d.text_in(p_ui, 0, "M1", 72.0, 545.0, 10.0, "<000C>"); // ☑
+    d.text(p_ui, 0, 84.0, 545.0, 10.0, "Approved ");
+    d.text_in(p_ui, 0, "M1", 132.0, 545.0, 10.0, "<000D>"); // →
+    d.text(p_ui, 0, 144.0, 545.0, 10.0, " Next step.");
+
+    // 5. Regular Helvetica chemical formula & simple prose inequality.
+    let p_chem = d.elem(None, "P");
+    d.text(p_chem, 0, 72.0, 520.0, 10.0, "Water H");
+    d.text(p_chem, 0, 108.0, 517.5, 6.5, "2");
+    d.text(p_chem, 0, 114.0, 520.0, 10.0, "O and CO");
+    d.text(p_chem, 0, 160.0, 517.5, 6.5, "2");
+    d.text(p_chem, 0, 166.0, 520.0, 10.0, " with p < 0.05.");
+
+    d.finish()
+}
+
 /// Unlabelled list markers and icons using private-use or U+FFFD `/ActualText`, plus private-use
 /// bullet glyphs placed directly inside `LBody` without `Lbl` or mid-sentence.
 pub fn text_symbols_list_markers() -> Vec<u8> {
@@ -3665,6 +3809,8 @@ fixtures! { structure;
     "struct-formula-no-alt" => "a Formula without alternate text", || {
         let mut d = basic(); let p = d.elem(None, "P"); let f = d.elem(Some(p), "Formula"); d.text(f, 0, 72.0, 620.0, 12.0, "E = mc2"); d.finish()
     };
+    "math-tagging-plain-text" => "paragraphs containing mathematical formulas typeset in CambriaMath with subscripts or Mathematical Alphanumeric equations tagged as plain P instead of Formula", math_tagging_plain_text;
+    "math-tagging-plain-text-controls" => "valid formula and math-symbol controls: tagged Formula with /Alt, paragraph with /ActualText, single CambriaMath comparison/tolerance/UI symbols in prose, and regular-font chemical formula", math_tagging_plain_text_controls;
     "struct-replacement-blank" => "two Figures and a Formula whose only text alternative is a blank /ActualText, the second Figure without /BBox", || {
         let mut d = basic();
         let figure = d.figure(None, 0, 72.0, 450.0, None); d.set(figure, "ActualText", text_string(""));

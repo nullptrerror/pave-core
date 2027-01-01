@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when mathematical formulas typeset with math fonts, mathematical Unicode operators, or Unicode Mathematical Alphanumeric Symbols are tagged as plain text instead of `Formula` (`math-tagging/plain-text`), while leaving `Formula`-tagged equations, ordinary prose, chemical/unit expressions, and single inline symbols quiet.
 - PAVE scopes localized XObject content-stream decode errors to their enclosing marked-content sequence instead of suppressing `tagged-drawing/no-figure` and `tagged-image/no-alternative` across every unrelated tagged element on the page, while still treating elements whose own sequence failed to decode as unread.
 - PAVE warns when a container tags compact stacked field labels all before their larger paired values (`reading-order/labels-before-values`), while leaving interleaved label-value pairs, two-column tables, and unrelated prose quiet.
 - PAVE also detects a sentence-ending line combined inside the same `P` element with a following bold or outdented checkbox or radio-button label (`paragraph-text/several`), while leaving plain wrapped hints, same-weight aligned options, and properly separated paragraphs quiet.
