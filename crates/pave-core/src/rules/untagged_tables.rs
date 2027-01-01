@@ -47,6 +47,12 @@ pub(crate) struct Table {
     context: Option<String>,
 }
 
+impl Table {
+    pub(super) fn overlaps(&self, page: u32, bounds: &Bounds) -> bool {
+        self.page == page && intersects(&self.bounds, bounds)
+    }
+}
+
 /// The texts at one height of a page, from the left to the right.
 struct Row<'a> {
     middle: f64,

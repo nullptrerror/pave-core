@@ -2613,6 +2613,19 @@
         "element": "Document/Part[2]/Part",
         "is": "right",
         "why": "Bold section heading \"How To Fill In Form 1040-V\" inside the mixed Part container directly above the untagged Line 1 to Line 4 instructions."
+      },
+      {
+        "file": "openpreserve/format-corpus/govdocs1-error-pdfs/error_set_1/225189.pdf",
+        "page": 1,
+        "bounds": [
+          342,
+          374,
+          579,
+          395
+        ],
+        "element": "Sect/Normal[29]",
+        "is": "right",
+        "why": "Two-line bold section heading \"USDA PLANT PROTECTION AND QUARANTINE (PPQ) SELECT AGENTS AND TOXINS\" trapped inside row-merged two-column paragraphs above its right-column list of species."
       }
     ],
     "heading-text/paragraph": [

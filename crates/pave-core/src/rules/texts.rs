@@ -717,6 +717,21 @@ fn try_coalesce_row(model: &StructureModel, pages: &[PageContent], run: &[Line])
     })
 }
 
+/// One single-row horizontal segment of a `P` element on a page where multiple `P` elements
+/// combine horizontally disjoint text columns on the same visual row.
+pub(super) struct RowColumnSegment {
+    pub(super) element: usize,
+    pub(super) page: u32,
+    pub(super) bounds: Bounds,
+    pub(super) text: String,
+    pub(super) characters: usize,
+    pub(super) size: f64,
+    pub(super) is_bold: bool,
+    pub(super) weight: u16,
+    pub(super) from_split_row: bool,
+    pub(super) has_regular_peer: bool,
+}
+
 /// The text of a document, in the order of its tags.
 pub(crate) struct Texts {
     pub(super) blocks: Vec<Block>,
@@ -725,6 +740,108 @@ pub(crate) struct Texts {
     pub(super) contents: Vec<Contents>,
     pub(super) entries: FastSet<usize>,
     pub(super) tables: Vec<Table>,
+    /// Unmerged column segments on pages with repeated row-merged multi-column `P` elements.
+    pub(super) row_columns: Vec<RowColumnSegment>,
+}
+
+/// Collects unmerged single-row `P` segments on pages that contain at least four `P` elements
+/// merging horizontally disjoint text columns across wide gaps (`>= 2.5x` line height) on the
+/// same visual row. Returns empty with zero extra work on normal pages.
+fn collect_row_column_segments(
+    model: &StructureModel,
+    lines: &[Line],
+    usual: &Usual,
+    entries: &FastSet<usize>,
+) -> Vec<RowColumnSegment> {
+    const MIN_SPLIT_ROWS_PER_PAGE: usize = 4;
+    let is_split_row = |run: &[Line]| -> bool {
+        if !(2..=4).contains(&run.len()) {
+            return false;
+        }
+        let first_b = run[0].block.bounds;
+        let mut sorted: [Bounds; 4] = [first_b; 4];
+        for (slot, l) in sorted.iter_mut().zip(run.iter()) {
+            let b = l.block.bounds;
+            let min_h = b.height().min(first_b.height());
+            let overlap = b.top.min(first_b.top) - b.bottom.max(first_b.bottom);
+            if min_h <= 0.0 || overlap < 0.5 * min_h {
+                return false;
+            }
+            *slot = b;
+        }
+        let slice = &mut sorted[..run.len()];
+        slice.sort_by(|a, b| a.left.total_cmp(&b.left));
+        slice.windows(2).all(|w| {
+            let h = w[0].height().min(w[1].height()).max(1.0);
+            w[1].left - w[0].right >= 2.5 * h
+        })
+    };
+
+    let mut page_split_counts: FastMap<u32, usize> = FastMap::default();
+    let mut i = 0;
+    while i < lines.len() {
+        let mut end = i + 1;
+        while end < lines.len() && lines[end].goes_on {
+            end += 1;
+        }
+        let elem = lines[i].block.element;
+        if model.elements[elem].mapped == "P"
+            && !entries.contains(&elem)
+            && is_split_row(&lines[i..end])
+        {
+            *page_split_counts.entry(lines[i].block.page).or_default() += 1;
+        }
+        i = end;
+    }
+    if !page_split_counts
+        .values()
+        .any(|&c| c >= MIN_SPLIT_ROWS_PER_PAGE)
+    {
+        return Vec::new();
+    }
+
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let mut end = i + 1;
+        while end < lines.len() && lines[end].goes_on {
+            end += 1;
+        }
+        let run = &lines[i..end];
+        let elem = run[0].block.element;
+        let page = run[0].block.page;
+        if model.elements[elem].mapped == "P"
+            && !entries.contains(&elem)
+            && page_split_counts
+                .get(&page)
+                .is_some_and(|&c| c >= MIN_SPLIT_ROWS_PER_PAGE)
+        {
+            let split = is_split_row(run);
+            if split || run.len() == 1 {
+                for (idx, l) in run.iter().enumerate() {
+                    let has_regular_peer = split
+                        && run
+                            .iter()
+                            .enumerate()
+                            .any(|(j, other)| j != idx && !usual.is_unlike(&other.block));
+                    out.push(RowColumnSegment {
+                        element: l.block.element,
+                        page: l.block.page,
+                        bounds: l.block.bounds,
+                        text: l.block.text.clone(),
+                        characters: l.block.characters,
+                        size: l.block.size,
+                        is_bold: l.block.is_bold,
+                        weight: l.block.weight,
+                        from_split_row: split,
+                        has_regular_peer,
+                    });
+                }
+            }
+        }
+        i = end;
+    }
+    out
 }
 
 pub(crate) fn texts(
@@ -737,6 +854,7 @@ pub(crate) fn texts(
     let entries = contents.iter().flat_map(|c| &c.elements);
     let entries = entries.copied().collect();
     let tables = tables(ctx, model, pages, &lines);
+    let row_columns = collect_row_column_segments(model, &lines, &usual, &entries);
     let mut blocks: Vec<Block> = Vec::new();
     for line in lines {
         let last = blocks.last_mut().filter(|_| line.goes_on);
@@ -761,6 +879,7 @@ pub(crate) fn texts(
         contents,
         entries,
         tables,
+        row_columns,
     }
 }
 
@@ -812,6 +931,23 @@ impl Usual {
     /// Whether a text has larger or bold letters.
     pub(super) fn is_unlike(&self, block: &Block) -> bool {
         self.is_smaller_than(block) || self.is_less_bold_than(block)
+    }
+
+    pub(super) fn is_bold_style(&self) -> bool {
+        self.is_bold
+    }
+
+    pub(super) fn is_unlike_segment(&self, seg: &RowColumnSegment) -> bool {
+        if seg.size >= LARGER * self.size {
+            return true;
+        }
+        let smaller = match seg.text.contains(char::is_lowercase) {
+            true => SMALLER,
+            false => SMALLER_CAPITALS,
+        };
+        let weight_step =
+            !self.is_bold && seg.weight >= self.weight.saturating_add(200) && seg.weight >= 500;
+        (seg.is_bold && !self.is_bold || weight_step) && seg.size >= smaller * self.size
     }
 }
 

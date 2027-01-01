@@ -3984,3 +3984,132 @@ pub fn split_part_prefix_controls() -> Vec<u8> {
     );
     d.finish()
 }
+
+/// Two-column directory whose rows are merged line-by-line into `P` elements across a wide
+/// horizontal gap, trapping four bold section headings (including a wrapped two-line mid-column
+/// heading) inside paragraphs beside another column's text.
+pub fn column_merged() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let h1 = d.elem(None, "H1");
+    d.text_in(
+        h1,
+        0,
+        "B",
+        54.0,
+        740.0,
+        16.0,
+        &pdf_str("Regional Plant Species Directory"),
+    );
+    let rows: &[(bool, &str, bool, &str)] = &[
+        (
+            true,
+            "EASTERN WOODLAND SPECIES",
+            true,
+            "WESTERN COASTAL SPECIES",
+        ),
+        (false, "Red maple", false, "Coast redwood"),
+        (false, "White oak", false, "Sitka spruce"),
+        (false, "Sugar birch", false, "Douglas fir"),
+        (false, "Black walnut", false, "Western hemlock"),
+        (false, "Yellow poplar", true, "SUBALPINE CONIFER SPECIES"),
+        (false, "American beech", true, "HIGH ELEVATION GROUP"),
+        (false, "Sweet birch", false, "Subalpine fir"),
+        (false, "River birch", false, "Whitebark pine"),
+        (false, "Silver maple", false, "Mountain hemlock"),
+        (true, "SHARED WETLAND SPECIES", false, "Lodgepole pine"),
+        (false, "Bald cypress", false, "Engelmann spruce"),
+        (false, "Black willow", false, "Bristlecone pine"),
+        (false, "Swamp tupelo", false, "Limber pine"),
+    ];
+    for (idx, &(lb, lt, rb, rt)) in rows.iter().enumerate() {
+        let p = d.elem(None, "P");
+        let y = 700.0 - 14.0 * idx as f32;
+        if lb {
+            d.text_in(p, 0, "B", 54.0, y, 10.0, &pdf_str(lt));
+        } else {
+            d.text(p, 0, 54.0, y, 10.0, lt);
+        }
+        if rb {
+            d.text_in(p, 0, "B", 330.0, y, 10.0, &pdf_str(rt));
+        } else {
+            d.text(p, 0, 330.0, y, 10.0, rt);
+        }
+    }
+    d.finish()
+}
+
+/// Valid look-alikes for column-merged heading detection that must stay quiet:
+/// 1. Page 1: a two-column row-merged list with bold column headers only on the first row and no
+///    independent mid-column section headings.
+/// 2. Page 2: a two-column row-merged numeric summary with bold category labels on the left and
+///    numeric values on the right.
+pub fn column_merged_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let bold_font = named_font(&mut d, "PaveBox-Bold", 700);
+    d.add_font(0, "B", bold_font);
+    let p1 = d.add_page();
+    d.add_font(p1, "B", bold_font);
+
+    let h1 = d.elem(None, "H1");
+    d.text_in(
+        h1,
+        0,
+        "B",
+        54.0,
+        740.0,
+        16.0,
+        &pdf_str("Two-Column Layout Controls"),
+    );
+
+    // Page 1: bold top-row headers only, followed by regular rows with no mid-column headings.
+    let page1_rows: &[(bool, &str, bool, &str)] = &[
+        (true, "Species Name", true, "Native Region"),
+        (false, "Red maple", false, "Eastern valley"),
+        (false, "White oak", false, "Central ridge"),
+        (false, "Sugar birch", false, "Northern basin"),
+        (false, "Black walnut", false, "River terrace"),
+        (false, "Yellow poplar", false, "Piedmont slope"),
+        (false, "Sweet birch", false, "Upland hollow"),
+    ];
+    for (idx, &(lb, lt, rb, rt)) in page1_rows.iter().enumerate() {
+        let p = d.elem(None, "P");
+        let y = 700.0 - 14.0 * idx as f32;
+        if lb {
+            d.text_in(p, 0, "B", 54.0, y, 10.0, &pdf_str(lt));
+        } else {
+            d.text(p, 0, 54.0, y, 10.0, lt);
+        }
+        if rb {
+            d.text_in(p, 0, "B", 330.0, y, 10.0, &pdf_str(rt));
+        } else {
+            d.text(p, 0, 330.0, y, 10.0, rt);
+        }
+    }
+
+    // Page 2: bold mid-column labels in col 1 beside numeric amounts in col 2.
+    let page2_rows: &[(bool, &str, bool, &str)] = &[
+        (true, "Spring Totals", true, "Amount"),
+        (false, "Maple saplings", false, "142.50"),
+        (false, "Oak seedlings", false, "218.75"),
+        (false, "Birch cuttings", false, "305.00"),
+        (true, "Autumn Totals", false, "412.25"),
+        (false, "Pine grafts", false, "189.00"),
+        (false, "Cedar stock", false, "264.50"),
+        (false, "Spruce liners", false, "319.80"),
+    ];
+    for (idx, &(lb, lt, rb, rt)) in page2_rows.iter().enumerate() {
+        let p = d.elem(None, "P");
+        let y = 700.0 - 14.0 * idx as f32;
+        if lb {
+            d.text_in(p, p1, "B", 54.0, y, 10.0, &pdf_str(lt));
+        } else {
+            d.text(p, p1, 54.0, y, 10.0, lt);
+        }
+        if rb {
+            d.text_in(p, p1, "B", 330.0, y, 10.0, &pdf_str(rt));
+        } else {
+            d.text(p, p1, 330.0, y, 10.0, rt);
+        }
+    }
+    d.finish()
+}
