@@ -113,7 +113,7 @@ impl Replacement {
     }
 }
 
-type Sequence = (Option<String>, i64);
+type Sequence = (Option<lopdf::ObjectId>, i64);
 
 /// What the replacement texts in and around each sequence of `page` add to it. They count for
 /// sequences without any content too.
@@ -124,7 +124,7 @@ fn replaced_sequences(page: &PageContent) -> FastMap<Sequence, Parts> {
             if let Some(mcid) = mark.mcid {
                 let parts = Replacement::of(&marks[at..]).apply(0);
                 if parts != 0 {
-                    *found.entry((mark.stream.clone(), mcid)).or_default() |= parts;
+                    *found.entry((mark.stream_id, mcid)).or_default() |= parts;
                 }
             }
         }
@@ -220,15 +220,19 @@ impl Readable {
                         let Some(at) = page_index_by_number(pages, page) else {
                             continue;
                         };
-                        let stream = PageContent::stream_key(stream);
                         let replaced =
                             replaced[at].get_or_insert_with(|| replaced_sequences(&pages[at]));
                         let sequence = (stream, mcid);
-                        parts |= replaced.get(&sequence).copied().unwrap_or(0);
-                        if pages[at].unread_all || pages[at].unread_sequences.contains(&sequence) {
+                        if !replaced.is_empty() {
+                            parts |= replaced.get(&sequence).copied().unwrap_or(0);
+                        }
+                        if pages[at].unread_all
+                            || (!pages[at].unread_sequences.is_empty()
+                                && pages[at].unread_sequences.contains(&sequence))
+                        {
                             parts |= UNREAD;
                         }
-                        let (found, more) = readable.sequence(index, at, &pages[at], &sequence);
+                        let (found, more) = readable.sequence(index, at, &pages[at], sequence);
                         parts |= found;
                         points = points.saturating_add(more);
                     }
@@ -273,7 +277,7 @@ impl Readable {
         element: usize,
         at: usize,
         page: &PageContent,
-        sequence: &Sequence,
+        sequence: Sequence,
     ) -> (Parts, u32) {
         let (mut parts, mut points) = (0, 0u32);
         let mut last: Option<(*const Arc<Mark>, Replacement, bool)> = None;
@@ -284,7 +288,11 @@ impl Readable {
             .rev()
             .take_while(|i| i.element == element)
             .any(|i| i.page == at);
-        for &index in page.sequences.get(sequence).into_iter().flatten() {
+        for &index in page
+            .sequence_leaves(sequence.0, sequence.1)
+            .into_iter()
+            .flatten()
+        {
             let leaf = &page.leaves[index];
             let (replacement, is_inmost) = match last {
                 Some((marks, replacement, inmost)) if marks == leaf.marks.as_ptr() => {
@@ -292,7 +300,7 @@ impl Readable {
                 }
                 _ => {
                     let is_it =
-                        |m: &Arc<Mark>| m.mcid == Some(sequence.1) && m.stream == sequence.0;
+                        |m: &Arc<Mark>| m.mcid == Some(sequence.1) && m.stream_id == sequence.0;
                     let start = leaf.marks.iter().rposition(is_it).unwrap_or(0);
                     let marks = &leaf.marks[start..];
                     let inmost = marks.iter().skip(1).all(|m| m.mcid.is_none());

@@ -471,13 +471,16 @@ pub fn check_decorative_text(
         return;
     }
     let blocks = element_blocks(model);
-    let mut states: FastMap<usize, BlockState> = Default::default();
+    let mut states: Vec<BlockState> = Vec::new();
+    let mut slot: FastMap<usize, usize> = Default::default();
     let mut order: Vec<usize> = Vec::new();
     let mut mat_slots = PageKeySlots::new(&["ctm", "textMatrix"]);
     for page in pages {
         states.clear();
+        slot.clear();
         order.clear();
         let mut last_marks: Option<(*const [Arc<Mark>], Option<usize>)> = None;
+        let mut last_slot: Option<(usize, usize)> = None;
         let mut last_ctm: Option<(*const u8, [f64; 6])> = None;
         let mut last_tm: Option<(*const u8, [f64; 6])> = None;
 
@@ -510,10 +513,20 @@ pub fn check_decorative_text(
             let Some(block_idx) = target else {
                 continue;
             };
-            let state = states.entry(block_idx).or_insert_with(|| {
-                order.push(block_idx);
-                BlockState::default()
-            });
+            let idx = match last_slot {
+                Some((cached_block, idx)) if cached_block == block_idx => idx,
+                _ => {
+                    let idx = *slot.entry(block_idx).or_insert_with(|| {
+                        let next = states.len();
+                        order.push(block_idx);
+                        states.push(BlockState::default());
+                        next
+                    });
+                    last_slot = Some((block_idx, idx));
+                    idx
+                }
+            };
+            let state = &mut states[idx];
             const IDENTITY: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
             let ctm = match mat_slots.encoded(&leaf.raw, 0) {
                 Some(enc) => {
@@ -552,10 +565,7 @@ pub fn check_decorative_text(
             }
         }
 
-        for &block_idx in &order {
-            let Some(state) = states.get_mut(&block_idx) else {
-                continue;
-            };
+        for (&block_idx, state) in order.iter().zip(states.iter_mut()) {
             state.finish();
             let place = || {
                 model.named(

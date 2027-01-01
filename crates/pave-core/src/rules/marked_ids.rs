@@ -43,16 +43,15 @@ pub fn check_marked_identifiers(
         let mut paintings: Vec<Painting> = Vec::new();
         let mut current: FastMap<&str, usize> = Default::default();
         for record in &page.marked {
-            let (Some(mcid), Some(owner)) = (record["mcid"].as_i64(), record["ownerId"].as_str())
-            else {
+            let (Some(mcid), Some(owner)) = (record.mcid, record.owner.as_deref()) else {
                 continue;
             };
             if !model.owner_attached(owner) {
                 continue;
             }
-            let form = record["streamObjectId"].as_str();
-            let seq = record["seq"].as_u64().unwrap_or(0);
-            if record["repeated"] == true {
+            let form = record.stream.as_deref();
+            let seq = record.seq;
+            if record.repeated {
                 let is_new = match form {
                     Some(form) => repeated_in_forms.insert((form, mcid)),
                     None => repeated.insert(mcid),
@@ -76,7 +75,7 @@ pub fn check_marked_identifiers(
             }
             let Some(form) = form else { continue };
             // Sequences of one painting have different identifiers, or the walk marked them.
-            let is_same = record["repeated"] == true
+            let is_same = record.repeated
                 || current
                     .get(form)
                     .is_some_and(|&at| !paintings[at].identifiers.contains(&mcid));

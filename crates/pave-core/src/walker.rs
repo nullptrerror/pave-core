@@ -2750,7 +2750,7 @@ struct Walker<'a> {
     /// Document-level cached readings shared across pages (`DocumentReading`).
     reading: &'a DocumentReading,
     /// Every marked-content sequence with an MCID, painted or not: `(stream, mcid)`.
-    sequences: Vec<Value>,
+    sequences: Vec<crate::content_model::MarkedSequence>,
     /// First operator state or operand violation encountered (ISO 32000-2, Figure 9 / Annex A).
     state_violation: Option<String>,
     /// What the walk left out, and why.
@@ -2758,7 +2758,7 @@ struct Walker<'a> {
     /// Whether an unread failure affected the page as a whole (rather than specific MCIDs).
     unread_all: bool,
     /// Specific `(stream, mcid)` sequences that experienced an unread XObject/form failure.
-    unread_sequences: FastSet<(Option<String>, i64)>,
+    unread_sequences: FastSet<(Option<ObjectId>, i64)>,
     /// First ISO 32000-1 content-stream syntax/operator defect per walked stream (`""` = page).
     stream_syntax_defects: BTreeMap<String, String>,
     /// Marked-content sequences begun so far (numbers each sequence instance).
@@ -2917,7 +2917,7 @@ impl<'a> Walker<'a> {
         let mut scoped = false;
         for m in &marks.0 {
             if let Some(mcid) = m.mark.mcid {
-                self.unread_sequences.insert((m.mark.stream.clone(), mcid));
+                self.unread_sequences.insert((m.mark.stream_id, mcid));
                 scoped = true;
             }
         }
@@ -3321,6 +3321,7 @@ impl<'a> Walker<'a> {
             return Err(error("Form nesting limit"));
         }
         let cleaned = nul_as_whitespace(bytes);
+        let stream_id = stream.as_deref().and_then(crate::structure_model::parse_id);
         let defect_key = stream.as_deref().unwrap_or("");
         let mut check_syntax = !self.stream_syntax_defects.contains_key(defect_key);
         let mut compatibility = 0usize;
@@ -3936,15 +3937,17 @@ impl<'a> Walker<'a> {
                                 .and_then(|o| dict(self.doc, o).ok())
                                 .and_then(|d| d.get(key).ok());
                         }
-                        let mcid = properties
-                            .and_then(|o| dict(self.doc, o).ok())
+                        let prop_dict = properties.and_then(|o| dict(self.doc, o).ok());
+                        let mcid = prop_dict
                             .and_then(|d| d.get_opt(b"MCID"))
                             .and_then(|o| o.as_i64().ok());
                         let owner = mcid.and_then(|m| self.owner(key, m));
+                        let has_other_props =
+                            prop_dict.is_some_and(|d| d.len() > usize::from(mcid.is_some()));
                         // Language and replacement texts carried by the sequence's property list.
                         let string = |key: &[u8]| {
-                            properties
-                                .and_then(|o| dict(self.doc, o).ok())
+                            prop_dict
+                                .filter(|_| has_other_props)
                                 .and_then(|d| d.get(key).ok())
                                 .and_then(|o| resolve(self.doc, o).ok())
                                 .filter(|o| o.as_str().is_ok())
@@ -3958,8 +3961,8 @@ impl<'a> Walker<'a> {
                         };
                         // Artifact kind (/Type Pagination, Layout, Page, Background; /Subtype Header, Footer, Watermark...).
                         let name_property = |key: &[u8]| {
-                            properties
-                                .and_then(|o| dict(self.doc, o).ok())
+                            prop_dict
+                                .filter(|_| has_other_props)
                                 .and_then(|d| d.get(key).ok())
                                 .and_then(|o| resolve(self.doc, o).ok())
                                 .and_then(|o| o.as_name().ok())
@@ -3976,13 +3979,16 @@ impl<'a> Walker<'a> {
                                     .or_insert_with(hidden),
                                 None => hidden(),
                             };
+                        let is_artifact_tag = tag == b"Artifact";
                         let tag = String::from_utf8_lossy(tag).into_owned();
+                        let seq_num = self.sequence_count + 1;
                         let mark = Mark {
-                            seq: Some(self.sequence_count + 1),
-                            tag: tag.clone(),
+                            seq: Some(seq_num),
+                            tag,
                             mcid,
                             owner,
                             stream: stream.clone(),
+                            stream_id,
                             lang: string(b"Lang").and_then(crate::language::value),
                             actual_text: property(b"ActualText"),
                             alt: property(b"Alt"),
@@ -3990,13 +3996,17 @@ impl<'a> Walker<'a> {
                             kind: name_property(b"Type"),
                             subtype: name_property(b"Subtype"),
                         };
-                        let tagged_owners: Vec<&str> = marks
-                            .0
-                            .iter()
-                            .map(|m| &*m.mark)
-                            .filter(|m| mcid.is_none() && m.mcid.is_some())
-                            .filter_map(|m| m.owner.as_deref())
-                            .collect();
+                        let tagged_owners: Vec<String> = if mcid.is_none() {
+                            marks
+                                .0
+                                .iter()
+                                .map(|m| &*m.mark)
+                                .filter(|m| m.mcid.is_some())
+                                .filter_map(|m| m.owner.clone())
+                                .collect()
+                        } else {
+                            Vec::new()
+                        };
                         // About 1 KB for each mark and its record, which has the tag too, and 64 bytes for
                         // each owner's name.
                         let texts = mark.text_bytes() + mark.tag.len();
@@ -4009,25 +4019,37 @@ impl<'a> Walker<'a> {
                         let keeps_marks = mark.alt.is_some()
                             || mark.actual_text.is_some()
                             || mark.expansion_text.is_some();
-                        let mut sequence =
-                            json!({"mcid":mcid,"tag":tag,"streamObjectId":stream,"seq":mark.seq});
-                        // Sequences without an MCID are kept for the nesting of artifacts, empty ones too.
-                        if mcid.is_none() {
-                            sequence["taggedOwners"] = tagged_owners.into();
+                        let seq_owner = if mcid.is_some() {
+                            mark.owner.clone()
                         } else {
-                            sequence["ownerId"] = mark.owner.clone().into();
-                        }
+                            None
+                        };
                         marks.push(mark, oc_hidden);
+                        let mut in_artifact = false;
+                        let mut repeated = false;
                         if let Some(m) = mcid {
-                            sequence["inArtifact"] = marks.artifact().into();
+                            in_artifact = marks.artifact();
                             if !identifiers.insert(m) {
-                                sequence["repeated"] = true.into();
+                                repeated = true;
                             }
                         }
-                        if keeps_marks {
-                            sequence["markList"] = self.mark_list(marks).into();
-                        }
-                        self.sequences.push(sequence);
+                        let mark_list = if keeps_marks {
+                            self.mark_list(marks).map(|n| n as u32)
+                        } else {
+                            None
+                        };
+                        self.sequences.push(crate::content_model::MarkedSequence {
+                            seq: seq_num,
+                            mcid,
+                            is_artifact_tag,
+                            stream: stream.clone(),
+                            stream_id,
+                            owner: seq_owner,
+                            tagged_owners,
+                            mark_list,
+                            in_artifact,
+                            repeated,
+                        });
                         self.sequence_count += 1;
                     }
                     "EMC" => {
@@ -5792,7 +5814,7 @@ pub(crate) struct PageWalk {
     /// The marks around leaves and sequences, by the number that these have as `markList`.
     pub marks: Vec<MarkList>,
     /// Every marked-content sequence, painted or not.
-    pub sequences: Vec<Value>,
+    pub sequences: Vec<crate::content_model::MarkedSequence>,
     /// The first operator that is not permitted where it is.
     pub state_violation: Option<String>,
     /// The first syntax error of each content stream, by object (`""` is the page itself).
@@ -5800,7 +5822,7 @@ pub(crate) struct PageWalk {
     pub invalid_colours: Vec<String>,
     pub unread: Vec<String>,
     pub unread_all: bool,
-    pub unread_sequences: FastSet<(Option<String>, i64)>,
+    pub unread_sequences: FastSet<(Option<ObjectId>, i64)>,
     pub appearances: Appearances,
 }
 

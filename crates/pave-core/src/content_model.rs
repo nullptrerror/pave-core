@@ -37,6 +37,8 @@ pub struct Mark {
     pub owner: Option<String>,
     /// Form XObject stream holding the sequence (`"num:gen"`), `None` for page content.
     pub stream: Option<String>,
+    /// Parsed Form XObject stream object id (`None` for page content).
+    pub(crate) stream_id: Option<ObjectId>,
     pub lang: Option<String>,
     pub actual_text: Option<String>,
     pub alt: Option<String>,
@@ -46,11 +48,26 @@ pub struct Mark {
     pub subtype: Option<String>,
 }
 
+/// Typed record for a single marked-content sequence (`BMC`/`BDC`) in painting order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarkedSequence {
+    pub seq: u64,
+    pub mcid: Option<i64>,
+    pub is_artifact_tag: bool,
+    pub stream: Option<String>,
+    pub(crate) stream_id: Option<ObjectId>,
+    pub owner: Option<String>,
+    pub tagged_owners: Vec<String>,
+    pub mark_list: Option<u32>,
+    pub in_artifact: bool,
+    pub repeated: bool,
+}
+
 /// The marks around some content, outermost first.
 pub type MarkList = std::sync::Arc<[std::sync::Arc<Mark>]>;
 
-fn marks_of<'a>(lists: &'a [MarkList], sequence: &Value) -> Option<&'a MarkList> {
-    lists.get(sequence["markList"].as_u64()? as usize)
+fn marks_of<'a>(lists: &'a [MarkList], sequence: &MarkedSequence) -> Option<&'a MarkList> {
+    lists.get(sequence.mark_list? as usize)
 }
 
 impl Mark {
@@ -458,6 +475,160 @@ impl FillIndex {
     }
 }
 
+/// Compact lookup table from `(stream, mcid)` to painted leaf indices on a page.
+/// Dense page-level MCIDs (`stream == None`, `0 <= mcid < dense_len`) are stored in a flat CSR
+/// array with a presence bitset (zero hashing, single backing buffer); Form XObject sequences and
+/// sparse/negative MCIDs fall back to `sparse`.
+#[derive(Clone, Default)]
+pub struct SequenceTable {
+    present: Vec<u64>,
+    offsets: Vec<u32>,
+    leaves: Vec<usize>,
+    sparse: crate::fasthash::FastMap<(Option<ObjectId>, i64), Vec<usize>>,
+}
+
+impl SequenceTable {
+    #[inline]
+    pub fn get(&self, stream: Option<ObjectId>, mcid: i64) -> Option<&[usize]> {
+        if stream.is_none() && mcid >= 0 {
+            let idx = mcid as usize;
+            let dense_len = self.offsets.len().saturating_sub(1);
+            if idx < dense_len {
+                return if (self.present[idx >> 6] >> (idx & 63)) & 1 != 0 {
+                    let start = self.offsets[idx] as usize;
+                    let end = self.offsets[idx + 1] as usize;
+                    if start == end {
+                        Some(&[])
+                    } else {
+                        Some(&self.leaves[start..end])
+                    }
+                } else {
+                    None
+                };
+            }
+        }
+        if self.sparse.is_empty() {
+            None
+        } else {
+            self.sparse.get(&(stream, mcid)).map(Vec::as_slice)
+        }
+    }
+
+    #[inline]
+    pub fn contains(&self, stream: Option<ObjectId>, mcid: i64) -> bool {
+        if stream.is_none() && mcid >= 0 {
+            let idx = mcid as usize;
+            let dense_len = self.offsets.len().saturating_sub(1);
+            if idx < dense_len {
+                return (self.present[idx >> 6] >> (idx & 63)) & 1 != 0;
+            }
+        }
+        !self.sparse.is_empty() && self.sparse.contains_key(&(stream, mcid))
+    }
+
+    pub fn form_sequences(&self) -> impl Iterator<Item = (ObjectId, i64)> + '_ {
+        self.sparse.keys().filter_map(|&(s, m)| Some((s?, m)))
+    }
+
+    fn build(marked: &[MarkedSequence], leaves: &[Leaf]) -> Self {
+        let max_dense = (marked.len() + leaves.len())
+            .max(64)
+            .saturating_mul(4)
+            .min(65_536);
+        let mut max_mcid: Option<usize> = None;
+        for seq in marked {
+            if seq.stream_id.is_none() {
+                if let Some(m) = seq.mcid.filter(|&m| m >= 0 && (m as usize) < max_dense) {
+                    let idx = m as usize;
+                    max_mcid = Some(max_mcid.map_or(idx, |prev| prev.max(idx)));
+                }
+            }
+        }
+        for l in leaves {
+            for m in l.marks.iter() {
+                if m.stream_id.is_none() {
+                    if let Some(mcid) = m.mcid.filter(|&m| m >= 0 && (m as usize) < max_dense) {
+                        let idx = mcid as usize;
+                        max_mcid = Some(max_mcid.map_or(idx, |prev| prev.max(idx)));
+                    }
+                }
+            }
+        }
+        let dense_len = max_mcid.map_or(0, |m| m + 1);
+        let mut present = if dense_len > 0 {
+            vec![0u64; dense_len.div_ceil(64)]
+        } else {
+            Vec::new()
+        };
+        let mut offsets = if dense_len > 0 {
+            vec![0u32; dense_len + 1]
+        } else {
+            Vec::new()
+        };
+        let mut sparse: crate::fasthash::FastMap<(Option<ObjectId>, i64), Vec<usize>> =
+            Default::default();
+
+        for seq in marked {
+            let Some(mcid) = seq.mcid else {
+                continue;
+            };
+            if seq.stream_id.is_none() && mcid >= 0 && (mcid as usize) < dense_len {
+                let idx = mcid as usize;
+                present[idx >> 6] |= 1u64 << (idx & 63);
+            } else {
+                sparse.entry((seq.stream_id, mcid)).or_default();
+            }
+        }
+        for (i, l) in leaves.iter().enumerate() {
+            for m in l.marks.iter() {
+                let Some(mcid) = m.mcid else {
+                    continue;
+                };
+                if m.stream_id.is_none() && mcid >= 0 && (mcid as usize) < dense_len {
+                    let idx = mcid as usize;
+                    present[idx >> 6] |= 1u64 << (idx & 63);
+                    offsets[idx + 1] += 1;
+                } else {
+                    sparse.entry((m.stream_id, mcid)).or_default().push(i);
+                }
+            }
+        }
+
+        let mut csr_leaves = Vec::new();
+        if dense_len > 0 {
+            let mut sum = 0u32;
+            for o in &mut offsets[1..] {
+                sum += *o;
+                *o = sum;
+            }
+            if sum > 0 {
+                csr_leaves.resize(sum as usize, 0);
+                let mut cursor = offsets[..dense_len].to_vec();
+                for (i, l) in leaves.iter().enumerate() {
+                    for m in l.marks.iter() {
+                        if m.stream_id.is_none() {
+                            if let Some(mcid) =
+                                m.mcid.filter(|&m| m >= 0 && (m as usize) < dense_len)
+                            {
+                                let idx = mcid as usize;
+                                let pos = cursor[idx] as usize;
+                                csr_leaves[pos] = i;
+                                cursor[idx] += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Self {
+            present,
+            offsets,
+            leaves: csr_leaves,
+            sparse,
+        }
+    }
+}
+
 impl PageContent {
     /// The box around what `leaves` paint on the page.
     pub fn bounds_of(&self, leaves: impl IntoIterator<Item = usize>) -> Option<Bounds> {
@@ -470,22 +641,20 @@ impl PageContent {
         )
     }
 
-    /// Formats a stream object identifier `(obj_num, gen_num)` into the key used in `sequences`.
-    #[inline(never)]
-    pub(crate) fn stream_key(stream: Option<(u32, u16)>) -> Option<String> {
-        stream.map(|(n, g)| format!("{n}:{g}"))
+    /// Looks up the leaves painted inside a marked-content sequence on this page.
+    #[inline]
+    pub fn sequence_leaves(&self, stream: Option<(u32, u16)>, mcid: i64) -> Option<&[usize]> {
+        self.sequences.get(stream, mcid)
     }
 
-    /// Looks up the leaves painted inside a marked-content sequence on this page without
-    /// duplicating stream-key formatting and hash lookups across callers.
-    #[inline(never)]
-    pub(crate) fn sequence_leaves(
-        &self,
-        stream: Option<(u32, u16)>,
-        mcid: i64,
-    ) -> Option<&[usize]> {
-        let key = (Self::stream_key(stream), mcid);
-        self.sequences.get(&key).map(Vec::as_slice)
+    /// Looks up `/Alt` or `/ActualText` directly on the marked-content sequence property list.
+    #[inline]
+    pub fn sequence_text(&self, stream: Option<(u32, u16)>, mcid: i64) -> Option<&str> {
+        if self.sequence_texts.is_empty() {
+            None
+        } else {
+            self.sequence_texts.get(&(stream, mcid)).map(String::as_str)
+        }
     }
 }
 
@@ -519,19 +688,19 @@ pub struct PageContent {
     /// Whether an unread failure affected the page as a whole (rather than specific MCIDs).
     pub unread_all: bool,
     /// Specific `(stream, mcid)` sequences that experienced an unread XObject/form failure.
-    pub unread_sequences: crate::fasthash::FastSet<(Option<String>, i64)>,
+    pub unread_sequences: crate::fasthash::FastSet<(Option<ObjectId>, i64)>,
     /// Colour operators with mismatched operand counts (ISO 32000-1, 8.6.8).
     pub invalid_colours: Vec<String>,
     /// Defects of the content streams.
     pub content_defects: Vec<String>,
     /// `(stream_id, mcid)` -> leaf indices belonging to that marked-content sequence.
-    pub sequences: HashMap<(Option<String>, i64), Vec<usize>>,
+    pub sequences: SequenceTable,
     /// All marked-content sequence records in painting order (including empty sequences).
-    pub marked: Vec<Value>,
+    pub marked: Vec<MarkedSequence>,
     /// The marks around leaves and sequences, see [`PageContent::marks_of`].
     pub marks: Vec<MarkList>,
     /// `(stream_id, mcid)` -> `/Alt` or `/ActualText` directly on the sequence property list.
-    pub sequence_texts: HashMap<(Option<String>, i64), String>,
+    pub sequence_texts: crate::fasthash::FastMap<(Option<ObjectId>, i64), String>,
 }
 
 impl PageContent {
@@ -553,15 +722,15 @@ impl PageContent {
             unread,
             invalid_colours: Vec::new(),
             content_defects: Vec::new(),
-            sequences: HashMap::new(),
+            sequences: SequenceTable::default(),
             marked: Vec::new(),
             marks: Vec::new(),
-            sequence_texts: HashMap::new(),
+            sequence_texts: Default::default(),
         }
     }
 
     /// The marks around a sequence that has replacement texts, and its own.
-    pub fn marks_of(&self, sequence: &Value) -> Option<&MarkList> {
+    pub fn marks_of(&self, sequence: &MarkedSequence) -> Option<&MarkList> {
         marks_of(&self.marks, sequence)
     }
 
@@ -828,10 +997,6 @@ fn run_cells<'a, N: Node<'a>>(runs: N) -> Runs<Bounds> {
             true
         })
     })
-}
-
-fn text(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_string)
 }
 
 type SharedFont = (std::sync::Arc<Value>, Option<std::sync::Arc<str>>);
@@ -2214,24 +2379,7 @@ impl PageBuilder {
                 }
                 leaves.truncate(kept);
                 leaf_rec_indices.truncate(kept);
-                let mut sequences: HashMap<(Option<String>, i64), Vec<usize>> = HashMap::new();
-                for seq in &marked {
-                    if let Some(mcid) = seq["mcid"].as_i64() {
-                        sequences
-                            .entry((text(&seq["streamObjectId"]), mcid))
-                            .or_default();
-                    }
-                }
-                for (i, l) in leaves[..own_leaves].iter().enumerate() {
-                    for m in l.marks.iter() {
-                        if let Some(mcid) = m.mcid {
-                            sequences
-                                .entry((m.stream.clone(), mcid))
-                                .or_default()
-                                .push(i);
-                        }
-                    }
-                }
+                let sequences = SequenceTable::build(&marked, &leaves[..own_leaves]);
                 let contents: Vec<ObjectId> = doc
                     .get_object(pages[index])
                     .ok()
@@ -2291,11 +2439,25 @@ impl PageBuilder {
                 } else {
                     contents.iter().copied().chain(painted()).collect()
                 };
-                let cmap_references: Vec<&str> = leaves[..own_leaves]
-                    .iter()
-                    .filter_map(|l| l.font_object.as_deref())
-                    .filter(|f| self.cmap_has_reference(doc, f))
-                    .collect();
+                let mut cmap_references: Vec<&str> = Vec::new();
+                let mut last_cmap_font: Option<(*const u8, usize, bool)> = None;
+                for l in &leaves[..own_leaves] {
+                    let Some(f) = l.font_object.as_deref() else {
+                        continue;
+                    };
+                    let key = (f.as_ptr(), f.len());
+                    let has_ref = match last_cmap_font {
+                        Some((p, n, known)) if p == key.0 && n == key.1 => known,
+                        _ => {
+                            let known = self.cmap_has_reference(doc, f);
+                            last_cmap_font = Some((key.0, key.1, known));
+                            known
+                        }
+                    };
+                    if has_ref {
+                        cmap_references.push(f);
+                    }
+                }
                 let content_defects = content_defects(
                     &streams,
                     eff_failing,
@@ -2606,15 +2768,19 @@ impl PageBuilder {
                         }
                     }
                 }
-                let mut sequence_texts = HashMap::new();
+                let mut sequence_texts: crate::fasthash::FastMap<(Option<ObjectId>, i64), String> =
+                    Default::default();
                 for seq in &marked {
+                    if seq.mark_list.is_none() {
+                        continue;
+                    }
                     let own = marks_of(&marks, seq).and_then(|marks| marks.last());
                     let own = own.and_then(|m| m.alt.as_ref().or(m.actual_text.as_ref()));
-                    let (Some(mcid), Some(own)) = (seq["mcid"].as_i64(), own) else {
+                    let (Some(mcid), Some(own)) = (seq.mcid, own) else {
                         continue;
                     };
                     sequence_texts
-                        .entry((text(&seq["streamObjectId"]), mcid))
+                        .entry((seq.stream_id, mcid))
                         .or_insert_with(|| own.to_string());
                 }
                 let of_annotations = leaves.split_off(own_leaves).into_iter();

@@ -115,7 +115,7 @@ fn shown<'l>(leaves: impl Iterator<Item = &'l Leaf>) -> String {
 
 impl Page<'_> {
     /// The name of a sequence of an element, if it is on this page.
-    fn key(&self, content: &ContentRef) -> Option<(Option<String>, i64)> {
+    fn key(&self, content: &ContentRef) -> Option<(Option<ObjectId>, i64)> {
         let ContentRef::Mcid {
             page, stream, mcid, ..
         } = content
@@ -123,18 +123,18 @@ impl Page<'_> {
             return None;
         };
         let is_here = *page == Some(self.content.page_number);
-        is_here.then(|| (stream.map(|(n, g)| format!("{n}:{g}")), *mcid))
+        is_here.then_some((*stream, *mcid))
     }
 
     /// What a sequence of an element shows, if it is on this page.
     fn sequence(&self, content: &ContentRef) -> Option<(String, Option<Bounds>)> {
-        let key = self.key(content)?;
-        let leaves = self.content.sequences.get(&key);
+        let (stream, mcid) = self.key(content)?;
+        let leaves = self.content.sequence_leaves(stream, mcid);
         let leaves = leaves
             .into_iter()
             .flatten()
             .map(|&l| &self.content.leaves[l]);
-        let own = self.content.sequence_texts.get(&key);
+        let own = self.content.sequence_text(stream, mcid);
         let own = own.map_or(String::new(), |own| format!(" replaced by {own:?}"));
         let bounds = union_all(leaves.clone().filter_map(Leaf::union));
         Some((shown(leaves) + &own, bounds))
@@ -249,7 +249,8 @@ impl Page<'_> {
     fn others(&self, are_artifacts: bool) -> Vec<String> {
         let contents = self.model.elements.iter().flat_map(|e| &e.content);
         let keys = contents.filter_map(|content| self.key(content));
-        let sequences = keys.filter_map(|key| self.content.sequences.get(&key));
+        let sequences =
+            keys.filter_map(|(stream, mcid)| self.content.sequence_leaves(stream, mcid));
         let tagged: HashSet<usize> = sequences.flatten().copied().collect();
         let leaves = self.content.leaves.iter().enumerate();
         let leaves = leaves.filter(|(index, leaf)| {
