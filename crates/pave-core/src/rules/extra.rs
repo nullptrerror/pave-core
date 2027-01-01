@@ -187,7 +187,16 @@ pub fn check_file_specifications(
                         Object::Dictionary(dict) => dict,
                         _ => unreachable!("matched above"),
                     };
-                    if let Some(kind) = dict.get_opt(b"Type") {
+                    let mut kind_entry: Option<&Object> = None;
+                    let mut has_ef = false;
+                    for (k, v) in dict.iter() {
+                        match k.as_slice() {
+                            b"Type" => kind_entry = Some(v),
+                            b"EF" => has_ef = true,
+                            _ => {}
+                        }
+                    }
+                    if let Some(kind) = kind_entry {
                         let resolved = match kind {
                             Object::Reference(_) => match doc.dereference(kind) {
                                 Ok((_, k)) => k,
@@ -223,7 +232,7 @@ pub fn check_file_specifications(
                             }
                             continue;
                         };
-                        if name == b"Filespec" && dict.has(b"EF") {
+                        if name == b"Filespec" && has_ef {
                             let blank = |key: &[u8]| {
                                 get_dict_entry(doc, dict, key)
                                     .and_then(get_str)

@@ -97,53 +97,108 @@ pub enum Kid {
 type FormSequences = FastMap<(Option<i64>, i64), String>;
 
 /// The pages that an element lies on and its bounds on each, by page. Nearly every element lies on
-/// one page, so this is a sorted list and no tree.
+/// one page, so single-page elements are stored inline without a heap allocation.
 #[derive(Debug, Clone, Default)]
-pub struct Places(Vec<(u32, Option<Bounds>)>);
+pub enum Places {
+    #[default]
+    Empty,
+    One((u32, Option<Bounds>)),
+    Many(Vec<(u32, Option<Bounds>)>),
+}
 
 impl Places {
+    #[inline]
     pub fn len(&self) -> usize {
-        self.0.len()
+        match self {
+            Places::Empty => 0,
+            Places::One(_) => 1,
+            Places::Many(v) => v.len(),
+        }
     }
 
+    #[inline]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        matches!(self, Places::Empty)
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[(u32, Option<Bounds>)] {
+        match self {
+            Places::Empty => &[],
+            Places::One(entry) => std::slice::from_ref(entry),
+            Places::Many(v) => v.as_slice(),
+        }
     }
 
     /// The bounds on `page`, if the element lies on it and draws something there.
+    #[inline]
     pub fn bounds_on(&self, page: u32) -> Option<Bounds> {
-        let at = self.0.binary_search_by_key(&page, |p| p.0).ok()?;
-        self.0[at].1
+        match self {
+            Places::Empty => None,
+            Places::One((p, b)) => (*p == page).then_some(*b).flatten(),
+            Places::Many(v) => {
+                let at = v.binary_search_by_key(&page, |p| p.0).ok()?;
+                v[at].1
+            }
+        }
     }
 
     /// Iterates `(page_number, bounds)` entries for every page the element appears on.
+    #[inline]
     pub fn iter(&self) -> std::slice::Iter<'_, (u32, Option<Bounds>)> {
-        self.0.iter()
+        self.as_slice().iter()
     }
 
     /// Adds `page`, and `bounds` to those on it.
     fn add(&mut self, page: u32, bounds: Option<Bounds>) {
-        let at = self.0.binary_search_by_key(&page, |p| p.0);
-        let at = at.unwrap_or_else(|at| {
-            if self.0.is_empty() {
-                self.0.reserve_exact(1);
+        match self {
+            Places::Empty => *self = Places::One((page, bounds)),
+            Places::One((p, existing)) => {
+                if *p == page {
+                    if let Some(b) = bounds {
+                        *existing = union(*existing, b);
+                    }
+                } else {
+                    let prev = (*p, *existing);
+                    let mut v = Vec::with_capacity(2);
+                    if page < prev.0 {
+                        v.push((page, bounds));
+                        v.push(prev);
+                    } else {
+                        v.push(prev);
+                        v.push((page, bounds));
+                    }
+                    *self = Places::Many(v);
+                }
             }
-            self.0.insert(at, (page, None));
-            at
-        });
-        if let Some(b) = bounds {
-            self.0[at].1 = union(self.0[at].1, b);
+            Places::Many(v) => {
+                let at = v.binary_search_by_key(&page, |p| p.0);
+                let at = at.unwrap_or_else(|at| {
+                    v.insert(at, (page, None));
+                    at
+                });
+                if let Some(b) = bounds {
+                    v[at].1 = union(v[at].1, b);
+                }
+            }
         }
     }
 
     fn add_all(&mut self, other: &Places) {
-        for &(page, bounds) in &other.0 {
-            self.add(page, bounds);
+        match other {
+            Places::Empty => {}
+            Places::One((page, bounds)) => self.add(*page, *bounds),
+            Places::Many(v) => {
+                for &(page, bounds) in v {
+                    self.add(page, bounds);
+                }
+            }
         }
     }
 
+    #[inline]
     fn first(&self) -> Option<u32> {
-        self.0.first().map(|p| p.0)
+        self.as_slice().first().map(|p| p.0)
     }
 }
 
@@ -216,9 +271,29 @@ pub struct Repeated {
     pub above: bool,
 }
 
+#[inline]
 pub(crate) fn parse_id(id: &str) -> Option<ObjectId> {
-    let (n, g) = id.split_once(':')?;
-    Some((n.parse().ok()?, g.parse().ok()?))
+    let bytes = id.as_bytes();
+    let mut i = 0;
+    let mut n: u32 = 0;
+    let mut n_digits = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        n = n.checked_mul(10)?.checked_add(u32::from(bytes[i] - b'0'))?;
+        i += 1;
+        n_digits += 1;
+    }
+    if n_digits == 0 || bytes.get(i) != Some(&b':') {
+        return None;
+    }
+    i += 1;
+    let mut g: u16 = 0;
+    let mut g_digits = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        g = g.checked_mul(10)?.checked_add(u16::from(bytes[i] - b'0'))?;
+        i += 1;
+        g_digits += 1;
+    }
+    (g_digits > 0 && i == bytes.len()).then_some((n, g))
 }
 
 /// A structure element on the way up to the root of the tree.
@@ -615,7 +690,7 @@ impl<'a> StructureModel<'a> {
         });
         self.dicts.push(dict);
         self.kid_defects.push(None);
-        let own_page_state = self.page_ref_state(dict);
+        let mut own_page_state: Option<PageRefState> = None;
         let fail = |model: &mut Self, message: &'static str| {
             model.kid_defects[index].get_or_insert(message);
         };
@@ -624,6 +699,9 @@ impl<'a> StructureModel<'a> {
             self.unread_kids.push(index);
             return Some(index);
         }
+        if kids.len() == 1 {
+            self.elements[index].kids.reserve_exact(1);
+        }
         for kid in kids {
             let resolved = match kid {
                 Object::Reference(id) => self.doc.get_object(*id).unwrap_or(&Object::Null),
@@ -631,7 +709,8 @@ impl<'a> StructureModel<'a> {
             };
             match resolved {
                 Object::Integer(mcid) => {
-                    if own_page_state != PageRefState::Page {
+                    let state = *own_page_state.get_or_insert_with(|| self.page_ref_state(dict));
+                    if state != PageRefState::Page {
                         fail(self, PG_NOT_SET);
                     }
                     self.push_content(
@@ -660,7 +739,9 @@ impl<'a> StructureModel<'a> {
                         else {
                             continue;
                         };
-                        if own_page_state != PageRefState::Page
+                        let state =
+                            *own_page_state.get_or_insert_with(|| self.page_ref_state(dict));
+                        if state != PageRefState::Page
                             && self.page_ref_state(kd) != PageRefState::Page
                         {
                             fail(self, MCR_PG_NULL);
@@ -710,11 +791,8 @@ impl<'a> StructureModel<'a> {
     }
 
     fn locate(&mut self, pages: &[PageContent]) {
-        let by_page: FastMap<u32, &PageContent> =
-            pages.iter().map(|p| (p.page_number, p)).collect();
-        let page_ids: FastMap<u32, ObjectId> =
-            self.page_numbers.iter().map(|(&id, &n)| (n, id)).collect();
-        let mut own = vec![Places::default(); self.elements.len()];
+        let mut page_ids: Option<FastMap<u32, ObjectId>> = None;
+        let mut own = vec![Places::Empty; self.elements.len()];
         let mut forms = FastMap::default();
         for (index, element) in self.elements.iter().enumerate() {
             crate::wasm_memory::grow_ahead();
@@ -726,19 +804,24 @@ impl<'a> StructureModel<'a> {
                         mcid,
                         ..
                     } => {
-                        let Some(pc) = by_page.get(page) else {
+                        let Some(pc) = crate::rules::text::page_by_number(pages, *page) else {
                             continue;
                         };
-                        let key = (
+                        let stream_key = if stream.is_some() {
+                            let ids = page_ids.get_or_insert_with(|| {
+                                self.page_numbers.iter().map(|(&id, &n)| (n, id)).collect()
+                            });
                             self.struct_parents_stream(
                                 &mut forms,
                                 pc,
-                                page_ids.get(page).copied(),
+                                ids.get(page).copied(),
                                 *stream,
                                 *mcid,
-                            ),
-                            *mcid,
-                        );
+                            )
+                        } else {
+                            None
+                        };
+                        let key = (stream_key, *mcid);
                         let Some(leaves) = pc.sequences.get(&key) else {
                             own[index].add(*page, None);
                             continue;
@@ -857,7 +940,7 @@ impl<'a> StructureModel<'a> {
         page: Option<u32>,
         most: usize,
     ) -> ElementPlace {
-        let places = &self.locations[index].0;
+        let places = self.locations[index].as_slice();
         let others = places.iter().filter(|place| Some(place.0) != page);
         let other_pages = others.take(most).map(|&(page_number, bounds)| PagePlace {
             page_number,
@@ -1012,9 +1095,9 @@ impl<'a> StructureModel<'a> {
         })
     }
 
+    #[inline]
     pub fn index_of(&self, id: &str) -> Option<usize> {
-        let (n, g) = id.split_once(':')?;
-        let id: ObjectId = (n.parse().ok()?, g.parse().ok()?);
+        let id = parse_id(id)?;
         self.index_of.get(&id).copied()
     }
 

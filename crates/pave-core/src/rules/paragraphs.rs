@@ -231,6 +231,41 @@ impl<'a> Line<'a> {
         Self::text_of(&self.strings)
     }
 
+    /// Last non-whitespace character of `strings` without allocating a `String`.
+    fn last_non_ws_char(strings: &[(bool, &Leaf, usize)]) -> Option<char> {
+        for &(_, leaf, string) in strings.iter().rev() {
+            for part in text(leaf, string).rev() {
+                if let Some(c) = part.chars().rev().find(|c| !c.is_whitespace()) {
+                    return Some(c);
+                }
+            }
+        }
+        None
+    }
+
+    /// Zero-allocation necessary check before `ends_sentence(&self.text())`: true whenever the
+    /// last non-whitespace, non-closing-quote character is sentence-ending punctuation.
+    fn may_end_sentence(&self) -> bool {
+        let mut seen_non_ws = false;
+        for &(_, leaf, string) in self.strings.iter().rev() {
+            for part in text(leaf, string).rev() {
+                for c in part.chars().rev() {
+                    if !seen_non_ws {
+                        if c.is_whitespace() {
+                            continue;
+                        }
+                        seen_non_ws = true;
+                    }
+                    if is_closing_quote(c) {
+                        continue;
+                    }
+                    return matches!(c, '.' | '!' | '?' | '…' | '。' | '！' | '？');
+                }
+            }
+        }
+        false
+    }
+
     fn text_of(strings: &[(bool, &Leaf, usize)]) -> String {
         let mut line = String::new();
         for &(has_space, leaf, string) in strings {
@@ -389,26 +424,33 @@ impl<'a> Paragraph<'a> {
             }
         }
 
-        let txt = line.text();
-        let ends = ends_sentence(&txt) && words(&txt).take(2).count() == 2;
+        let mut txt: Option<String> = None;
+        let (ends, ends_sent) = if line.may_end_sentence() {
+            let t = txt.get_or_insert_with(|| line.text());
+            let es = ends_sentence(t);
+            (es && words(t).take(2).count() == 2, es)
+        } else {
+            (false, false)
+        };
         let next_candidate = self.hanging.as_ref().and_then(|state| {
-            if !state.prev_ended {
+            if !state.prev_ended || ends || ends_sent {
                 return None;
             }
             let dist = state.prev_bounds.bottom - b.bottom;
             let indent = state.prev_bounds.left - b.left;
-            let ok = state.page == page
+            let geom_ok = state.page == page
                 && state.direction.is_like(dir)
                 && (h - state.height).abs() <= 1.0
                 && dist > 0.0
                 && dist <= FURTHEST[1] * h
                 && indent >= 0.8 * h
                 && indent <= 6.0 * h
-                && line.first.starts_sentence()
-                && !ends
-                && !ends_sentence(&txt)
-                && !starts_with_label(&txt)
-                && words(&txt).take(3).count() == 3;
+                && line.first.starts_sentence();
+            if !geom_ok {
+                return None;
+            }
+            let t = txt.get_or_insert_with(|| line.text());
+            let ok = !starts_with_label(t) && words(t).take(3).count() == 3;
             ok.then(|| {
                 (
                     state.prev_bounds.left,
@@ -440,10 +482,15 @@ impl<'a> Paragraph<'a> {
             self.question_run = None;
             return;
         }
-        let left = match line.after_gap {
-            Some((at, _)) => Line::text_of(&line.strings[..at]),
-            None => line.text(),
+        let slice = match line.after_gap {
+            Some((at, _)) => &line.strings[..at],
+            None => &line.strings[..],
         };
+        if !matches!(Line::last_non_ws_char(slice), Some('?' | '\u{FF1F}')) {
+            self.question_run = None;
+            return;
+        }
+        let left = Line::text_of(slice);
         let is_question = left.ends_with(['?', '\u{FF1F}'])
             && words(&left).take(4).count() == 4
             && !starts_with_label(&left);
@@ -582,6 +629,7 @@ impl<'a> Paragraph<'a> {
             if distance > BREAK * self.least || self.gaps.is_empty() {
                 let is_start = !line.has_columns
                     && (next.first.starts_sentence() || next.first.starts_first_item())
+                    && line.may_end_sentence()
                     && ends_sentence(&line.text());
                 next.starts_after = is_start.then_some(self.gaps.len());
             }
@@ -959,12 +1007,19 @@ impl Rows {
 
 impl Direction {
     /// The direction of a string with several characters.
+    #[inline]
     fn of(leaf: &Leaf, string: usize) -> Option<Self> {
         let [first, .., last] = leaf.glyph_rects.get(string)? else {
             return None;
         };
         let x = (last.left - first.left) + (last.right - first.right);
         let y = (last.bottom - first.bottom) + (last.top - first.top);
+        if y == 0.0 {
+            return (x.is_finite() && x.abs() >= 0.01).then(|| Direction(x.signum(), 0.0));
+        }
+        if x == 0.0 {
+            return (y.is_finite() && y.abs() >= 0.01).then(|| Direction(0.0, y.signum()));
+        }
         let length = x.hypot(y);
         // Characters may have no width.
         if !(length.is_finite() && length >= 0.01) {
@@ -1002,7 +1057,11 @@ impl Direction {
 
     /// A box on the page, turned so that a text that runs this way runs to the right. Text of
     /// `size` points is in it.
+    #[inline]
     fn turn(self, b: &Bounds, size: f64) -> Bounds {
+        if self.0 == 1.0 && self.1 == 0.0 {
+            return b.in_order();
+        }
         let Direction(x, y) = self;
         let turned = |a: f64, b: f64| (a * x + b * y, b * x - a * y);
         if self.is_along_side() {
@@ -1049,19 +1108,25 @@ fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)
         }
         last = next;
     }
-    let bounds = union(Some(place(first)), place(last))?;
+    let first_b = place(first);
+    let bounds = if last == first {
+        first_b
+    } else {
+        union(Some(first_b), place(last))?
+    };
     bounds.is_finite().then_some((bounds, gap))
+}
+
+fn is_closing_quote(c: char) -> bool {
+    matches!(
+        c,
+        '"' | '\'' | ')' | ']' | '”' | '’' | '»' | '“' | '」' | '』' | '）'
+    )
 }
 
 /// Whether the last sentence of a text is complete.
 fn ends_sentence(text: &str) -> bool {
-    let is_closing = |c: char| {
-        matches!(
-            c,
-            '"' | '\'' | ')' | ']' | '”' | '’' | '»' | '“' | '」' | '』' | '）'
-        )
-    };
-    let text = text.trim_end_matches(is_closing);
+    let text = text.trim_end_matches(is_closing_quote);
     text.ends_with(['.', '!', '?', '…', '。', '！', '？']) && has_word(text)
 }
 
@@ -1085,8 +1150,8 @@ fn has_word(text: &str) -> bool {
 pub(super) fn is_from_right(text: &str) -> bool {
     let is_from_right =
         |c| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}');
-    // Such a character has more than one byte.
-    text.len() > 1 && text.chars().any(is_from_right)
+    // Such a character has more than one byte and is non-ASCII.
+    !text.is_ascii() && text.chars().any(is_from_right)
 }
 
 /// Feeds one marked-content sequence into the running paragraph state, finishing and reporting

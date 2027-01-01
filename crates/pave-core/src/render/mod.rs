@@ -970,6 +970,12 @@ impl<'a> BackdropScene<'a> {
             .uniform_backdrop_for_box(self.page, before_leaf, rect)
     }
 
+    /// Whether the page has no backdrop entries overlapping the text region of interest.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.index.entries.is_empty()
+    }
+
     /// Whether an opaque rectangle that is painted after `leaf` hides all of `rect`.
     pub fn is_covered_after(&self, leaf: usize, rect: Bounds) -> bool {
         self.index.is_covered_after(self.page, leaf, rect)
