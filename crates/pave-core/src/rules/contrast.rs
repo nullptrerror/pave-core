@@ -640,9 +640,26 @@ fn evaluate_page_contrast(
         out: PageContrastOutput::default(),
     };
     // The content comes first, so artifacts cannot use up the work for it.
-    for of_artifacts in [false, true] {
+    let mut has_artifact_text = false;
+    for (index, leaf) in page.painted().enumerate() {
+        if check.out.gave_up {
+            break;
+        }
+        if leaf.artifact {
+            if !has_artifact_text && is_checked(leaf) {
+                has_artifact_text = true;
+            }
+        } else if is_checked(leaf) {
+            check.check_text(index, leaf);
+        }
+    }
+    check.end_run();
+    if has_artifact_text && !check.out.gave_up {
         for (index, leaf) in page.painted().enumerate() {
-            if leaf.artifact == of_artifacts && is_checked(leaf) && !check.out.gave_up {
+            if check.out.gave_up {
+                break;
+            }
+            if leaf.artifact && is_checked(leaf) {
                 check.check_text(index, leaf);
             }
         }
@@ -794,9 +811,19 @@ impl Paint {
     }
 
     /// The contrast of a text in one colour on a background in one colour.
+    #[inline]
     fn ratio_on(&self, backdrop: [f64; 3], color: [f64; 3]) -> f64 {
         match self.luminance {
-            Some(luminance) => contrast_from_lums(luminance, wcag_luminance(backdrop)),
+            Some(luminance) => {
+                let bg = if backdrop == [1.0, 1.0, 1.0] {
+                    1.0
+                } else if backdrop == [0.0, 0.0, 0.0] {
+                    0.0
+                } else {
+                    wcag_luminance(backdrop)
+                };
+                contrast_from_lums(luminance, bg)
+            }
             None => {
                 let rendered = self.style.composite_uniform(backdrop, color, self.alpha);
                 wcag_contrast_ratio(rendered, backdrop)

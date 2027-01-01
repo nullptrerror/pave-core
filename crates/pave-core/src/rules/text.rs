@@ -680,38 +680,38 @@ pub fn check_text(
                 let slices_ref = &slices;
                 let next_ref = &next_task;
                 let mut results: Vec<Option<IssueCollector>> = (0..n_tasks).map(|_| None).collect();
+                let run_worker = || {
+                    let mut mine = Vec::new();
+                    loop {
+                        let idx = next_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if idx >= n_tasks {
+                            break;
+                        }
+                        let mut c = IssueCollector::with_locations(list);
+                        for page in slices_ref[idx] {
+                            check_text_on_page(
+                                page,
+                                |owner| owners_ref[owner],
+                                document_has_lang,
+                                part,
+                                &mut c,
+                            );
+                        }
+                        mine.push((idx, c));
+                    }
+                    mine
+                };
                 let partial_lists: Vec<Vec<(usize, IssueCollector)>> =
                     std::thread::scope(|scope| {
-                        let handles: Vec<_> = (0..active_workers)
-                            .map(|_| {
-                                scope.spawn(move || {
-                                    let mut mine = Vec::new();
-                                    loop {
-                                        let idx = next_ref
-                                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                        if idx >= n_tasks {
-                                            break;
-                                        }
-                                        let mut c = IssueCollector::with_locations(list);
-                                        for page in slices_ref[idx] {
-                                            check_text_on_page(
-                                                page,
-                                                |owner| owners_ref[owner],
-                                                document_has_lang,
-                                                part,
-                                                &mut c,
-                                            );
-                                        }
-                                        mine.push((idx, c));
-                                    }
-                                    mine
-                                })
-                            })
+                        let handles: Vec<_> = (1..active_workers)
+                            .map(|_| scope.spawn(run_worker))
                             .collect();
-                        handles
-                            .into_iter()
-                            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-                            .collect()
+                        let mut out = Vec::with_capacity(active_workers);
+                        out.push(run_worker());
+                        for h in handles {
+                            out.push(h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)));
+                        }
+                        out
                     });
                 for list in partial_lists {
                     for (idx, c) in list {

@@ -373,6 +373,8 @@ impl Scanner {
         let elements_b_hdr = |c: &mut IssueCollector| {
             run!(c, check_artifacted_body_paragraphs(model, content));
             run!(c, check_running_headers(model, content, ctx.part));
+        };
+        let elements_b_order = |c: &mut IssueCollector| {
             run!(c, check_reading_order(ctx, model, content));
             run!(c, check_threads(ctx, model, content));
         };
@@ -383,6 +385,7 @@ impl Scanner {
         };
         let elements_b = |c: &mut IssueCollector| {
             elements_b_hdr(c);
+            elements_b_order(c);
             elements_b_para(c);
         };
         let elements_text = |c: &mut IssueCollector| {
@@ -442,7 +445,7 @@ impl Scanner {
             let split_text = split_model && cores >= 6;
             let split_heavy = split_text
                 && cores >= 8
-                && (content.len() >= 8 || model.elements.len() >= 1_536 || leaves >= 6_144);
+                && (content.len() >= 4 || model.elements.len() >= 768 || leaves >= 3_072);
             (parallel, split_model, split_text, split_heavy)
         };
         #[cfg(target_arch = "wasm32")]
@@ -479,6 +482,7 @@ impl Scanner {
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
                 let elem_b_hdr = scope.spawn(|| beside(&elements_b_hdr));
+                let elem_b_order = scope.spawn(|| beside(&elements_b_order));
                 let elem_b_para = scope.spawn(|| beside(&elements_b_para));
                 let elem_text = scope.spawn(|| beside(&elements_text));
                 let elem_tail_a = scope.spawn(|| beside(&elements_tail_a));
@@ -534,6 +538,9 @@ impl Scanner {
                 let col_b_hdr = elem_b_hdr
                     .join()
                     .expect("the running header checks panicked");
+                let col_b_order = elem_b_order
+                    .join()
+                    .expect("the reading order checks panicked");
                 let col_b_para = elem_b_para.join().expect("the paragraph checks panicked");
                 let col_text = elem_text.join().expect("the text checks panicked");
                 let col_tail_a = elem_tail_a.join().expect("the decorative checks panicked");
@@ -549,6 +556,7 @@ impl Scanner {
                     col_a_headings,
                     col_a_rest,
                     col_b_hdr,
+                    col_b_order,
                     col_b_para,
                     col_text,
                     col_readable,

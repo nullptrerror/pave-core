@@ -145,15 +145,23 @@ pub fn check_running_headers(
         );
     }
     let repeated = if check_repeated {
-        let copies = {
-            let repeated = repeated(&texts);
-            let found = texts
-                .iter()
-                .filter(|text| text.element.is_some() && repeated_on(&repeated, text) > 0);
-            copies(pages, &found.map(|text| text.page).collect())
+        let first = repeated(&texts);
+        let found: FastSet<u32> = texts
+            .iter()
+            .filter(|text| text.element.is_some() && repeated_on(&first, text) > 0)
+            .map(|text| text.page)
+            .collect();
+        let copies = if found.len() >= 2 {
+            copies(pages, &found)
+        } else {
+            FastSet::default()
         };
-        texts.retain(|text| !copies.contains(&text.page));
-        repeated(&texts)
+        if copies.is_empty() {
+            first
+        } else {
+            texts.retain(|text| !copies.contains(&text.page));
+            repeated(&texts)
+        }
     } else {
         Repetitions::default()
     };

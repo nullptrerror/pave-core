@@ -251,36 +251,40 @@ pub fn check_font_programs(
             type GroupOutcome = (Vec<(usize, Outcome)>, usize, usize);
             let next = AtomicUsize::new(0);
             let real_parser = lopdf::real_parser();
+            let run_worker = || {
+                let mut mine = Vec::new();
+                loop {
+                    let idx = next.fetch_add(1, Ordering::Relaxed);
+                    if idx >= groups.len() {
+                        break;
+                    }
+                    let local_scan = Scan {
+                        doc,
+                        values,
+                        codes_left: Cell::new(MAX_MAPPED_CODES_OF_SCAN),
+                    };
+                    let (res, bytes) = check_program_group(
+                        &local_scan,
+                        &fonts,
+                        &sources,
+                        groups[idx],
+                        MAX_AUX_DECOMPRESSED_BYTES,
+                    );
+                    let codes_used = MAX_MAPPED_CODES_OF_SCAN - local_scan.codes_left.get();
+                    mine.push((res, bytes, codes_used));
+                }
+                mine
+            };
             let group_results: Vec<GroupOutcome> = std::thread::scope(|scope| {
-                let mut handles = Vec::with_capacity(workers);
-                for _ in 0..workers {
+                let mut handles = Vec::with_capacity(workers - 1);
+                for _ in 1..workers {
                     handles.push(scope.spawn(|| {
                         lopdf::set_real_parser(real_parser);
-                        let mut mine = Vec::new();
-                        loop {
-                            let idx = next.fetch_add(1, Ordering::Relaxed);
-                            if idx >= groups.len() {
-                                break;
-                            }
-                            let local_scan = Scan {
-                                doc,
-                                values,
-                                codes_left: Cell::new(MAX_MAPPED_CODES_OF_SCAN),
-                            };
-                            let (res, bytes) = check_program_group(
-                                &local_scan,
-                                &fonts,
-                                &sources,
-                                groups[idx],
-                                MAX_AUX_DECOMPRESSED_BYTES,
-                            );
-                            let codes_used = MAX_MAPPED_CODES_OF_SCAN - local_scan.codes_left.get();
-                            mine.push((res, bytes, codes_used));
-                        }
-                        mine
+                        run_worker()
                     }));
                 }
                 let mut all = Vec::with_capacity(groups.len());
+                all.extend(run_worker());
                 for h in handles {
                     all.extend(h.join().expect("font program worker panicked"));
                 }

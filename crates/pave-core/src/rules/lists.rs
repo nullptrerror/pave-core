@@ -1324,9 +1324,11 @@ pub(crate) fn check_list_tagging(
         report(run, collector);
     }
     check_inline_bullet_lists(model, pages, texts, collector);
-    check_nested_lists(model, readable, collector);
-    check_flattened_sublists(model, pages, readable, collector);
-    check_table_split_lists(model, pages, readable, collector);
+    if model.elements.iter().any(|e| e.mapped == "L") {
+        check_nested_lists(model, readable, collector);
+        check_flattened_sublists(model, pages, readable, collector);
+        check_table_split_lists(model, pages, readable, collector);
+    }
     check_wrapped_numbered_lists(model, pages, readable, texts, &reported_firsts, collector);
     check_detached_numbered_lists(model, pages, &reported_firsts, collector);
 }
@@ -1334,6 +1336,7 @@ pub(crate) fn check_list_tagging(
 /// Checks whether a container's `Div`-wrapped (or inline-form-interleaved) paragraphs form a
 /// single-page, left-aligned sequentially numbered list (`1.`, `2.`, `3.`, ...) that is not
 /// tagged as an `L` element (Matterhorn 16-003; WCAG 2.2, 1.3.1).
+#[inline(never)]
 fn check_wrapped_numbered_lists(
     model: &StructureModel,
     pages: &[PageContent],
@@ -1584,6 +1587,7 @@ fn check_wrapped_numbered_lists(
 /// Detects visually aligned numbered lists (`1..N`, `N >= 3`) whose labels (`1.`, `2.`, `3.`, ...
 /// or keyword-prefixed `Step 1`, `Step 2`, `Step 3`, ...) sit in separate `P` elements from their
 /// paired right-hand item descriptions (Matterhorn 16-003; WCAG 2.2, 1.3.1).
+#[inline(never)]
 fn check_detached_numbered_lists(
     model: &StructureModel,
     pages: &[PageContent],
@@ -2080,6 +2084,7 @@ fn check_detached_numbered_lists(
 /// Checks whether consecutive rows in a single table column each wrap a sequentially numbered
 /// single-item `L` element (`1.`, `2.`, `3.`, ...), splitting row numbering into separate
 /// one-item lists instead of plain cell text (ISO 32000-1, 14.8.4.3.3; WCAG 2.2, 1.3.1).
+#[inline(never)]
 fn check_table_split_lists(
     model: &StructureModel,
     pages: &[PageContent],
@@ -2233,6 +2238,7 @@ fn check_table_split_lists(
 /// preceding `LI` item (either wrapped inside a redundant `L` that has no `LI` items at all, or
 /// placed before the parent list's first `LI`), which has no valid parent item even under
 /// ISO/TS 32005 Use Case 1 (ISO 32000-1, 14.8.4.3.3; ISO 14289-2, 8.2.5.25).
+#[inline(never)]
 fn check_nested_lists(model: &StructureModel, readable: &Readable, collector: &mut IssueCollector) {
     for (parent, element) in model.elements.iter().enumerate() {
         if element.mapped != "L" {
@@ -2334,6 +2340,7 @@ fn flat_item_mark(model: &StructureModel, li: usize, pages: &[PageContent]) -> F
 
 /// Checks whether a flat `L` element contains indented sub-list items as direct `LI` siblings
 /// instead of nesting them in an inner `L` element (ISO 32000-1, 14.8.4.3.3; Matterhorn 16-003).
+#[inline(never)]
 fn check_flattened_sublists(
     model: &StructureModel,
     pages: &[PageContent],
@@ -2560,6 +2567,7 @@ impl BulletLine {
 /// Checks whether a single non-list element (such as a `P` or `Part`) packs two or more aligned
 /// visual lines starting with the same bullet character instead of using `L` / `LI` list tags
 /// (Matterhorn 16-003).
+#[inline(never)]
 fn check_inline_bullet_lists(
     model: &StructureModel,
     pages: &[PageContent],
