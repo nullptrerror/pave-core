@@ -3913,6 +3913,39 @@ fixtures! { structure;
         let l = link(&mut d, 460.0, "Example", Some("Example")); tagged_image(&mut d, l, "", [140.0, 455.0, 20.0, 20.0]);
         d.finish()
     };
+    "content-image-multipage" => "one Art element spanning two pages with untagged-Figure images on both pages reports one occurrence per page", || {
+        let mut d = basic();
+        let p2 = d.add_page();
+        let art = d.elem(None, "Art");
+        // Two images on page 1 inside the same Art element: only the first is reported on page 1.
+        let im1 = d.image(0, 4, 4, [80, 120, 160]);
+        let im2 = d.image(0, 4, 4, [160, 80, 120]);
+        let m1 = d.mcid(art, 0);
+        d.draw(0, &format!("/Art <</MCID {m1}>> BDC q 60 0 0 40 72 520 cm /{im1} Do Q q 60 0 0 40 200 520 cm /{im2} Do Q EMC"));
+        // Another image on page 2 inside the same Art element: must also be reported on page 2.
+        let im3 = d.image(p2, 4, 4, [120, 160, 80]);
+        let m2 = d.mcid(art, p2);
+        d.draw(p2, &format!("/Art <</MCID {m2}>> BDC q 45 0 0 22 72 700 cm /{im3} Do Q EMC"));
+        d.finish()
+    };
+    "content-image-multipage-ok" => "one Art element spanning two pages whose images are inside described Figures or covered by /Alt stays quiet", || {
+        let mut d = basic();
+        let p2 = d.add_page();
+        let art = d.elem(None, "Art");
+        let f1 = d.elem(Some(art), "Figure");
+        d.set(f1, "Alt", text_string("Page one logo"));
+        d.set(f1, "A", dictionary! { "O" => "Layout", "BBox" => rect([72.0, 520.0, 132.0, 560.0]) });
+        let im1 = d.image(0, 4, 4, [80, 120, 160]);
+        let m1 = d.mcid(f1, 0);
+        d.draw(0, &format!("/Figure <</MCID {m1}>> BDC q 60 0 0 40 72 520 cm /{im1} Do Q EMC"));
+        let f2 = d.elem(Some(art), "Figure");
+        d.set(f2, "Alt", text_string("Page two logo"));
+        d.set(f2, "A", dictionary! { "O" => "Layout", "BBox" => rect([72.0, 700.0, 117.0, 722.0]) });
+        let im2 = d.image(p2, 4, 4, [120, 160, 80]);
+        let m2 = d.mcid(f2, p2);
+        d.draw(p2, &format!("/Figure <</MCID {m2}>> BDC q 45 0 0 22 72 700 cm /{im2} Do Q EMC"));
+        d.finish()
+    };
     "content-inline-word" => "a word drawn as six separate letters and tagged as a Figure in a sentence", || {
         let mut d = basic();
         inline_word(&mut d, 600.0, 110.0, 600.0, "oooooo", false);

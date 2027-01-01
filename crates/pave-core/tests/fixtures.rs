@@ -1699,6 +1699,11 @@ fn images_and_outlines_in_the_text_ask_for_a_review() {
             [(1, 72, 420), (1, 140, 385)],
         ),
         (
+            "tagged-image/no-alternative",
+            "content-image-multipage",
+            [(1, 72, 520), (2, 72, 700)],
+        ),
+        (
             "drawn-text/no-alternative",
             "content-drawn-text",
             [(1, 73, 701), (1, 73, 661)],

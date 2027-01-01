@@ -8577,6 +8577,18 @@
         "is": "right"
       },
       {
+        "file": "UglyToad/PdfPig/src/UglyToad.PdfPig.Tests/Integration/SpecificTestDocuments/0000505.pdf",
+        "page": 2,
+        "bounds": [
+          21,
+          718,
+          99,
+          756
+        ],
+        "element": "Article",
+        "is": "right"
+      },
+      {
         "file": "ajrcarey/pdfium-render/test/annotations-test.pdf",
         "page": 3,
         "bounds": [

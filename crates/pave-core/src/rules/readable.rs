@@ -188,6 +188,7 @@ impl Readable {
         // An element comes after the one that it is in.
         for index in (0..count).rev() {
             let element = &model.elements[index];
+            let images_start = readable.images.len();
             let (mut parts, mut points) = (0, 0u32);
             for kid in &element.kids {
                 match *kid {
@@ -233,6 +234,9 @@ impl Readable {
                     }
                 }
             }
+            // Reverse this element's per-page image list so the final reverse restores
+            // both element order and ascending page order within each element.
+            readable.images[images_start..].reverse();
             let is_link = |a: &Dictionary| is_type(model.doc, a, b"Link");
             if parts & OBJECTS != 0 && model.annotations(index).any(is_link) {
                 parts |= LINKS;
@@ -274,7 +278,12 @@ impl Readable {
         let (mut parts, mut points) = (0, 0u32);
         let mut last: Option<(*const Arc<Mark>, Replacement, bool)> = None;
         let mut shadow = None;
-        let mut has_image = self.images.last().is_some_and(|i| i.element == element);
+        let mut has_image = self
+            .images
+            .iter()
+            .rev()
+            .take_while(|i| i.element == element)
+            .any(|i| i.page == at);
         for &index in page.sequences.get(sequence).into_iter().flatten() {
             let leaf = &page.leaves[index];
             let (replacement, is_inmost) = match last {
