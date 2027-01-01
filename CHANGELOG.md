@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE warns when a headerless two-column key-value table tags its left column of bold colon-terminated row labels as `TD` instead of `TH` (`header-cells/row-column`), while leaving tables with existing `TH` headers, regular-weight label columns, multi-column tables, and short two-row grids quiet.
 - PAVE reports `tagged-image/no-alternative` once per page that contains an image outside `Figure` without alternative text, rather than only on the first page of a multi-page container element.
 - PAVE also detects untagged page-1 document titles and bold section headings placed inside headerless layout tables (`heading-text/in-paragraph`), while leaving data tables with `TH` headers, multi-column header rows, and ordinary table cells quiet.
 - PAVE reports `unicode-mapping/private-use` when a symbol-encoded TrueType glyph with visible outlines maps to `U+F020` (for example a Symbol or Wingdings glyph whose Private Use codepoint was shifted into the space slot), while leaving genuine empty space glyphs quiet.

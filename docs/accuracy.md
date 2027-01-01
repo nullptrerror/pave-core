@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**746 of 753 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**754 of 761 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -173,6 +173,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/group-row` | 1 | 6 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| `header-cells/row-column` | 3 | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | `heading-start/empty` | 4 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 120 | 1160 | 30 | 2 | 4 | 1 | 0 | 0 |
@@ -292,11 +293,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 137 of 144 mistakes on the 30 newest pages at their place (95.1 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 7. Pages checked by a person: 0.
+**PAVE finds 138 of 144 mistakes on the 30 newest pages at their place (95.8 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 6. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 137 (95.1 %) | 0 | 7 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 138 (95.8 %) | 0 | 6 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 95 (83.3 %) | 10 | 9 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 102 (88.7 %) | 5 | 8 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 117 (86.7 %) | 5 | 13 |
@@ -314,11 +315,11 @@ On all these pages:
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | Empty elements stand for the space between the lines. | 48 | 47 | 0 | 1 |
-| Header cells are tagged as data, or do not say what they belong to. | 31 | 30 | 0 | 1 |
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | Text is left out for readers. | 6 | 5 | 0 | 1 |
 | The rows or columns of a table are not those that the page shows. | 6 | 5 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
+| Header cells are tagged as data, or do not say what they belong to. | 31 | 31 | 0 | 0 |
 | The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
 | The text is read in another order than a person would. | 20 | 20 | 0 | 0 |
@@ -461,7 +462,6 @@ This is the list for the next rules.
 | A tag has another meaning than its content, or none. | 1 | [complete.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/complete.pdf), p. 5 | The page number is tagged as a quote. (306 201 310 211) |
 | A tag has another meaning than its content, or none. | 1 | [R005_consultazione_ansc.pdf](https://github.com/italia/ansc/blob/852a4564b85a45cdb5f25da24e5df4e18011d619/docs/Caratteristiche_servizi/R005_consultazione_ansc.pdf), p. 1 | The headings, the lists and the table are all in one paragraph. (10 60 832 587) |
 | Empty elements stand for the space between the lines. | 1 | [xdp_2.0.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/xdp_2.0.pdf), p. 12 | An empty paragraph. (306 36 319 57) |
-| Header cells are tagged as data, or do not say what they belong to. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The words before the values are data. (90 142 241 467) |
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
@@ -483,7 +483,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Report tagged-image/no-alternative once per page instead of once per multi-page container element | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 746 of 746 | 7 of 70 | 137 of 144 | 314 of 364 |
+| 2027-01-01 | Warn when bold colon-terminated row header columns in headerless two-column tables are tagged as TD | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 314 of 364 |
+| 2027-01-01 | [Report tagged-image/no-alternative once per page instead of once per multi-page container element](https://github.com/nullptrerror/pave-core/commit/b041684) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 746 of 746 | 7 of 70 | 137 of 144 | 314 of 364 |
 | 2027-01-01 | [Detect untagged page-1 document titles and section headings inside headerless layout tables](https://github.com/nullptrerror/pave-core/commit/dadba24) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 313 of 364 |
 | 2027-01-01 | [Report unicode-mapping/private-use when an outlined TrueType glyph maps to U+F020](https://github.com/nullptrerror/pave-core/commit/59a8799) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 310 of 364 |
 | 2027-01-01 | [Detect hanging-indent paragraph boundaries inside one paragraph element in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/b5267f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 309 of 364 |

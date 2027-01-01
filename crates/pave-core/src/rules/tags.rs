@@ -6,9 +6,9 @@
 //! consistency (`ISO 32000-1`, 14.7.4.4).
 
 use crate::collector::IssueCollector;
-use crate::content_model::{LeafKind, PageContent};
+use crate::content_model::{union, LeafKind, PageContent};
 use crate::fasthash::{FastMap, FastSet};
-use crate::models::{quoted, Occurrence};
+use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::{
     get_array, get_dict_entry, get_name_string, get_rect, get_str, string_key, StringKey,
 };
@@ -957,58 +957,67 @@ fn cell_text_style(
     let mut text = String::new();
     let mut all_bold = true;
     let mut max_pt = 0.0_f64;
+    enum Step {
+        Element(usize),
+        Content(usize, usize),
+    }
     let mut has_text = false;
-    let mut stack = vec![cell];
-    while let Some(idx) = stack.pop() {
-        if idx != cell && model.elements[idx].mapped == "Table" {
-            continue;
-        }
-        for kid in model.elements[idx].kids.iter().rev() {
-            match *kid {
-                Kid::Element(c) => stack.push(c),
-                Kid::Content(ci) => {
-                    let Some(ContentRef::Mcid {
-                        page: Some(pg),
-                        stream,
-                        mcid,
-                        ..
-                    }) = model.elements[idx].content.get(ci)
-                    else {
+    let mut stack = vec![Step::Element(cell)];
+    while let Some(step) = stack.pop() {
+        match step {
+            Step::Element(idx) => {
+                if idx != cell && model.elements[idx].mapped == "Table" {
+                    continue;
+                }
+                for kid in model.elements[idx].kids.iter().rev() {
+                    match *kid {
+                        Kid::Element(c) => stack.push(Step::Element(c)),
+                        Kid::Content(ci) => stack.push(Step::Content(idx, ci)),
+                    }
+                }
+            }
+            Step::Content(idx, ci) => {
+                let Some(ContentRef::Mcid {
+                    page: Some(pg),
+                    stream,
+                    mcid,
+                    ..
+                }) = model.elements[idx].content.get(ci)
+                else {
+                    continue;
+                };
+                let Some(page) = page_by_number(pages, *pg) else {
+                    continue;
+                };
+                let Some(leaves) = page.sequence_leaves(*stream, *mcid) else {
+                    continue;
+                };
+                for &leaf_idx in leaves {
+                    let leaf = &page.leaves[leaf_idx];
+                    if leaf.kind != LeafKind::Text || leaf.artifact {
                         continue;
-                    };
-                    let Some(page) = page_by_number(pages, *pg) else {
-                        continue;
-                    };
-                    let Some(leaves) = page.sequence_leaves(*stream, *mcid) else {
-                        continue;
-                    };
-                    for &leaf_idx in leaves {
-                        let leaf = &page.leaves[leaf_idx];
-                        if leaf.kind != LeafKind::Text || leaf.artifact {
+                    }
+                    let mut leaf_has_nonblank = false;
+                    for s in 0..leaf.string_count() {
+                        let piece: String = leaf_text(leaf, s).collect();
+                        let trimmed = piece.trim();
+                        if trimmed.is_empty() {
                             continue;
                         }
-                        let mut leaf_has_nonblank = false;
-                        for s in 0..leaf.string_count() {
-                            let piece: String = leaf_text(leaf, s).collect();
-                            let trimmed = piece.trim();
-                            if trimmed.is_empty() {
-                                continue;
+                        leaf_has_nonblank = true;
+                        if text.len() < 120 {
+                            if !text.is_empty() && !text.ends_with(char::is_whitespace) {
+                                text.push(' ');
                             }
-                            leaf_has_nonblank = true;
-                            if text.len() < 120 {
-                                if !text.is_empty() && !text.ends_with(char::is_whitespace) {
-                                    text.push(' ');
-                                }
-                                text.push_str(trimmed);
-                            }
+                            text.push_str(trimmed);
                         }
-                        if leaf_has_nonblank {
-                            has_text = true;
-                            let pt = effective_font_size_pt(leaf);
-                            max_pt = max_pt.max(pt);
-                            let bold = is_bold_font(model.doc, leaf) || is_drawn_bold(leaf, pt);
-                            all_bold &= bold;
-                        }
+                    }
+                    if leaf_has_nonblank {
+                        has_text = true;
+                        let pt = effective_font_size_pt(leaf);
+                        max_pt = max_pt.max(pt);
+                        let bold = is_bold_font(model.doc, leaf) || is_drawn_bold(leaf, pt);
+                        all_bold &= bold;
                     }
                 }
             }
@@ -1137,6 +1146,128 @@ fn check_group_row_headers(
     }
 }
 
+/// Checks whether a headerless 2-column key-value table tags a full column of bold,
+/// colon-terminated row labels as `TD` instead of `TH` beside regular-weight data values
+/// (ISO 14289-1, 7.5; WCAG 2.2, 1.3.1).
+fn check_row_header_column(
+    model: &StructureModel,
+    pages: &[PageContent],
+    readable: &Readable,
+    rows: &[usize],
+    usual: i128,
+    span: impl Fn(usize, &'static [u8]) -> i64,
+    collector: &mut IssueCollector,
+) {
+    if usual != 2 || rows.len() < 3 {
+        return;
+    }
+    let role = |i: usize| model.elements[i].mapped.as_str();
+    let has_th = rows
+        .iter()
+        .any(|&r| kids_of(model, r).into_iter().any(|c| role(c) == "TH"));
+    if has_th {
+        return;
+    }
+
+    let mut label_tds: Vec<(usize, u32, Bounds)> = Vec::with_capacity(rows.len());
+    let mut first_label: Option<String> = None;
+    let mut regular_values = 0usize;
+    let mut side_by_side_rows = 0usize;
+
+    for &r in rows {
+        let cells: Vec<usize> = kids_of(model, r)
+            .into_iter()
+            .filter(|&c| matches!(role(c), "TD" | "TH"))
+            .collect();
+        if cells.len() != 2 || role(cells[0]) != "TD" || role(cells[1]) != "TD" {
+            return;
+        }
+        let (left_td, right_td) = (cells[0], cells[1]);
+        if model.elements[left_td].listings != 1
+            || model.elements[right_td].listings != 1
+            || span(left_td, b"ColSpan") != 1
+            || span(left_td, b"RowSpan") != 1
+            || span(right_td, b"ColSpan") != 1
+            || span(right_td, b"RowSpan") != 1
+        {
+            return;
+        }
+        if readable.is_blank(left_td) || !model.single_page(left_td) {
+            return;
+        }
+        let Some((_, left_bold, left_pt)) = cell_text_style(model, pages, left_td) else {
+            return;
+        };
+        if !left_bold || left_pt <= 0.0 {
+            return;
+        }
+        let raw_left = crate::rules::text::element_text(model, left_td, pages);
+        let t = raw_left.trim();
+        if t.is_empty()
+            || !t.ends_with(':')
+            || t.chars().count() > 60
+            || t.split_whitespace().count() > 8
+            || t.chars().filter(|c| c.is_alphabetic()).count() < 3
+            || t.contains(". ")
+        {
+            return;
+        }
+        let left_loc = model.location(left_td);
+        let (Some(pg), Some(left_b)) = (left_loc.page_number, left_loc.bounds) else {
+            return;
+        };
+        let left_b = left_b.in_order();
+        if left_b.height() > 3.5 * left_pt {
+            return;
+        }
+        if let Some((_, right_bold, _)) = cell_text_style(model, pages, right_td) {
+            if right_bold {
+                return;
+            }
+            regular_values += 1;
+            let right_loc = model.location(right_td);
+            if right_loc.page_number == Some(pg) {
+                if let Some(right_b) = right_loc.bounds.map(Bounds::in_order) {
+                    if left_b.right > right_b.left + 4.0 {
+                        return;
+                    }
+                    side_by_side_rows += 1;
+                }
+            }
+        }
+        if first_label.is_none() {
+            first_label = Some(t.to_string());
+        }
+        label_tds.push((left_td, pg, left_b));
+    }
+
+    if label_tds.len() < 3 || regular_values < 2 || side_by_side_rows < 2 {
+        return;
+    }
+    let Some(first_label) = first_label else {
+        return;
+    };
+    let (first_td, first_pg, first_b) = label_tds[0];
+    let mut column_bounds = first_b;
+    for &(_, pg, b) in &label_tds[1..] {
+        if pg == first_pg {
+            column_bounds = union(Some(column_bounds), b).unwrap_or(column_bounds);
+        }
+    }
+    let place = Occurrence::at(Some(first_pg), Some(column_bounds)).about(format!(
+        "{} bold label cells in column 1 (starting with {}) are tagged as TD instead of TH",
+        label_tds.len(),
+        quoted(&first_label)
+    ));
+    collector.add_issue(
+        "header-cells/row-column",
+        "Row header column is tagged as TD instead of TH",
+        "warning",
+        &["quality"],
+        model.named(first_td, place),
+    );
+}
+
 /// Table checks: `table-shape`, `header-cells`, and `table-cells`.
 fn check_table(
     model: &StructureModel,
@@ -1209,6 +1340,7 @@ fn check_table(
             check_split_line_rows(model, pages, readable, table, &rows, span, collector);
             check_headers_outside_table(model, pages, readable, table, &rows, span, collector);
             check_group_row_headers(model, pages, readable, &rows, usual, span, collector);
+            check_row_header_column(model, pages, readable, &rows, usual, span, collector);
         } else {
             collector.add_element_issue(
                 model,

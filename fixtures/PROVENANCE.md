@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **740**
+Total fixtures: **742**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -588,6 +588,8 @@ Total fixtures: **740**
 | `pdfs/struct-table-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a 2 x 2 table with a header row (TH /Scope /Column) |
 | `pdfs/struct-table-one-line.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | tables without header cells: with one cell, one row and one column, and with two rows and columns; with a header cell: one row and one column |
 | `pdfs/struct-table-one-row.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table of one row of data cells |
+| `pdfs/struct-table-row-header-column-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid tables that must not trigger header-cells/row-column: row headers tagged as TH, non-bold labels, labels without colons, bold values, and a two-row table |
+| `pdfs/struct-table-row-header-column.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headerless 2-column key-value table whose left column of bold colon-terminated row labels is tagged as TD instead of TH beside regular values and one empty value row |
 | `pdfs/struct-table-rowspan-huge.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a table cell that spans four billion rows |
 | `pdfs/struct-table-spans-overflow.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | table cells whose spans are the largest and smallest integers |
 | `pdfs/struct-table-split-rows-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid tables that must not trigger table-shape/split-rows: indented lowercase budget sub-items with numeric columns, properly wrapped single-cell rows, and separate sentences |

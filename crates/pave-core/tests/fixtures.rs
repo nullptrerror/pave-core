@@ -4716,6 +4716,21 @@ fn irregular_rows_are_told_by_the_width_that_most_rows_have() {
         ),
         []
     );
+    assert_eq!(
+        contexts("header-cells/row-column", "struct-table-row-header-column"),
+        [(
+            1,
+            "4 bold label cells in column 1 (starting with \"Organization Name:\") are tagged as TD instead of TH"
+                .to_string()
+        )]
+    );
+    assert_eq!(
+        findings_of(
+            "header-cells/row-column",
+            "struct-table-row-header-column-controls"
+        ),
+        []
+    );
 }
 
 /// The parts of tables, rubies and warichus are judged by ISO 32000-1, Tables 337 and 338. A part

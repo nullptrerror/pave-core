@@ -3762,6 +3762,127 @@ fixtures! { structure;
         d.text_in(tot_td, 0, "B", 72.0, 408.0, 10.0, &pdf_str("Total Summary"));
         d.finish()
     };
+    "struct-table-row-header-column" => "a headerless 2-column key-value table whose left column of bold colon-terminated row labels is tagged as TD instead of TH beside regular values and one empty value row", || {
+        let mut d = basic();
+        let bold = text_contrast::named_font(&mut d, "PaveBox-Bold", 700);
+        d.add_font(0, "B", bold);
+        let t = d.elem(None, "Table");
+        for (i, (label, val)) in [
+            ("Organization Name:", Some("Acme Systems")),
+            ("Part Number:", Some("AC-9000")),
+            ("Hardware Version:", None),
+            ("Firmware Version:", Some("2.4.1")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 660.0 - 18.0 * i as f32;
+            let tr = d.elem(Some(t), "TR");
+            let td_l = d.elem(Some(tr), "TD");
+            d.text_in(td_l, 0, "B", 72.0, y, 10.0, &pdf_str(label));
+            let td_r = d.elem(Some(tr), "TD");
+            if let Some(v) = val {
+                d.text(td_r, 0, 220.0, y, 10.0, v);
+            }
+        }
+        d.finish()
+    };
+    "struct-table-row-header-column-controls" => "valid tables that must not trigger header-cells/row-column: row headers tagged as TH, non-bold labels, labels without colons, bold values, and a two-row table", || {
+        let mut d = basic();
+        let bold = text_contrast::named_font(&mut d, "PaveBox-Bold", 700);
+        d.add_font(0, "B", bold);
+
+        // 1. Properly tagged TH row headers.
+        let t1 = d.elem(None, "Table");
+        for (i, (label, val)) in [
+            ("Organization Name:", "Acme Systems"),
+            ("Part Number:", "AC-9000"),
+            ("Firmware Version:", "2.4.1"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 700.0 - 16.0 * i as f32;
+            let tr = d.elem(Some(t1), "TR");
+            let th = d.elem(Some(tr), "TH");
+            d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Row" });
+            d.text_in(th, 0, "B", 72.0, y, 10.0, &pdf_str(label));
+            let td = d.elem(Some(tr), "TD");
+            d.text(td, 0, 220.0, y, 10.0, val);
+        }
+
+        // 2. Non-bold left column.
+        let t2 = d.elem(None, "Table");
+        for (i, (label, val)) in [
+            ("Organization Name:", "Acme Systems"),
+            ("Part Number:", "AC-9000"),
+            ("Firmware Version:", "2.4.1"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 620.0 - 16.0 * i as f32;
+            let tr = d.elem(Some(t2), "TR");
+            let td_l = d.elem(Some(tr), "TD");
+            d.text(td_l, 0, 72.0, y, 10.0, label);
+            let td_r = d.elem(Some(tr), "TD");
+            d.text(td_r, 0, 220.0, y, 10.0, val);
+        }
+
+        // 3. Bold labels without trailing colons.
+        let t3 = d.elem(None, "Table");
+        for (i, (label, val)) in [
+            ("Organization Name", "Acme Systems"),
+            ("Part Number", "AC-9000"),
+            ("Firmware Version", "2.4.1"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 540.0 - 16.0 * i as f32;
+            let tr = d.elem(Some(t3), "TR");
+            let td_l = d.elem(Some(tr), "TD");
+            d.text_in(td_l, 0, "B", 72.0, y, 10.0, &pdf_str(label));
+            let td_r = d.elem(Some(tr), "TD");
+            d.text(td_r, 0, 220.0, y, 10.0, val);
+        }
+
+        // 4. Both columns bold.
+        let t4 = d.elem(None, "Table");
+        for (i, (label, val)) in [
+            ("Organization Name:", "Acme Systems"),
+            ("Part Number:", "AC-9000"),
+            ("Firmware Version:", "2.4.1"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 460.0 - 16.0 * i as f32;
+            let tr = d.elem(Some(t4), "TR");
+            let td_l = d.elem(Some(tr), "TD");
+            d.text_in(td_l, 0, "B", 72.0, y, 10.0, &pdf_str(label));
+            let td_r = d.elem(Some(tr), "TD");
+            d.text_in(td_r, 0, "B", 220.0, y, 10.0, &pdf_str(val));
+        }
+
+        // 5. Only two rows.
+        let t5 = d.elem(None, "Table");
+        for (i, (label, val)) in [
+            ("Organization Name:", "Acme Systems"),
+            ("Part Number:", "AC-9000"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 380.0 - 16.0 * i as f32;
+            let tr = d.elem(Some(t5), "TR");
+            let td_l = d.elem(Some(tr), "TD");
+            d.text_in(td_l, 0, "B", 72.0, y, 10.0, &pdf_str(label));
+            let td_r = d.elem(Some(tr), "TD");
+            d.text(td_r, 0, 220.0, y, 10.0, val);
+        }
+        d.finish()
+    };
     "struct-table-th-no-scope" => "a table with header cells in the first row and column, no Scope or Headers", || {
         let mut d = basic(); let t = d.elem(None, "Table");
         for (r, y) in [(0, 620.0), (1, 600.0), (2, 580.0)] { let tr = d.elem(Some(t), "TR"); for c in 0..3 {
