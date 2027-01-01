@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**737 of 744 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**738 of 745 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -228,7 +228,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `table-shape/missing-row-span` | 2 | 23 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `table-shape/split-rows` | 2 | 5 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `table-tagging/in-figure` | 4 | 44 | 8 | 0 | 0 | 0 | 0 | 0 |
-| `table-tagging/paragraphs` | 3 | 28 | 7 | 0 | 0 | 0 | 0 | 0 |
+| `table-tagging/paragraphs` | 4 | 29 | 8 | 0 | 0 | 0 | 0 | 0 |
 | `tagged-drawing/no-figure` | 82 | 542 | 17 | 0 | 0 | 2 | 0 | 0 |
 | `tagged-image/no-alternative` | 16 | 66 | 15 | 0 | 0 | 3 | 0 | 0 |
 | `text-contrast/artifact` | 20 | 1767 | 18 | 0 | 0 | 2 | 0 | 0 |
@@ -290,11 +290,11 @@ The figures above say how often a finding is right. These say how much of what i
 
 <!-- BEGIN pages -->
 
-**PAVE finds 136 of 144 mistakes on the 30 newest pages at their place (94.4 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 8. Pages checked by a person: 0.
+**PAVE finds 137 of 144 mistakes on the 30 newest pages at their place (95.1 %).** It was 88 (61.1 %) when they were drawn, before a rule could be made for them. For 0 others, it only says that the document has such a mistake. It misses 7. Pages checked by a person: 0.
 
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 136 (94.4 %) | 0 | 8 |
+| 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 137 (95.1 %) | 0 | 7 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 91 (79.8 %) | 11 | 12 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 100 (87.0 %) | 5 | 10 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 113 (83.7 %) | 7 | 15 |
@@ -319,7 +319,6 @@ On all these pages:
 | The text is in another language than the tags say. | 11 | 10 | 0 | 1 |
 | Text is left out for readers. | 6 | 5 | 0 | 1 |
 | The rows or columns of a table are not those that the page shows. | 6 | 5 | 0 | 1 |
-| A table has no table tags. | 5 | 4 | 0 | 1 |
 | A formula has no Formula tag. | 1 | 0 | 0 | 1 |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 0 | 0 |
 | The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
@@ -329,6 +328,7 @@ On all these pages:
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 11 | 0 | 0 |
 | A table only arranges things on the page. | 9 | 9 | 0 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 6 | 0 | 0 |
+| A table has no table tags. | 5 | 5 | 0 | 0 |
 | A form field has no tag. | 4 | 4 | 0 | 0 |
 | A link has no tag. | 4 | 4 | 0 | 0 |
 | A comment or an attached file has no tag. | 3 | 3 | 0 | 0 |
@@ -354,9 +354,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | Mistakes that the report names | PAVE | veraPDF 1.30.4 |
 | --- | --- | --- |
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
-| The newest pages: any finding | 137 of 144 | 31 of 144 |
+| The newest pages: any finding | 138 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 474 of 508 | 131 of 508 |
+| All pages: any finding | 475 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -394,7 +394,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A list has no list tags. | 7 | 0 | 5 | 0 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 0 | 6 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 0 | 6 | 0 |
-| A table has no table tags. | 5 | 0 | 4 | 0 |
+| A table has no table tags. | 5 | 0 | 5 | 0 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 0 | 2 | 0 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 0 |
 | A formula has no Formula tag. | 1 | 0 | 0 | 0 |
@@ -470,7 +470,6 @@ This is the list for the next rules.
 | The text is in another language than the tags say. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | English, tagged as French. (73 327 539 720) |
 | Text is left out for readers. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | The date from which the rates apply is an artifact. (710 569 825 581) |
 | The rows or columns of a table are not those that the page shows. | 1 | [9789240093362-eng.pdf](https://github.com/WorldHealthOrganization/who-iris/blob/bc7e22c3f6ee56bcf59b4f9a24edfa34df8ab707/uploads/9789240093362-eng/9789240093362-eng.pdf), p. 36 | Four rows have no cell for the symbol, so the name is below “Symbol”. (57 84 539 376) |
-| A table has no table tags. | 1 | [Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-22_17.10/pdfs/Affidavit_Disclosing_Care_or_Custody_Proceeding.pdf), p. 2 | The table of the children is several texts. (100 473 573 670) |
 | A formula has no Formula tag. | 1 | [testJournalParser.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf), p. 5 | The formulas are plain text. (45 80 572 738) |
 
 <!-- END missed mistakes -->
@@ -490,7 +489,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect detached aligned numbered and step lists paired with separate description paragraphs | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 136 of 144 | 304 of 364 |
+| 2027-01-01 | Detect untagged multi-column fillable form grids under shared column headers | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 738 of 738 | 7 of 70 | 137 of 144 | 304 of 364 |
+| 2027-01-01 | [Detect detached aligned numbered and step lists paired with separate description paragraphs](https://github.com/nullptrerror/pave-core/commit/29d4699) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 136 of 144 | 304 of 364 |
 | 2027-01-01 | [Warn when bottom-of-page or table footnotes are tagged as plain paragraphs or table rows instead of Note/FENote (note-tagging/untagged)](https://github.com/nullptrerror/pave-core/commit/54f81f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 737 of 737 | 7 of 70 | 134 of 144 | 304 of 364 |
 | 2027-01-01 | [Recognise upright relative font-weight steps for untagged headings](https://github.com/nullptrerror/pave-core/commit/5633249) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 302 of 364 |
 | 2027-01-01 | [Flag symbol-legend headings and closing plain body-sized sentence headings](https://github.com/nullptrerror/pave-core/commit/588f4b7) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 301 of 364 |

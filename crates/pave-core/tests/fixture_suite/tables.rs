@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! Tables that are tagged as paragraphs, and numbers beside each other that are no table.
-use super::builder::{pdf_str, Doc};
-use lopdf::ObjectId;
+use super::builder::{pdf_str, rect, text_string, Doc};
+use super::text_contrast::named_font;
+use lopdf::{dictionary, ObjectId};
 
 /// Texts beside each other, each at its place from the left.
 fn row(d: &mut Doc, element: ObjectId, page: usize, y: f32, cells: &[(f32, &str)]) {
@@ -387,6 +388,264 @@ pub fn in_figure_controls() -> Vec<u8> {
     }
     ops4.push_str("Q EMC");
     d.draw(p4, &ops4);
+
+    d.finish()
+}
+
+/// Adds a tagged text or button widget on `page` at `bounds`.
+fn form_widget(
+    d: &mut Doc,
+    page: usize,
+    parent: Option<ObjectId>,
+    ft: &str,
+    name: &str,
+    bounds: [f32; 4],
+) {
+    let form = d.elem(parent, "Form");
+    let widget = dictionary! {
+        "Subtype" => "Widget",
+        "FT" => ft,
+        "T" => text_string(name),
+        "TU" => text_string(name),
+        "Rect" => rect(bounds),
+        "F" => 4,
+    };
+    let id = d.annot(page, widget, Some(form));
+    d.fields.push(id.into());
+}
+
+/// Two untagged fillable form-grid tables that must trigger `table-tagging/paragraphs`:
+/// page 1 pairs a left column of row labels with two aligned columns of text fields and repeated
+/// sub-labels under bold column headers; page 2 has three aligned columns of text fields under
+/// bold column headers.
+pub fn form_grid() -> Vec<u8> {
+    let mut d = Doc::new();
+    let bold = named_font(&mut d, "PaveBox-Bold", 700);
+    d.add_font(0, "B", bold);
+
+    // Page 1: left row-label column + 2 aligned columns of stacked address fields.
+    let h1 = d.elem(None, "H1");
+    d.text_in(
+        h1,
+        0,
+        "B",
+        72.0,
+        740.0,
+        14.0,
+        &pdf_str("Dependent Addresses"),
+    );
+    let hdr = d.elem(None, "P");
+    for (x, label) in [
+        (72.0_f32, "Child(ren)"),
+        (170.0, "Address(es)"),
+        (360.0, "Prior Address"),
+    ] {
+        d.text_in(hdr, 0, "B", x, 660.0, 11.0, &pdf_str(label));
+    }
+    for (i, label) in ["Child A.", "Child B.", "Child C."].iter().enumerate() {
+        let y_top = 620.0 - 60.0 * i as f32;
+        let y_bot = y_top - 28.0;
+        let row_lbl = d.elem(None, "P");
+        d.text_in(row_lbl, 0, "B", 72.0, y_top + 4.0, 11.0, &pdf_str(label));
+        for (c, x0) in [155.0_f32, 355.0].iter().enumerate() {
+            form_widget(
+                &mut d,
+                0,
+                None,
+                "Tx",
+                &format!("c{i}_{c}_street"),
+                [*x0, y_top, *x0 + 180.0, y_top + 18.0],
+            );
+            let sub1 = d.elem(None, "P");
+            d.text_in(
+                sub1,
+                0,
+                "F1",
+                *x0 + 40.0,
+                y_top - 10.0,
+                8.0,
+                &pdf_str("Street Address"),
+            );
+            form_widget(
+                &mut d,
+                0,
+                None,
+                "Tx",
+                &format!("c{i}_{c}_city"),
+                [*x0, y_bot, *x0 + 180.0, y_bot + 18.0],
+            );
+            let sub2 = d.elem(None, "P");
+            d.text_in(
+                sub2,
+                0,
+                "F1",
+                *x0 + 30.0,
+                y_bot - 10.0,
+                8.0,
+                &pdf_str("City, State, Zip Code"),
+            );
+        }
+    }
+
+    // Page 2: 3 aligned columns of text fields directly under 3 bold column headers.
+    let p2 = d.add_page();
+    d.add_font(p2, "B", bold);
+    let h2 = d.elem(None, "H1");
+    d.text_in(
+        h2,
+        p2,
+        "B",
+        72.0,
+        740.0,
+        14.0,
+        &pdf_str("Household Members"),
+    );
+    let hdr2 = d.elem(None, "P");
+    for (x, label) in [
+        (72.0_f32, "Full Name"),
+        (232.0, "Relationship"),
+        (392.0, "Birth Date"),
+    ] {
+        d.text_in(hdr2, p2, "B", x, 660.0, 11.0, &pdf_str(label));
+    }
+    for r in 0..3 {
+        let y = 625.0 - 30.0 * r as f32;
+        for (c, x0) in [72.0_f32, 232.0, 392.0].iter().enumerate() {
+            form_widget(
+                &mut d,
+                p2,
+                None,
+                "Tx",
+                &format!("member_{r}_{c}"),
+                [*x0, y, *x0 + 140.0, y + 18.0],
+            );
+        }
+    }
+
+    d.finish()
+}
+
+/// Valid form layouts that must not trigger `table-tagging/paragraphs`:
+/// page 1 is a two-column key-value form with distinct labels per row; page 2 is a three-column
+/// form grid properly tagged as a `Table`; page 3 has a three-column checkbox grid and a two-row
+/// field grid.
+pub fn form_grid_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let bold = named_font(&mut d, "PaveBox-Bold", 700);
+    d.add_font(0, "B", bold);
+
+    // Page 1: two-column key-value form (distinct per-row field labels inside the columns).
+    let h1 = d.elem(None, "H1");
+    d.text_in(h1, 0, "B", 72.0, 740.0, 14.0, &pdf_str("Applicant Details"));
+    let hdr = d.elem(None, "P");
+    for (x, label) in [
+        (72.0_f32, "Section"),
+        (170.0, "Primary Info"),
+        (360.0, "Secondary Info"),
+    ] {
+        d.text_in(hdr, 0, "B", x, 660.0, 11.0, &pdf_str(label));
+    }
+    let kv_rows = [
+        ("Identity", "First Name", "Last Name"),
+        ("Location", "Street", "Apartment"),
+        ("Contact", "Telephone", "Email Address"),
+    ];
+    for (i, (sec, left_lbl, right_lbl)) in kv_rows.iter().enumerate() {
+        let y = 620.0 - 45.0 * i as f32;
+        let rl = d.elem(None, "P");
+        d.text_in(rl, 0, "B", 72.0, y + 4.0, 11.0, &pdf_str(sec));
+        for (c, (x0, lbl)) in [(155.0_f32, *left_lbl), (355.0, *right_lbl)]
+            .iter()
+            .enumerate()
+        {
+            form_widget(
+                &mut d,
+                0,
+                None,
+                "Tx",
+                &format!("kv_{i}_{c}"),
+                [*x0, y, *x0 + 180.0, y + 18.0],
+            );
+            let p = d.elem(None, "P");
+            d.text_in(p, 0, "F1", *x0 + 10.0, y - 10.0, 8.0, &pdf_str(lbl));
+        }
+    }
+
+    // Page 2: 3-column form grid properly tagged as a Table.
+    let p2 = d.add_page();
+    d.add_font(p2, "B", bold);
+    let h2 = d.elem(None, "H1");
+    d.text_in(h2, p2, "B", 72.0, 740.0, 14.0, &pdf_str("Tagged Grid"));
+    let table = d.elem(None, "Table");
+    let tr0 = d.elem(Some(table), "TR");
+    for (x, label) in [
+        (72.0_f32, "Full Name"),
+        (232.0, "Relationship"),
+        (392.0, "Birth Date"),
+    ] {
+        let th = d.elem(Some(tr0), "TH");
+        d.set(th, "A", dictionary! { "O" => "Table", "Scope" => "Column" });
+        d.text_in(th, p2, "B", x, 660.0, 11.0, &pdf_str(label));
+    }
+    for r in 0..3 {
+        let y = 625.0 - 30.0 * r as f32;
+        let tr = d.elem(Some(table), "TR");
+        for (c, x0) in [72.0_f32, 232.0, 392.0].iter().enumerate() {
+            let td = d.elem(Some(tr), "TD");
+            form_widget(
+                &mut d,
+                p2,
+                Some(td),
+                "Tx",
+                &format!("tagged_{r}_{c}"),
+                [*x0, y, *x0 + 140.0, y + 18.0],
+            );
+        }
+    }
+
+    // Page 3: 3-column checkbox grid (Btn) and 2-row text grid (< 3 rows).
+    let p3 = d.add_page();
+    d.add_font(p3, "B", bold);
+    let h3 = d.elem(None, "H1");
+    d.text_in(h3, p3, "B", 72.0, 740.0, 14.0, &pdf_str("Short Controls"));
+    let hdr3 = d.elem(None, "P");
+    for (x, label) in [
+        (72.0_f32, "Option A"),
+        (232.0, "Option B"),
+        (392.0, "Option C"),
+    ] {
+        d.text_in(hdr3, p3, "B", x, 660.0, 11.0, &pdf_str(label));
+    }
+    for r in 0..3 {
+        let y = 625.0 - 30.0 * r as f32;
+        for (c, x0) in [72.0_f32, 232.0, 392.0].iter().enumerate() {
+            form_widget(
+                &mut d,
+                p3,
+                None,
+                "Btn",
+                &format!("chk_{r}_{c}"),
+                [*x0, y, *x0 + 14.0, y + 14.0],
+            );
+        }
+    }
+    let hdr4 = d.elem(None, "P");
+    for (x, label) in [(72.0_f32, "First"), (232.0, "Second"), (392.0, "Third")] {
+        d.text_in(hdr4, p3, "B", x, 460.0, 11.0, &pdf_str(label));
+    }
+    for r in 0..2 {
+        let y = 425.0 - 30.0 * r as f32;
+        for (c, x0) in [72.0_f32, 232.0, 392.0].iter().enumerate() {
+            form_widget(
+                &mut d,
+                p3,
+                None,
+                "Tx",
+                &format!("short_{r}_{c}"),
+                [*x0, y, *x0 + 140.0, y + 18.0],
+            );
+        }
+    }
 
     d.finish()
 }

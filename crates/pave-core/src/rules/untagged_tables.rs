@@ -8,8 +8,11 @@ use std::collections::BTreeMap;
 
 use crate::collector::IssueCollector;
 use crate::content_model::{union, union_all, LeafKind, PageContent};
-use crate::fasthash::{shell_sort_by, FastSet};
+use crate::context::ValidationContext;
+use crate::fasthash::{shell_sort_by, FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, inherited_field_entry};
+use crate::rules::annotations::{is_type, shown_on_page};
 use crate::rules::artifacted::{intersects, text};
 use crate::rules::lists::trimmed;
 use crate::rules::readable::is_shown;
@@ -40,6 +43,8 @@ pub(crate) struct Table {
     /// How many of its columns have numbers.
     numbers: usize,
     first_row: String,
+    /// Optional custom description (used for non-numeric form-grid tables).
+    context: Option<String>,
 }
 
 /// The texts at one height of a page, from the left to the right.
@@ -227,6 +232,7 @@ fn table(rows: &[&Row]) -> Option<Table> {
         rows: rows.len(),
         numbers: numbers.len(),
         first_row: texts.join(" "),
+        context: None,
     })
 }
 
@@ -274,7 +280,12 @@ fn tables_of(cells: Vec<&Block>) -> Vec<Table> {
 }
 
 /// The tables of a document that are tagged as paragraphs.
-pub(super) fn tables(model: &StructureModel, lines: &[Line]) -> Vec<Table> {
+pub(super) fn tables(
+    ctx: &ValidationContext,
+    model: &StructureModel,
+    page_list: &[PageContent],
+    lines: &[Line],
+) -> Vec<Table> {
     let mut pages: BTreeMap<u32, Vec<&Block>> = BTreeMap::new();
     for line in lines {
         pages.entry(line.block.page).or_default().push(&line.block);
@@ -285,30 +296,429 @@ pub(super) fn tables(model: &StructureModel, lines: &[Line]) -> Vec<Table> {
     };
     let has_text = |cell: &&Block| cell.text.contains(char::is_alphanumeric);
     let mut found = Vec::new();
-    for cells in pages.into_values() {
+    for (page_num, cells) in &pages {
+        let mut page_tables = Vec::new();
         // Most pages have only a few numbers.
-        if cells.iter().filter(|cell| is_number(cell)).count() < NUMBERS * ROWS {
-            continue;
-        }
-        let (brackets, cells): (Vec<_>, Vec<_>) = cells.into_iter().partition(is_bracket);
-        // A matrix is a formula.
-        let is_matrix = |table: &Table| {
-            let is_in_front = |bracket: &&Block| {
-                let gap = table.bounds.left - bracket.bounds.right;
-                (-1.0..bracket.bounds.height()).contains(&gap)
-                    && (table.bounds.bottom..table.bounds.top).contains(&middle(bracket))
+        if cells.iter().filter(|cell| is_number(cell)).count() >= NUMBERS * ROWS {
+            let (brackets, rest): (Vec<_>, Vec<_>) = cells.iter().copied().partition(is_bracket);
+            // A matrix is a formula.
+            let is_matrix = |table: &Table| {
+                let is_in_front = |bracket: &&Block| {
+                    let gap = table.bounds.left - bracket.bounds.right;
+                    (-1.0..bracket.bounds.height()).contains(&gap)
+                        && (table.bounds.bottom..table.bounds.top).contains(&middle(bracket))
+                };
+                brackets.iter().any(is_in_front)
             };
-            brackets.iter().any(is_in_front)
-        };
-        let cells = cells
-            .into_iter()
-            .filter(has_text)
-            .filter(is_plain)
-            .collect();
-        let tables = tables_of(cells).into_iter();
-        found.extend(tables.filter(|table| !is_matrix(table)));
+            let plain_cells = rest.into_iter().filter(has_text).filter(is_plain).collect();
+            let tables = tables_of(plain_cells).into_iter();
+            page_tables.extend(tables.filter(|table| !is_matrix(table)));
+        }
+        if let Some(page) = page_by_number(page_list, *page_num) {
+            if page.rotation % 360 == 0 {
+                let fields = visible_input_widgets(ctx, *page_num);
+                if fields.len() >= 6 {
+                    let plain: Vec<&Block> = cells
+                        .iter()
+                        .copied()
+                        .filter(has_text)
+                        .filter(is_plain)
+                        .collect();
+                    form_grid_tables(model, page, fields, &plain, &mut page_tables);
+                }
+            }
+        }
+        found.extend(page_tables);
     }
     found
+}
+
+/// Collects visible wide single-line text/choice `/Widget` annotation rectangles on `page_number`
+/// (excluding buttons, checkboxes, radio buttons, and signature fields).
+fn visible_input_widgets(ctx: &ValidationContext, page_number: u32) -> Vec<Bounds> {
+    let doc = ctx.doc;
+    let Some(&page_id) = ctx.pages.get(&page_number) else {
+        return Vec::new();
+    };
+    let Some(page_dict) = doc.get_object(page_id).ok().and_then(|o| get_dict(doc, o)) else {
+        return Vec::new();
+    };
+    let annots = ctx.page_annotations(page_dict);
+    if annots.len() < 6 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for item in annots {
+        let Some(annot) = get_dict(doc, item) else {
+            continue;
+        };
+        if !is_type(doc, annot, b"Widget") || !shown_on_page(ctx, annot, page_id) {
+            continue;
+        }
+        let ft = inherited_field_entry(doc, annot, b"FT").and_then(|o| o.as_name().ok());
+        if matches!(ft, Some(b"Btn" | b"Sig")) {
+            continue;
+        }
+        let Some(r) = get_dict_entry(doc, annot, b"Rect").and_then(|o| get_rect_resolved(doc, o))
+        else {
+            continue;
+        };
+        let b = Bounds::new(r[0], r[1], r[2], r[3]).in_order();
+        if b.width() >= 40.0 && (6.0..=40.0).contains(&b.height()) {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// Returns bounding boxes of existing tagged `Table` elements on `page` so form-grid detection
+/// skips fields already structured inside a table.
+fn tagged_table_bounds(model: &StructureModel, page: &PageContent) -> Vec<Bounds> {
+    if !model.elements.iter().any(|e| e.mapped == "Table") {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut stack = Vec::new();
+    for (idx, elem) in model.elements.iter().enumerate() {
+        if elem.mapped != "Table" {
+            continue;
+        }
+        stack.clear();
+        stack.push(idx);
+        let mut bounds: Option<Bounds> = None;
+        while let Some(cur) = stack.pop() {
+            let el = &model.elements[cur];
+            for content in &el.content {
+                if let ContentRef::Mcid {
+                    page: Some(pg),
+                    stream,
+                    mcid,
+                    ..
+                } = *content
+                {
+                    if pg == page.page_number {
+                        if let Some(seq) = page.sequence_leaves(stream, mcid) {
+                            for &li in seq {
+                                if let Some(b) = page.leaves.get(li).and_then(|l| l.union()) {
+                                    bounds = union(bounds, b.in_order());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for &child in &el.children {
+                stack.push(child);
+            }
+        }
+        if let Some(b) = bounds {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// Detects rectangular multi-column grids of fillable form fields under a shared plain-text
+/// column-header row (either 2+ field columns paired with an aligned left column of 3+ row labels,
+/// or 3+ field columns each headed by an aligned column header) when the interior of the field
+/// columns contains only empty blanks or repeated identical sub-labels (not distinct per-row
+/// key-value field labels).
+fn form_grid_tables(
+    model: &StructureModel,
+    page: &PageContent,
+    mut fields: Vec<Bounds>,
+    plain: &[&Block],
+    out: &mut Vec<Table>,
+) {
+    // 1. Sort and deduplicate nearly identical overlapping widgets.
+    if fields.len() < 6 {
+        return;
+    }
+    shell_sort_by(&mut fields, |a, b| {
+        a.left
+            .total_cmp(&b.left)
+            .then_with(|| b.top.total_cmp(&a.top))
+    });
+    // Deduplicate nearly identical overlapping widgets.
+    let mut unique: Vec<Bounds> = Vec::with_capacity(fields.len());
+    for f in fields {
+        let dup = unique.iter().any(|u| {
+            (u.left - f.left).abs() <= 2.0
+                && (u.right - f.right).abs() <= 2.0
+                && (u.bottom - f.bottom).abs() <= 2.0
+                && (u.top - f.top).abs() <= 2.0
+        });
+        if !dup {
+            unique.push(f);
+        }
+    }
+    if unique.len() < 6 {
+        return;
+    }
+
+    // 2. Group fields into vertical columns matching (left, right) within 6 pt.
+    struct FieldCol {
+        left: f64,
+        right: f64,
+        cells: Vec<Bounds>,
+    }
+    let mut cols: Vec<FieldCol> = Vec::new();
+    for f in unique {
+        if let Some(col) = cols
+            .iter_mut()
+            .find(|c| (c.left - f.left).abs() <= 6.0 && (c.right - f.right).abs() <= 6.0)
+        {
+            col.left = col.left.min(f.left);
+            col.right = col.right.max(f.right);
+            col.cells.push(f);
+        } else {
+            cols.push(FieldCol {
+                left: f.left,
+                right: f.right,
+                cells: vec![f],
+            });
+        }
+    }
+    for col in &mut cols {
+        shell_sort_by(&mut col.cells, |a, b| b.top.total_cmp(&a.top));
+        // Keep vertically disjoint top-to-bottom cells.
+        let mut clean: Vec<Bounds> = Vec::with_capacity(col.cells.len());
+        for c in col.cells.drain(..) {
+            if clean.last().is_none_or(|prev| prev.bottom >= c.top - 2.0) {
+                clean.push(c);
+            }
+        }
+        col.cells = clean;
+    }
+    cols.retain(|c| c.cells.len() >= ROWS);
+    if cols.len() < 2 {
+        return;
+    }
+    shell_sort_by(&mut cols, |a, b| a.left.total_cmp(&b.left));
+
+    let existing_tables = tagged_table_bounds(model, page);
+
+    // 3. Scan maximal horizontally disjoint adjacent column groups that share >= 3 aligned row bands.
+    let mut c0 = 0usize;
+    while c0 + 1 < cols.len() {
+        let mut c1 = c0 + 1;
+        while c1 < cols.len() && cols[c1 - 1].right <= cols[c1].left + 2.0 {
+            c1 += 1;
+        }
+        let group = &cols[c0..c1];
+        if group.len() < 2 {
+            c0 = c1;
+            continue;
+        }
+
+        // Find shared y-bands present across every column in `group`.
+        let mut shared_rows: Vec<(f64, f64)> = Vec::new();
+        for f0 in &group[0].cells {
+            let mut row_bottom = f0.bottom;
+            let mut row_top = f0.top;
+            let all_match = group[1..].iter().all(|col| {
+                col.cells.iter().any(|f| {
+                    if (f.bottom - f0.bottom).abs() <= 4.0 && (f.top - f0.top).abs() <= 4.0 {
+                        row_bottom = row_bottom.min(f.bottom);
+                        row_top = row_top.max(f.top);
+                        true
+                    } else {
+                        false
+                    }
+                })
+            });
+            if all_match {
+                shared_rows.push((row_bottom, row_top));
+            }
+        }
+        // Split into contiguous vertical runs (adjacent rows <= 75 pt apart).
+        let mut r_start = 0usize;
+        while r_start < shared_rows.len() {
+            let mut r_end = r_start + 1;
+            while r_end < shared_rows.len()
+                && shared_rows[r_end - 1].0 - shared_rows[r_end].1 <= 75.0
+            {
+                r_end += 1;
+            }
+            let run = &shared_rows[r_start..r_end];
+            r_start = r_end;
+            if run.len() < ROWS {
+                continue;
+            }
+            let grid_bounds = Bounds::new(
+                group[0].left,
+                run.last().unwrap().0,
+                group.last().unwrap().right,
+                run.first().unwrap().1,
+            );
+            if existing_tables.iter().any(|t| intersects(t, &grid_bounds))
+                || out.iter().any(|t| intersects(&t.bounds, &grid_bounds))
+            {
+                continue;
+            }
+
+            // 4. Find a shared column-header row directly above the top of the field grid.
+            let above_cells: Vec<&Block> = plain
+                .iter()
+                .copied()
+                .filter(|b| {
+                    b.bounds.bottom >= grid_bounds.top - 4.0
+                        && b.bounds.bottom <= grid_bounds.top + 48.0
+                        && b.characters <= 45
+                        && b.text.chars().any(char::is_alphabetic)
+                        && !trimmed(&b.text).ends_with(['.', '?', '!'])
+                })
+                .collect();
+            let header_rows = rows(above_cells);
+            let mut matched_hdr: Option<(Vec<&Block>, Option<&Block>)> = None;
+            // Search from lowest (closest to grid) upwards.
+            for hrow in header_rows.iter().rev() {
+                if hrow.cells.len() < group.len() {
+                    continue;
+                }
+                let mut col_hdrs: Vec<&Block> = Vec::with_capacity(group.len());
+                let mut ok = true;
+                for (ci, col) in group.iter().enumerate() {
+                    let prev_right = if ci > 0 {
+                        group[ci - 1].right
+                    } else {
+                        f64::NEG_INFINITY
+                    };
+                    let next_left = if ci + 1 < group.len() {
+                        group[ci + 1].left
+                    } else {
+                        f64::INFINITY
+                    };
+                    let hit = hrow.cells.iter().copied().find(|h| {
+                        h.bounds.left < col.right
+                            && col.left < h.bounds.right
+                            && h.bounds.left >= prev_right - 4.0
+                            && h.bounds.right <= next_left + 4.0
+                    });
+                    if let Some(h) = hit {
+                        col_hdrs.push(h);
+                    } else {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok {
+                    continue;
+                }
+                // Optional left-hand row-label column header to the left of the first field column.
+                let left_hdr = hrow
+                    .cells
+                    .iter()
+                    .copied()
+                    .filter(|h| {
+                        h.bounds.right <= group[0].left + 4.0
+                            && group[0].left - h.bounds.right <= 90.0
+                    })
+                    .max_by(|a, b| a.bounds.right.total_cmp(&b.bounds.right));
+                matched_hdr = Some((col_hdrs, left_hdr));
+                break;
+            }
+            let Some((col_hdrs, left_hdr)) = matched_hdr else {
+                continue;
+            };
+
+            // 5. Check left-hand row labels if present, and enforce 3+ total columns.
+            let mut row_labels: Vec<&Block> = Vec::new();
+            if let Some(lh) = left_hdr {
+                row_labels = plain
+                    .iter()
+                    .copied()
+                    .filter(|b| {
+                        b.bounds.bottom >= grid_bounds.bottom - 12.0
+                            && b.bounds.top <= grid_bounds.top + 10.0
+                            && b.bounds.right <= group[0].left + 4.0
+                            && (b.bounds.left - lh.bounds.left).abs() <= 12.0
+                            && b.characters <= 35
+                            && b.text.chars().any(char::is_alphabetic)
+                    })
+                    .collect();
+            }
+            let has_left_col = left_hdr.is_some() && row_labels.len() >= ROWS;
+            let total_cols = group.len() + usize::from(has_left_col);
+            if total_cols < CELLS {
+                continue;
+            }
+            // If there is no left row-label column (3+ field columns directly), require bold
+            // header styling across the matched column headers to avoid mistaking plain prose lines.
+            if !has_left_col && !col_hdrs.iter().all(|h| h.is_bold) {
+                continue;
+            }
+
+            // 6. Guard against multi-column key-value forms: interior text inside each field column
+            // must be absent or repeated template sub-labels (at most 1 unique-once text per column).
+            let mut interior_bounds: Option<Bounds> = None;
+            let mut looks_key_value = false;
+            for col in group {
+                let mut counts: FastMap<String, usize> = FastMap::default();
+                for b in plain {
+                    if b.bounds.left >= col.left - 4.0
+                        && b.bounds.right <= col.right + 4.0
+                        && b.bounds.bottom >= grid_bounds.bottom - 16.0
+                        && b.bounds.top <= grid_bounds.top + 4.0
+                    {
+                        let key = trimmed(&b.text).to_lowercase();
+                        *counts.entry(key).or_insert(0) += 1;
+                        interior_bounds = union(interior_bounds, b.bounds);
+                    }
+                }
+                let unique_once = counts.values().filter(|&&c| c == 1).count();
+                if unique_once >= 2 {
+                    looks_key_value = true;
+                    break;
+                }
+            }
+            if looks_key_value {
+                continue;
+            }
+
+            // 7. Compute tight union bounds and honest summary context.
+            let mut bounds = grid_bounds;
+            if let Some(ib) = interior_bounds {
+                bounds = union(Some(bounds), ib).unwrap_or(bounds);
+            }
+            let mut hdr_texts: Vec<&str> = Vec::with_capacity(total_cols);
+            let mut first_elem = col_hdrs[0].element;
+            if has_left_col {
+                if let Some(lh) = left_hdr {
+                    first_elem = lh.element;
+                    bounds = union(Some(bounds), lh.bounds).unwrap_or(bounds);
+                    hdr_texts.push(trimmed(&lh.text));
+                }
+                for rl in &row_labels {
+                    bounds = union(Some(bounds), rl.bounds).unwrap_or(bounds);
+                }
+            }
+            for h in &col_hdrs {
+                bounds = union(Some(bounds), h.bounds).unwrap_or(bounds);
+                hdr_texts.push(trimmed(&h.text));
+            }
+            let logical_rows = if has_left_col {
+                row_labels.len()
+            } else {
+                run.len()
+            };
+            let first_row = hdr_texts.join(" ");
+            let context = format!(
+                "{logical_rows} rows and {total_cols} columns of form fields, the first row is {}",
+                quoted(&first_row)
+            );
+            out.push(Table {
+                page: page.page_number,
+                element: first_elem,
+                bounds,
+                rows: logical_rows,
+                numbers: 0,
+                first_row,
+                context: Some(context),
+            });
+        }
+        c0 = c1;
+    }
 }
 
 /// A table that is wrapped inside a `Figure` element rather than tagged as `Table`.
@@ -990,12 +1400,14 @@ pub(crate) fn check_table_tagging(
 ) {
     for table in &texts.tables {
         let place = Occurrence::at(Some(table.page), Some(table.bounds)).in_element(table.element);
-        let context = format!(
-            "{} rows have {} columns of numbers, the first row is {}",
-            table.rows,
-            table.numbers,
-            quoted(&table.first_row)
-        );
+        let context = table.context.clone().unwrap_or_else(|| {
+            format!(
+                "{} rows have {} columns of numbers, the first row is {}",
+                table.rows,
+                table.numbers,
+                quoted(&table.first_row)
+            )
+        });
         collector.add_issue(
             "table-tagging/paragraphs",
             "Table is not tagged as one",
