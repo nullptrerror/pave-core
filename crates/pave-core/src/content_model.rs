@@ -94,11 +94,63 @@ impl Mark {
     }
 }
 
+/// Inline storage for run end indices: avoids a heap allocation on 0- and 1-run text leaves.
+#[derive(Debug, Clone, Default)]
+enum RunEnds {
+    #[default]
+    Empty,
+    One(u32),
+    Many(Vec<u32>),
+}
+
+impl RunEnds {
+    #[inline]
+    fn from_slice(slice: &[u32]) -> Self {
+        match slice {
+            [] => Self::Empty,
+            [one] => Self::One(*one),
+            many => Self::Many(many.to_vec()),
+        }
+    }
+
+    #[inline]
+    fn as_slice(&self) -> &[u32] {
+        match self {
+            Self::Empty => &[],
+            Self::One(one) => std::slice::from_ref(one),
+            Self::Many(v) => v.as_slice(),
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, value: u32) {
+        match self {
+            Self::Empty => *self = Self::One(value),
+            Self::One(first) => {
+                let first = *first;
+                *self = Self::Many(vec![first, value]);
+            }
+            Self::Many(v) => v.push(value),
+        }
+    }
+
+    #[inline]
+    fn shrink_to_fit(&mut self) {
+        if let Self::Many(v) = self {
+            match v.as_slice() {
+                [] => *self = Self::Empty,
+                [one] => *self = Self::One(*one),
+                _ => v.shrink_to_fit(),
+            }
+        }
+    }
+}
+
 /// Flattened storage for per-item runs (glyphs or glyph bounding boxes) across a text leaf.
 #[derive(Debug, Clone)]
 pub struct Runs<T> {
     items: Vec<T>,
-    ends: Vec<u32>,
+    ends: RunEnds,
 }
 
 const ABSENT_RUN: u32 = 1 << 31;
@@ -107,15 +159,18 @@ impl<T> Default for Runs<T> {
     fn default() -> Self {
         Runs {
             items: Vec::new(),
-            ends: Vec::new(),
+            ends: RunEnds::Empty,
         }
     }
 }
 
 impl<T> Runs<T> {
     #[inline]
-    pub(crate) fn from_parts(items: Vec<T>, ends: Vec<u32>) -> Self {
-        Runs { items, ends }
+    pub(crate) fn from_slice(items: Vec<T>, ends: &[u32]) -> Self {
+        Runs {
+            items,
+            ends: RunEnds::from_slice(ends),
+        }
     }
 
     pub fn push<I: IntoIterator<Item = T>>(&mut self, run: Option<I>) {
@@ -127,24 +182,24 @@ impl<T> Runs<T> {
             .push(self.items.len() as u32 | if absent { ABSENT_RUN } else { 0 });
     }
 
+    #[inline]
     pub fn len(&self) -> usize {
-        self.ends.len()
+        self.ends.as_slice().len()
     }
 
+    #[inline]
     pub fn is_empty(&self) -> bool {
-        self.ends.is_empty()
+        self.ends.as_slice().is_empty()
     }
 
+    #[inline]
     pub fn get(&self, i: usize) -> Option<&[T]> {
-        let end = *self.ends.get(i)?;
+        let ends = self.ends.as_slice();
+        let end = *ends.get(i)?;
         if end & ABSENT_RUN != 0 {
             return None;
         }
-        let start = if i == 0 {
-            0
-        } else {
-            self.ends[i - 1] & !ABSENT_RUN
-        };
+        let start = if i == 0 { 0 } else { ends[i - 1] & !ABSENT_RUN };
         Some(&self.items[start as usize..end as usize])
     }
 
@@ -157,7 +212,7 @@ impl<T> Runs<T> {
     }
 
     pub fn any_present(&self) -> bool {
-        self.ends.iter().any(|e| e & ABSENT_RUN == 0)
+        self.ends.as_slice().iter().any(|e| e & ABSENT_RUN == 0)
     }
 
     fn shrink_to_fit(&mut self) {
@@ -168,27 +223,48 @@ impl<T> Runs<T> {
     /// Merges contiguous monotonically non-decreasing groups (`0..count`) in place without
     /// copying or reallocating `items`, provided every run is present.
     fn merge_monotonic(&mut self, groups: &[usize], count: usize) -> bool {
-        if self.ends.len() != groups.len() || self.ends.iter().any(|&e| e & ABSENT_RUN != 0) {
+        let ends_slice = self.ends.as_slice();
+        if ends_slice.len() != groups.len() || ends_slice.iter().any(|&e| e & ABSENT_RUN != 0) {
             return false;
         }
-        for (i, &g) in groups.iter().enumerate() {
-            self.ends[g] = self.ends[i];
+        if count == 0 {
+            self.ends = RunEnds::Empty;
+            return true;
         }
-        self.ends.truncate(count);
+        if count == 1 {
+            let last = *ends_slice.last().unwrap_or(&0);
+            self.ends = RunEnds::One(last);
+            return true;
+        }
+        if let RunEnds::Many(ends) = &mut self.ends {
+            for (i, &g) in groups.iter().enumerate() {
+                ends[g] = ends[i];
+            }
+            ends.truncate(count);
+        }
         true
     }
 
     fn collect_in<X>(
-        runs: impl Iterator<Item = X>,
+        mut runs: impl ExactSizeIterator<Item = X>,
         scratch: &mut Vec<T>,
         mut fill: impl FnMut(X, &mut Vec<T>) -> bool,
     ) -> Self {
         scratch.clear();
-        let mut ends = Vec::with_capacity(runs.size_hint().0);
-        for run in runs {
-            let present = fill(run, scratch);
-            ends.push(scratch.len() as u32 | if present { 0 } else { ABSENT_RUN });
-        }
+        let len = runs.len();
+        let ends = if len == 0 {
+            RunEnds::Empty
+        } else if len == 1 {
+            let present = fill(runs.next().unwrap(), scratch);
+            RunEnds::One(scratch.len() as u32 | if present { 0 } else { ABSENT_RUN })
+        } else {
+            let mut ends = Vec::with_capacity(len);
+            for run in runs {
+                let present = fill(run, scratch);
+                ends.push(scratch.len() as u32 | if present { 0 } else { ABSENT_RUN });
+            }
+            RunEnds::Many(ends)
+        };
         let mut items = Vec::with_capacity(scratch.len());
         items.append(scratch);
         if scratch.capacity() > 1 << 16 {
@@ -203,7 +279,11 @@ impl<T, I: IntoIterator<Item = T>> FromIterator<Option<I>> for Runs<T> {
         let runs = runs.into_iter();
         let mut all = Runs {
             items: Vec::new(),
-            ends: Vec::with_capacity(runs.size_hint().0),
+            ends: if runs.size_hint().0 > 1 {
+                RunEnds::Many(Vec::with_capacity(runs.size_hint().0))
+            } else {
+                RunEnds::Empty
+            },
         };
         for run in runs {
             all.push(run);
@@ -348,8 +428,13 @@ impl Leaf {
     }
 
     /// The box on the page around all of it.
+    #[inline]
     pub fn union(&self) -> Option<Bounds> {
-        union_all(self.rects.iter().flatten().copied())
+        match &self.rects {
+            Rects::Empty => None,
+            Rects::One(b) => *b,
+            Rects::Many(v) => union_all(v.iter().flatten().copied()),
+        }
     }
 
     pub fn string_count(&self) -> usize {
@@ -1172,13 +1257,14 @@ fn leaf_from_record_ref(
 fn decode_strings_from_ref(
     doc: &Document,
     decoders: &mut Decoders,
+    page_decoders: &mut [Option<Option<usize>>],
     glyphs: &mut Vec<Glyph>,
     groups_buf: &mut Vec<usize>,
     rec: crate::leafcode::RecordRef<'_>,
     positions: &[Option<usize>; 2],
     leaf: &mut Leaf,
     page: ObjectId,
-    (ops, strings): (&crate::walker::TextOperands, std::ops::Range<usize>),
+    (ops, strings, font_id): (&crate::walker::TextOperands, std::ops::Range<usize>, u32),
     kept: Option<&[u32]>,
 ) {
     if leaf.kind != LeafKind::Text {
@@ -1186,34 +1272,48 @@ fn decode_strings_from_ref(
     }
     use string_key::*;
     let field = |k: usize| -> Option<&[u8]> { positions[k].map(|i| rec.value_bytes(i)) };
-    let decoder = match (
-        leaf.font_object.as_deref(),
-        field(FONT_NAME).and_then(|b| str_of(crate::leafcode::View::new(b))),
-    ) {
-        (Some(font), _) => decoders.get(doc, Some(font)),
-        (None, Some(name)) => {
-            let form = field(STREAM_OBJECT_ID)
-                .and_then(|b| str_of(crate::leafcode::View::new(b)))
-                .and_then(|s| s.split_once(':'))
-                .and_then(|(n, g)| Some((n.parse::<u32>().ok()?, g.parse::<u16>().ok()?)));
-            let resources = form
-                .and_then(|id| doc.get_object(id).ok())
-                .and_then(|o| o.as_stream().ok())
-                .and_then(|s| s.dict.get_opt(b"Resources"))
-                .and_then(|r| crate::pdf_utils::get_dict(doc, r))
-                .or_else(|| page_resources(doc, page));
-            match resources
-                .and_then(|r| crate::pdf_utils::get_dict_entry(doc, r, b"Font"))
-                .and_then(|f| crate::pdf_utils::get_dict(doc, f))
-                .and_then(|f| f.get(name.as_bytes()).ok())
-            {
-                Some(lopdf::Object::Dictionary(font)) => {
-                    decoders.get_direct(doc, format!("direct:{form:?}:{page:?}:{name}"), font)
-                }
-                _ => None,
-            }
+    let decoder = if let Some(slot) = page_decoders.get_mut(font_id as usize) {
+        if let Some(cached) = *slot {
+            cached.and_then(|idx| decoders.at(idx))
+        } else if let Some(font) = leaf.font_object.as_deref() {
+            let idx = decoders.get_index(doc, font);
+            *slot = Some(Some(idx));
+            decoders.at(idx)
+        } else {
+            *slot = Some(None);
+            None
         }
-        _ => None,
+    } else {
+        None
+    };
+    let decoder = match decoder {
+        Some(d) => Some(d),
+        None if leaf.font_object.is_some() => decoders.get(doc, leaf.font_object.as_deref()),
+        None => match field(FONT_NAME).and_then(|b| str_of(crate::leafcode::View::new(b))) {
+            Some(name) => {
+                let form = field(STREAM_OBJECT_ID)
+                    .and_then(|b| str_of(crate::leafcode::View::new(b)))
+                    .and_then(|s| s.split_once(':'))
+                    .and_then(|(n, g)| Some((n.parse::<u32>().ok()?, g.parse::<u16>().ok()?)));
+                let resources = form
+                    .and_then(|id| doc.get_object(id).ok())
+                    .and_then(|o| o.as_stream().ok())
+                    .and_then(|s| s.dict.get_opt(b"Resources"))
+                    .and_then(|r| crate::pdf_utils::get_dict(doc, r))
+                    .or_else(|| page_resources(doc, page));
+                match resources
+                    .and_then(|r| crate::pdf_utils::get_dict_entry(doc, r, b"Font"))
+                    .and_then(|f| crate::pdf_utils::get_dict(doc, f))
+                    .and_then(|f| f.get(name.as_bytes()).ok())
+                {
+                    Some(lopdf::Object::Dictionary(font)) => {
+                        decoders.get_direct(doc, format!("direct:{form:?}:{page:?}:{name}"), font)
+                    }
+                    _ => None,
+                }
+            }
+            None => None,
+        },
     };
 
     let (start, end) = (strings.start, strings.end);
@@ -1267,6 +1367,7 @@ fn decode_strings_from_ref(
             }
         }
         merge_leaf_groups(leaf, groups_buf);
+        leaf.compact();
     }
 }
 
@@ -2178,6 +2279,7 @@ impl PageBuilder {
                     .iter()
                     .map(|bytes| self.fonts.get(Some(bytes)))
                     .collect();
+                let mut page_decoders: Vec<Option<Option<usize>>> = vec![None; page_fonts.len()];
                 let none_font = self.fonts.none_font();
                 let no_marks = self.fonts.no_marks.clone();
                 let page_transforms: Vec<Arc<TextTransform>> =
@@ -2276,7 +2378,7 @@ impl PageBuilder {
                             }
                             for (l, &i) in chunk_leaves.iter_mut().zip(&chunk_indices) {
                                 if l.kind == LeafKind::Text {
-                                    let (strings, _, _) =
+                                    let (strings, font_id, _) =
                                         text_ops.next_for_leaf(i, &mut ops_cursor);
                                     let geom = text_geom.next_for_leaf(i, &mut geom_cursor);
                                     let kept = geom.and_then(|g| text_geom.kept_of(g));
@@ -2291,16 +2393,16 @@ impl PageBuilder {
                                     decode_strings_from_ref(
                                         doc,
                                         &mut self.decoders,
+                                        &mut page_decoders,
                                         &mut self.glyphs,
                                         &mut self.groups,
                                         rec,
                                         &spos,
                                         l,
                                         pages[index],
-                                        (&text_ops, strings),
+                                        (&text_ops, strings, font_id),
                                         kept,
                                     );
-                                    l.compact();
                                 }
                             }
                             leaves.append(&mut chunk_leaves);
@@ -2341,16 +2443,16 @@ impl PageBuilder {
                             decode_strings_from_ref(
                                 doc,
                                 &mut self.decoders,
+                                &mut page_decoders,
                                 &mut self.glyphs,
                                 &mut self.groups,
                                 rec,
                                 &spos,
                                 &mut l,
                                 pages[index],
-                                (&text_ops, strings),
+                                (&text_ops, strings, font_id),
                                 kept,
                             );
-                            l.compact();
                         }
                         leaves.push(l);
                         leaf_rec_indices.push(i);

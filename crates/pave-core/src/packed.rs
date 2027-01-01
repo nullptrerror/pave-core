@@ -360,6 +360,19 @@ impl Raw {
         matches!(self.0, Repr::Packed(..))
     }
 
+    /// Opaque identity `(data_ptr, shape, ids_start)` of a packed leaf's field-value tuple.
+    /// Two leaves with the same identity have identical encoded values for every field in `raw`.
+    #[inline]
+    pub fn packed_identity(&self) -> Option<(usize, u32, u32)> {
+        match &self.0 {
+            Repr::Packed(page, leaf) => {
+                let (shape, start) = page.data.leaves[*leaf as usize];
+                Some((Arc::as_ptr(&page.data) as usize, shape, start))
+            }
+            _ => None,
+        }
+    }
+
     /// A field as the walker encoded it (`leafcode`), for an object read from its record.
     pub fn encoded(&self, key: &str) -> Option<&[u8]> {
         match &self.0 {
@@ -1016,6 +1029,10 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
                 .collect()
         })
         .collect();
+    let shape_has_skip_dedup: Vec<bool> = shape_skip_dedup
+        .iter()
+        .map(|flags| flags.iter().any(|&skip| skip))
+        .collect();
     let est_pool_entries = kept_entries.len().clamp(64, 1 << 16);
     let mut pool: Vec<u8> = Vec::with_capacity(est_pool_entries * 16);
     let mut starts: Vec<u32> = Vec::with_capacity(est_pool_entries + 1);
@@ -1024,6 +1041,8 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
     // fields bypass `value_ids` (still deduplicating consecutive repeats via `last_by_shape`).
     let mut value_ids: hashbrown::HashTable<u32> =
         hashbrown::HashTable::with_capacity(kept_entries.len().clamp(64, 2048));
+    let mut tuple_starts: hashbrown::HashTable<(u32, u32)> =
+        hashbrown::HashTable::with_capacity(kept_entries.len().clamp(16, 512));
     let mut scalar_ids: [u32; 3] = [NONE; 3];
     let mut small_u8_ids: [u32; 16] = [NONE; 16];
     let mut empty_array_id: u32 = NONE;
@@ -1035,13 +1054,24 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
         return None;
     }
     type LastShape<'a> = (&'a [u8], &'a [u32], usize);
-    let mut ids: Vec<u32> = Vec::with_capacity(total);
+    let mut ids: Vec<u32> =
+        Vec::with_capacity(total.min(kept_entries.len().saturating_mul(2).max(64)));
     let mut leaves: Vec<(u32, u32)> = Vec::with_capacity(kept_entries.len());
     let mut last_by_shape: Vec<Option<LastShape<'_>>> = vec![None; shapes.len()];
     #[inline]
     fn field_slice<'a>(bytes: &'a [u8], ends: &[u32], i: usize) -> &'a [u8] {
         let start = if i == 0 { 0 } else { ends[i - 1] as usize };
         &bytes[start..ends[i] as usize]
+    }
+    #[inline]
+    fn tuple_hash(shape: u32, slice: &[u32]) -> u64 {
+        let mut h: u64 = 0xcbf29ce484222325 ^ u64::from(shape);
+        h = h.wrapping_mul(0x100000001b3);
+        for &id in slice {
+            h ^= u64::from(id);
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
     }
     for &(rec_idx, shape) in &kept_entries {
         let live = &lists[shape as usize].1;
@@ -1052,10 +1082,16 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
         }
         let (rec_bytes, rec_ends) = batch.record_parts(rec_idx);
         let prev_parts = last_by_shape[shape as usize];
-        if let Some((pb, _, before_start)) = prev_parts {
-            if live.len() == rec_ends.len() && rec_bytes == pb {
-                ids.extend_from_within(before_start..before_start + live.len());
-                leaves.push((shape, start as u32));
+        if let Some((pb, pe, before_start)) = prev_parts {
+            let same = if live.len() == rec_ends.len() {
+                rec_bytes == pb
+            } else {
+                live.iter().all(|&i| {
+                    field_slice(rec_bytes, rec_ends, i as usize) == field_slice(pb, pe, i as usize)
+                })
+            };
+            if same {
+                leaves.push((shape, before_start as u32));
                 continue;
             }
         }
@@ -1133,13 +1169,45 @@ fn encode_batch_data(batch: &RecordBatch, exclude: &[&str]) -> Option<Data> {
             };
             ids.push(id);
         }
-        leaves.push((shape, start as u32));
-        last_by_shape[shape as usize] = Some((rec_bytes, rec_ends, start));
+        let chosen_start = if !shape_has_skip_dedup[shape as usize] && live.len() <= 8 {
+            let len = live.len();
+            let hash = tuple_hash(shape, &ids[start..start + len]);
+            match tuple_starts.entry(
+                hash,
+                |&(cand_shape, cand_start)| {
+                    cand_shape == shape
+                        && ids[cand_start as usize..cand_start as usize + len]
+                            == ids[start..start + len]
+                },
+                |&(ex_shape, ex_start)| {
+                    let ex_len = lists[ex_shape as usize].1.len();
+                    tuple_hash(
+                        ex_shape,
+                        &ids[ex_start as usize..ex_start as usize + ex_len],
+                    )
+                },
+            ) {
+                hashbrown::hash_table::Entry::Occupied(slot) => {
+                    let existing = slot.get().1 as usize;
+                    ids.truncate(start);
+                    existing
+                }
+                hashbrown::hash_table::Entry::Vacant(slot) => {
+                    slot.insert((shape, start as u32));
+                    start
+                }
+            }
+        } else {
+            start
+        };
+        leaves.push((shape, chosen_start as u32));
+        last_by_shape[shape as usize] = Some((rec_bytes, rec_ends, chosen_start));
     }
     if pool.len() > u32::MAX as usize {
         return None;
     }
     pool.shrink_to_fit();
+    ids.shrink_to_fit();
     let mut key_index = vec![0u16; (keys.len() * 2).next_power_of_two().max(2)].into_boxed_slice();
     for (k, key) in keys.iter().enumerate() {
         let mut at = key_slot(key, key_index.len());
@@ -1508,8 +1576,11 @@ mod tests {
             assert_eq!(got.keys, want.keys);
             assert_eq!(got.pool, want.pool);
             assert_eq!(got.starts, want.starts);
-            assert_eq!(got.leaves, want.leaves);
-            assert_eq!(got.ids, want.ids);
+            assert_eq!(got.leaves.len(), want.leaves.len());
+            assert!(got.ids.len() <= want.ids.len());
+            for i in 0..got.leaves.len() as u32 {
+                assert_eq!(got.leaf(i), want.leaf(i));
+            }
         }
     }
 }

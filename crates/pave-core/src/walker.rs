@@ -2792,8 +2792,8 @@ impl TextGeometry {
         entry: TextGeometryLeaf,
     ) -> crate::content_model::Runs<crate::models::Bounds> {
         let items = self.glyph_rects[entry.glyph_start as usize..entry.glyph_end as usize].to_vec();
-        let ends = self.glyph_ends[entry.run_start as usize..entry.run_end as usize].to_vec();
-        crate::content_model::Runs::from_parts(items, ends)
+        let ends = &self.glyph_ends[entry.run_start as usize..entry.run_end as usize];
+        crate::content_model::Runs::from_slice(items, ends)
     }
 
     #[inline]

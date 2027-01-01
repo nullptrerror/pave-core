@@ -9,6 +9,7 @@ use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, Mark, PageContent};
 use crate::fasthash::FastMap;
 use crate::models::{quoted, Bounds, Occurrence};
+use crate::packed::PageKeySlots;
 use crate::rules::artifacted::text;
 use crate::rules::fonts::invisible;
 use crate::rules::readable::is_shown;
@@ -73,22 +74,39 @@ fn is_near_white(rgb: [f64; 3]) -> bool {
     rgb[0] >= 0.96 && rgb[1] >= 0.96 && rgb[2] >= 0.96
 }
 
+const S_STROKE_ALPHA: usize = 0;
+const S_STROKE_COLOR: usize = 1;
+const S_FILL_ALPHA: usize = 2;
+const S_FILL_COLOR: usize = 3;
+const S_CLIP_BOUNDS: usize = 4;
+const S_SUBPATHS: usize = 5;
+const S_STROKE_SUBPATHS: usize = 6;
+const PATH_KEYS: &[&str] = &[
+    "strokeAlpha",
+    "strokeColor",
+    "fillAlpha",
+    "fillColor",
+    "clipBounds",
+    "subpaths",
+    "strokeSubpaths",
+];
+
 /// Whether `leaf` paints a visible (non-transparent, non-clip-only) stroke or fill.
-fn path_is_visible(leaf: &Leaf) -> Option<[f64; 3]> {
+fn path_is_visible(leaf: &Leaf, slots: &mut PageKeySlots) -> Option<[f64; 3]> {
     let op = leaf.operator.as_deref().unwrap_or("");
     let strokes = matches!(op, "S" | "s" | "B" | "B*" | "b" | "b*");
     let fills = matches!(op, "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
     if !strokes && !fills {
         return None;
     }
-    if strokes && leaf.raw.get_f64("strokeAlpha").unwrap_or(1.0) > 0.1 {
-        if let Some(rgb) = leaf.raw.get_rgb("strokeColor") {
+    if strokes && slots.get_f64(&leaf.raw, S_STROKE_ALPHA).unwrap_or(1.0) > 0.1 {
+        if let Some(rgb) = slots.get_rgb(&leaf.raw, S_STROKE_COLOR) {
             return Some(rgb);
         }
         return Some([0.0, 0.0, 0.0]);
     }
-    if fills && leaf.raw.get_f64("fillAlpha").unwrap_or(1.0) > 0.1 {
-        if let Some(rgb) = leaf.raw.get_rgb("fillColor") {
+    if fills && slots.get_f64(&leaf.raw, S_FILL_ALPHA).unwrap_or(1.0) > 0.1 {
+        if let Some(rgb) = slots.get_rgb(&leaf.raw, S_FILL_COLOR) {
             return Some(rgb);
         }
         return Some([0.0, 0.0, 0.0]);
@@ -107,16 +125,23 @@ struct StrikeSegment {
 fn collect_strike_segments(page: &PageContent) -> Vec<StrikeSegment> {
     let mut out = Vec::new();
     let page_box = page.crop_box.or(page.media_box).map(Bounds::in_order);
+    let mut slots = PageKeySlots::new(PATH_KEYS);
     for (leaf_idx, leaf) in page.leaves.iter().enumerate() {
         if leaf.kind != LeafKind::Path || !is_shown(leaf) || leaf.points > 0 {
             continue;
         }
-        let Some(rgb) = path_is_visible(leaf) else {
+        let leaf_union = leaf.union();
+        if let Some(u) = leaf_union {
+            let u = u.in_order();
+            if u.width() < MIN_STRIKE_WIDTH {
+                continue;
+            }
+        }
+        let Some(rgb) = path_is_visible(leaf, &mut slots) else {
             continue;
         };
-        let clip = leaf
-            .raw
-            .get_rect("clipBounds")
+        let clip = slots
+            .get_rect(&leaf.raw, S_CLIP_BOUNDS)
             .map(|r| Bounds::new(r[0], r[1], r[2], r[3]).in_order());
         let push_if_strike = |raw_b: Bounds, out: &mut Vec<StrikeSegment>| {
             let mut b = raw_b.in_order();
@@ -149,8 +174,11 @@ fn collect_strike_segments(page: &PageContent) -> Vec<StrikeSegment> {
 
         let before = out.len();
         let mut had_subpaths = false;
-        for key in ["subpaths", "strokeSubpaths"] {
-            let Some(paths) = leaf.raw.view(key).and_then(|v| v.packed_subpaths()) else {
+        for slot in [S_SUBPATHS, S_STROKE_SUBPATHS] {
+            let Some(paths) = slots
+                .encoded(&leaf.raw, slot)
+                .and_then(|b| crate::leafcode::View::new(b).packed_subpaths())
+            else {
                 continue;
             };
             had_subpaths = true;
@@ -172,7 +200,7 @@ fn collect_strike_segments(page: &PageContent) -> Vec<StrikeSegment> {
             }
         }
         if !had_subpaths && out.len() == before {
-            if let Some(area) = leaf.union() {
+            if let Some(area) = leaf_union {
                 push_if_strike(area, &mut out);
             }
         }
@@ -322,6 +350,7 @@ pub fn check_struck_text<'a>(
             }
         };
 
+        let mut fill_slots = PageKeySlots::new(&["fillColor"]);
         for (leaf_idx, leaf) in page.leaves[..max_strike_leaf].iter().enumerate() {
             if leaf.kind != LeafKind::Text
                 || leaf.artifact
@@ -369,7 +398,7 @@ pub fn check_struck_text<'a>(
                     continue;
                 }
                 let is_white = *text_white.get_or_insert_with(|| {
-                    leaf.raw.get_rgb("fillColor").is_some_and(is_near_white)
+                    fill_slots.get_rgb(&leaf.raw, 0).is_some_and(is_near_white)
                 });
 
                 let (Some(g_list), Some(c_list)) =
