@@ -25,6 +25,7 @@ use lopdf::{Dictionary, Document, Object};
 use std::collections::BTreeMap;
 
 const WCAG: &[&str] = &["wcag"];
+const QUALITY: &[&str] = &["quality"];
 
 /// The contrast between a link and the text around it that is enough to tell them apart
 /// (WCAG technique G183).
@@ -53,6 +54,8 @@ struct Link<'d> {
     element: Option<usize>,
     /// Whether it is an entry of a table of contents.
     is_entry: bool,
+    /// Nearest enclosing `L` element when this link sits inside a list item (`LI`).
+    list: Option<usize>,
 }
 
 /// Check the colour and clickable areas of text links using the same annotations.
@@ -92,6 +95,23 @@ pub fn check_link_colors(
                         WCAG,
                         place.about(format!(
                             "Contrast ratio {ratio:.2}:1 to the text around it (minimum {LEAST_RATIO:.1}:1): {}",
+                            quoted(&text)
+                        )),
+                    );
+                }
+                Verdict::UnstyledInList { text } => {
+                    let place = Occurrence::at(Some(page.page_number), Some(link.rect));
+                    let place = match link.element {
+                        Some(element) => place.in_element(element),
+                        None => place,
+                    };
+                    collector.add_issue(
+                        "link-color/unstyled",
+                        "Link has no visual cue distinguishing it from surrounding text",
+                        "warning",
+                        QUALITY,
+                        place.about(format!(
+                            "No colour, underline, border or style distinguishes {} from plain text, unlike other links in the same list",
                             quoted(&text)
                         )),
                     );
@@ -296,13 +316,31 @@ fn links_of<'d>(
             around.any(|e| matches!(model.elements[e].mapped.as_str(), "TOC" | "TOCI" | "Index"))
         });
         let action = get_dict_entry(doc, link, b"A").and_then(|action| get_dict(doc, action));
+        let address = action.and_then(|action| get_dict_entry(doc, action, b"URI"));
+        let list = if is_entry || address.is_none() {
+            None
+        } else {
+            element.and_then(|element| {
+                let mut in_li = false;
+                for ancestor in model.ancestors(element) {
+                    match model.elements[ancestor].mapped.as_str() {
+                        "LI" => in_li = true,
+                        "L" => return in_li.then_some(ancestor),
+                        "Table" | "TOC" | "TOCI" | "Index" => return None,
+                        _ => {}
+                    }
+                }
+                None
+            })
+        };
         Link {
             areas: areas(doc, link, rect),
             rect,
             has_border: has_border(doc, link),
-            address: action.and_then(|action| get_dict_entry(doc, action, b"URI")),
+            address,
             element,
             is_entry,
+            list,
         }
     });
     let links: Vec<Link<'d>> = links.collect();
@@ -404,6 +442,20 @@ enum Verdict {
         ratio: f64,
         text: String,
     },
+    UnstyledInList {
+        text: String,
+    },
+}
+
+/// Visual summary of a link inside an `<L>` list for sibling consistency checks.
+struct ListLinkSummary {
+    number: usize,
+    look: Look,
+    color: [f64; 3],
+    has_cue_shape: bool,
+    matches_neighbor: bool,
+    is_addr: bool,
+    text: String,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -677,8 +729,59 @@ impl<'a> PageLinks<'a> {
 
     fn judge(mut self) -> Vec<Verdict> {
         let count = self.links.len();
-        let verdict = |number| self.judge_link(number).unwrap_or(Verdict::None);
-        (0..count).map(verdict).collect()
+        let mut by_list: FastMap<usize, Vec<usize>> = FastMap::default();
+        for (i, link) in self.links.iter().enumerate() {
+            if let Some(list) = link.list {
+                by_list.entry(list).or_default().push(i);
+            }
+        }
+        let mut list_summaries: FastMap<usize, Vec<ListLinkSummary>> = FastMap::default();
+        let mut verdicts = Vec::with_capacity(count);
+        for number in 0..count {
+            let list = self.links[number].list.filter(|l| by_list[l].len() >= 3);
+            let (verdict, summary) = self.judge_link(number, list.is_some());
+            if let (Some(list), Some(summary)) = (list, summary) {
+                list_summaries.entry(list).or_default().push(summary);
+            }
+            verdicts.push(verdict.unwrap_or(Verdict::None));
+        }
+        for summaries in list_summaries.values() {
+            if summaries.len() < 3 {
+                continue;
+            }
+            for cand in summaries {
+                if !matches!(verdicts[cand.number], Verdict::None)
+                    || cand.has_cue_shape
+                    || cand.is_addr
+                    || !cand.matches_neighbor
+                {
+                    continue;
+                }
+                let mut styled = 0usize;
+                let mut plain = 0usize;
+                for other in summaries {
+                    if (other.look.points - cand.look.points).abs()
+                        > 0.10 * other.look.points.max(cand.look.points)
+                    {
+                        continue;
+                    }
+                    let is_styled = other.has_cue_shape
+                        || !is_same(other.color, cand.color)
+                        || !other.look.is_like(&cand.look);
+                    if is_styled {
+                        styled += 1;
+                    } else {
+                        plain += 1;
+                    }
+                }
+                if styled >= 2 && styled > plain {
+                    verdicts[cand.number] = Verdict::UnstyledInList {
+                        text: cand.text.clone(),
+                    };
+                }
+            }
+        }
+        verdicts
     }
 
     fn look(&mut self, leaf: usize) -> Look {
@@ -688,12 +791,18 @@ impl<'a> PageLinks<'a> {
             .clone()
     }
 
-    fn judge_link(&mut self, number: usize) -> Option<Verdict> {
+    fn judge_link(
+        &mut self,
+        number: usize,
+        need_summary: bool,
+    ) -> (Option<Verdict>, Option<ListLinkSummary>) {
         let link = &self.links[number];
         let inside = std::mem::take(&mut self.inside[number]);
-        let turns = inside.first()?.0;
+        let Some(&(turns, _)) = inside.first() else {
+            return (None, None);
+        };
         if link.is_entry || self.work > MOST_WORK || inside.iter().any(|(t, _)| *t != turns) {
-            return None;
+            return (None, None);
         }
         let mut inside: Vec<usize> = inside.into_iter().map(|(_, index)| index).collect();
         // From the first line to the last.
@@ -711,8 +820,13 @@ impl<'a> PageLinks<'a> {
         }
 
         let mut color = None;
+        let mut first_look: Option<Look> = None;
         let mut text = String::new();
         let (mut nearest, mut has_sign) = (None, link.has_border);
+        let mut has_cue_shape = link.has_border;
+        let mut saw_neighbor = false;
+        let mut all_neighbors_match = true;
+        let mut same_color_prose = false;
         for line in &mut lines {
             let cells = &self.cells[turns];
             shell_sort_by(line, |a, b| {
@@ -737,45 +851,94 @@ impl<'a> PageLinks<'a> {
                     continue;
                 }
                 // The area of the link has other text too if there are several colours.
-                let own = self.look(next).color?;
+                let look = self.look(next);
+                let Some(own) = look.color else {
+                    return (None, None);
+                };
+                if first_look.is_none() {
+                    first_look = Some(look);
+                }
                 if !is_same(*color.get_or_insert(own), own) {
-                    return None;
+                    return (None, None);
                 }
             }
-            let near = self.near(turns, number as u32, line)?;
+            let Some(near) = self.near(turns, number as u32, line) else {
+                return (None, None);
+            };
+            let line_has_shape = if need_summary {
+                let s = self.has_shape(turns, line, &near);
+                has_cue_shape |= s;
+                for (side, end) in near.iter().zip([first, last]) {
+                    let own = self.look(self.cells[turns][end].leaf);
+                    for &leaf in &side.leaves {
+                        saw_neighbor = true;
+                        let other = self.look(leaf);
+                        match (own.color, other.color) {
+                            (Some(a), Some(b)) if is_same(a, b) && own.is_like(&other) => {}
+                            _ => all_neighbors_match = false,
+                        }
+                    }
+                }
+                Some(s)
+            } else {
+                None
+            };
             if !near.iter().any(|side| side.is_text) {
                 continue;
             }
             // The numbers of the pages in an entry of an index, such as `Links, 12, 15`.
             if near[0].is_after_comma && !near[1].is_text && is_number(&text[start..]) {
-                return None;
+                return (None, None);
             }
             for (side, end) in near.iter().zip([first, last]) {
                 let own = self.look(self.cells[turns][end].leaf);
                 for &leaf in &side.leaves {
                     let other = self.look(leaf);
                     let (Some(a), Some(b)) = (own.color, other.color) else {
-                        return None;
+                        return (None, None);
                     };
                     if is_same(a, b) {
-                        return None;
+                        same_color_prose = true;
+                        break;
                     }
                     let ratio = wcag_contrast_ratio(a, b);
                     nearest = Some(nearest.map_or(ratio, |nearest: f64| nearest.max(ratio)));
                     has_sign |= !own.is_like(&other);
                 }
             }
-            has_sign = has_sign || self.has_shape(turns, line, &near);
+            if !same_color_prose {
+                has_sign = has_sign
+                    || line_has_shape.unwrap_or_else(|| self.has_shape(turns, line, &near));
+            }
         }
-        let ratio = nearest?;
+        let summary = if need_summary {
+            first_look.zip(color).map(|(look, color)| ListLinkSummary {
+                number,
+                look,
+                color,
+                has_cue_shape,
+                matches_neighbor: saw_neighbor && all_neighbors_match,
+                is_addr: is_address(&text, self.links[number].address),
+                text: text.clone(),
+            })
+        } else {
+            None
+        };
+        if same_color_prose {
+            return (None, summary);
+        }
+        let Some(ratio) = nearest else {
+            return (None, summary);
+        };
         let is_clear = has_sign
             || ratio + 1e-4 >= LEAST_RATIO
             || is_address(&text, self.links[number].address);
-        Some(if is_clear {
+        let verdict = if is_clear {
             Verdict::Clear
         } else {
             Verdict::OnlyColor { ratio, text }
-        })
+        };
+        (Some(verdict), summary)
     }
 
     /// Adds the text of a line to `text`.

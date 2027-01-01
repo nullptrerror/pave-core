@@ -447,3 +447,224 @@ pub fn elsewhere() -> Vec<u8> {
     annotate(&mut d, link, no_border(), "https://example.com/", area);
     d.finish()
 }
+
+/// Adds one list item (`LI` -> `Lbl` + `LBody` -> `Link`) inside `list` at baseline `y`.
+#[allow(clippy::too_many_arguments)]
+fn add_list_link(
+    d: &mut Doc,
+    list: ObjectId,
+    y: f32,
+    label: &str,
+    text: &str,
+    styled: bool,
+    entries: Dictionary,
+    uri: Option<&str>,
+) {
+    let step = SIZE * ADVANCE;
+    let link_x = LEFT + step * (label.len() as f32 + 1.0);
+    let right = link_x + step * text.len() as f32;
+    let li = d.elem(Some(list), "LI");
+    let lbl = d.elem(Some(li), "Lbl");
+    let body = d.elem(Some(li), "LBody");
+    let link = d.elem(Some(body), "Link");
+    let lbl_mcid = d.mcid(lbl, 0);
+    let link_mcid = d.mcid(link, 0);
+    let look = if styled { "0 0 0.7 rg" } else { "" };
+    let underline = if styled {
+        format!(
+            "/Artifact BMC q 0 0 0.7 RG 1 w {link_x} {} m {right} {} l S Q EMC\n",
+            y - 2.0,
+            y - 2.0
+        )
+    } else {
+        String::new()
+    };
+    let ops = format!(
+        "/Lbl <</MCID {lbl_mcid}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {LEFT} {y} Tm {} Tj ET Q EMC\n\
+         /Link <</MCID {link_mcid}>> BDC q BT /F1 {SIZE} Tf 1 0 0 1 {link_x} {y} Tm {look} {} Tj ET Q EMC\n\
+         {underline}",
+        pdf_str(label),
+        pdf_str(text),
+    );
+    d.draw(0, &ops);
+    let area = [link_x, y - 3.0, right, y + 10.0];
+    match uri {
+        Some(uri) => annotate(d, link, entries, uri, area),
+        None => {
+            let page_ref = d.pages[0];
+            let mut annot = dictionary! {
+                "Subtype" => "Link",
+                "A" => dictionary! { "S" => "GoTo", "D" => vec![page_ref.into(), name("Fit")] },
+                "Contents" => text_string("Jump to page start"),
+                "Rect" => rect(area),
+            };
+            annot.extend(&entries);
+            d.annot(0, annot, Some(link));
+        }
+    }
+}
+
+fn decimal_list(d: &mut Doc) -> ObjectId {
+    let list = d.elem(None, "L");
+    d.set(
+        list,
+        "A",
+        dictionary! { "O" => name("List"), "ListNumbering" => name("Decimal") },
+    );
+    list
+}
+
+/// An external URI link in a list with no colour, underline, border, or style cue while
+/// sibling URI links in the same list are styled blue and underlined.
+pub fn unstyled_in_list() -> Vec<u8> {
+    let mut d = basic();
+    let list = decimal_list(&mut d);
+    let items = [
+        ("1.", "Annual summary", true),
+        ("2.", "Budget overview", true),
+        ("3.", "Audit report", true),
+        ("4.", "Quarterly appendix", false),
+    ];
+    for (i, (lbl, text, styled)) in items.into_iter().enumerate() {
+        add_list_link(
+            &mut d,
+            list,
+            620.0 - 24.0 * i as f32,
+            lbl,
+            text,
+            styled,
+            no_border(),
+            Some("https://example.org/report"),
+        );
+    }
+    d.finish()
+}
+
+/// Valid look-alikes for `link-color/unstyled`: uniformly plain lists, internal GoTo
+/// cross-references beside styled URI links, plain URL text, and bordered links.
+pub fn unstyled_in_list_controls() -> Vec<u8> {
+    let mut d = basic();
+    // Control 1: every URI link in the list is uniformly plain (no styled sibling majority).
+    let list1 = decimal_list(&mut d);
+    for (i, (lbl, text)) in [
+        ("1.", "Overview notes"),
+        ("2.", "Reference table"),
+        ("3.", "Glossary terms"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        add_list_link(
+            &mut d,
+            list1,
+            620.0 - 20.0 * i as f32,
+            lbl,
+            text,
+            false,
+            no_border(),
+            Some("https://example.org/plain"),
+        );
+    }
+    // Control 2: styled URI siblings alongside a plain internal GoTo cross-reference.
+    let list2 = decimal_list(&mut d);
+    add_list_link(
+        &mut d,
+        list2,
+        540.0,
+        "1.",
+        "External standard",
+        true,
+        no_border(),
+        Some("https://example.org/std1"),
+    );
+    add_list_link(
+        &mut d,
+        list2,
+        520.0,
+        "2.",
+        "Related guidance",
+        true,
+        no_border(),
+        Some("https://example.org/std2"),
+    );
+    add_list_link(
+        &mut d,
+        list2,
+        500.0,
+        "3.",
+        "See Fig. 6.",
+        false,
+        no_border(),
+        None,
+    );
+    // Control 3: styled URI siblings alongside a plain literal URL address.
+    let list3 = decimal_list(&mut d);
+    add_list_link(
+        &mut d,
+        list3,
+        460.0,
+        "1.",
+        "Primary portal",
+        true,
+        no_border(),
+        Some("https://example.org/a"),
+    );
+    add_list_link(
+        &mut d,
+        list3,
+        440.0,
+        "2.",
+        "Archive portal",
+        true,
+        no_border(),
+        Some("https://example.org/b"),
+    );
+    add_list_link(
+        &mut d,
+        list3,
+        420.0,
+        "3.",
+        "https://example.org/docs",
+        false,
+        no_border(),
+        Some("https://example.org/docs"),
+    );
+    // Control 4: styled URI siblings alongside a plain text link carrying a visible /BS underline.
+    let list4 = decimal_list(&mut d);
+    add_list_link(
+        &mut d,
+        list4,
+        380.0,
+        "1.",
+        "First manual",
+        true,
+        no_border(),
+        Some("https://example.org/m1"),
+    );
+    add_list_link(
+        &mut d,
+        list4,
+        360.0,
+        "2.",
+        "Second manual",
+        true,
+        no_border(),
+        Some("https://example.org/m2"),
+    );
+    let bordered = dictionary! {
+        "Border" => vec![0.into(), 0.into(), 2.into()],
+        "BS" => dictionary! { "S" => name("U"), "W" => 2 },
+        "C" => numbers(&[0.0, 0.0, 0.7]),
+    };
+    add_list_link(
+        &mut d,
+        list4,
+        340.0,
+        "3.",
+        "Third manual",
+        false,
+        bordered,
+        Some("https://example.org/m3"),
+    );
+    d.finish()
+}

@@ -7490,6 +7490,23 @@ fn links_need_more_than_a_similar_colour() {
     }
 }
 
+#[test]
+fn unstyled_uri_links_in_styled_lists_are_flagged() {
+    let found = listed("link-color/unstyled", "link-color-unstyled");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["element"]["path"], "Document/L/LI[4]/LBody/Link");
+    let ctx = found[0]["context"].as_str().unwrap_or("");
+    assert!(ctx.contains("\"Quarterly appendix\""), "{ctx}");
+    for name in [
+        "link-color-unstyled-controls",
+        "link-color-elsewhere",
+        "link-color-signs",
+    ] {
+        let hits = listed("link-color/unstyled", name);
+        assert!(hits.is_empty(), "{name}: {hits:?}");
+    }
+}
+
 /// A visible local link with no destination needs review at the link on the page.
 #[test]
 fn missing_link_destinations_are_quality_warnings() {
