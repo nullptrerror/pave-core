@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **764**
+Total fixtures: **766**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -230,6 +230,8 @@ Total fixtures: **764**
 | `pdfs/doubled-detached-elements.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a blank paragraph whose /P names an element outside the tree, above 40 levels of elements that list the next one twice |
 | `pdfs/doubled-parent-tree.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a parent tree with 40 levels of nodes that list the next one twice, so that a trillion paths lead to the end |
 | `pdfs/doubled-type3-fonts.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Type 3 font whose resources name the font itself ten times |
+| `pdfs/drawn-checkbox-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for drawn check boxes: Figure with Alt, Span with ActualText, interactive Btn widget annotations, unchecked decorative square bullets, and boxed letters |
+| `pdfs/drawn-checkbox-no-alternative.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | inline check boxes drawn as shapes inside tagged text elements without form fields or text alternatives: diagonal X strokes, checkmark polyline, hollow cutout fill with inset mark, and vertically aligned sibling paragraphs |
 | `pdfs/field-outline-faint.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | form fields that can only be recognised by a light border, a light background or a light line (WCAG 2.2, 1.4.11) |
 | `pdfs/field-outline-lost.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | of three form fields, one on an image that cannot be decoded has no look of its own, one has a light border, and one has a background in a colour that cannot be read, which gives field-outline/not-checked (WCAG 2.2, 1.4.11) |
 | `pdfs/field-outline-other.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | form fields with a dark border, line or background, with a box, a dark area or a line from the page, with a text, that cannot be changed, a button, a check box that is on, and a field without a look |

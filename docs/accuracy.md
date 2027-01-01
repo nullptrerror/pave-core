@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**777 of 784 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**780 of 787 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -169,6 +169,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `decorative-text/fill-in` | 14 | 102 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `decorative-text/leaders` | 41 | 911 | 10 | 0 | 0 | 0 | 0 | 0 |
 | `decorative-text/rule` | 12 | 20 | 10 | 0 | 0 | 0 | 0 | 0 |
+| `drawn-checkbox/no-alternative` | 1 | 6 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `drawn-text/no-alternative` | 1 | 3 | 3 | 0 | 0 | 6 | 0 | 0 |
 | `field-name-quality/placeholder` | 10 | 21 | 11 | 0 | 0 | 1 | 0 | 0 |
 | `header-cells/contradictory-scope` | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |
@@ -303,14 +304,14 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 139 (96.5 %) | 0 | 5 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 98 (86.0 %) | 8 | 8 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 107 (93.0 %) | 2 | 6 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 123 (91.1 %) | 0 | 12 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 124 (91.9 %) | 0 | 11 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
 | A heading has no heading tag. | 123 | 106 | 10 | 7 |
-| A picture with a meaning has no text. | 25 | 17 | 0 | 8 |
+| A picture with a meaning has no text. | 25 | 18 | 0 | 7 |
 | Readers get other characters than the page shows, or none. | 19 | 16 | 0 | 3 |
 | A list has no list tags. | 7 | 5 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
@@ -362,9 +363,9 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 140 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 485 of 508 | 131 of 508 |
+| All pages: any finding | 486 of 508 | 131 of 508 |
 
-Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
+Only veraPDF names 1 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2)
 
 veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLITLab/massaccess/blob/54cdb25ae2be264f63b069742bd11965c10d4abc/html_output/2021-07-20_30.00/pdfs/Motion_to_Dismiss_CRA_JV.pdf), p. 1, so it names none of the 8 mistakes there.
 
@@ -374,7 +375,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | What is wrong | Mistakes | PAVE: a failure of PDF/UA | PAVE: any finding | veraPDF |
 | --- | --- | --- | --- | --- |
 | Lines, areas or page numbers have no tag and are not marked as artifacts. | 34 | 34 | 34 | 33 |
-| A picture with a meaning has no text. | 25 | 19 | 21 | 21 |
+| A picture with a meaning has no text. | 25 | 19 | 22 | 21 |
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 18 | 31 | 17 |
 | A decoration is tagged as content. | 17 | 11 | 17 | 11 |
 | Readers get other characters than the page shows, or none. | 19 | 7 | 16 | 7 |
@@ -435,7 +436,6 @@ This is the list for the next rules.
 | A heading has no heading tag. | 2 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The title. (148 713 443 727)<br>“APPEARANCES:”. (126 352 212 365) |
 | A heading has no heading tag. | 3 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
-| A picture with a meaning has no text. | 1 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The check boxes are only drawn, so nobody hears which one has a cross. (169 656 330 667) |
 | A picture with a meaning has no text. | 1 | [issue9972-2.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/issue9972-2.pdf), p. 1 | The two calendars are pictures, and their texts do not say what is in them. (11 22 485 175) |
 | A picture with a meaning has no text. | 1 | [GeoBase_NHNC1_Data_Model_UML_EN.pdf](https://github.com/py-pdf/pypdf/blob/4b6ca7cbc4ff90ddd5280053afe364cba9db25d9/resources/GeoBase_NHNC1_Data_Model_UML_EN.pdf), p. 11 | The diagram has no alternative text, only the words in it are read. (73 327 539 693) |
 | A picture with a meaning has no text. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | The plan has no alternative text. (90 248 1403 929) |
@@ -476,7 +476,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Warn when inline external URI links have no visual cue distinguishing them from adjacent plain text | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 777 of 777 | 7 of 70 | 139 of 144 | 328 of 364 |
+| 2027-01-01 | Warn when check boxes are drawn as shapes beside text without a form field or text alternative | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 780 of 780 | 7 of 70 | 139 of 144 | 329 of 364 |
+| 2027-01-01 | [Warn when inline external URI links have no visual cue distinguishing them from adjacent plain text](https://github.com/nullptrerror/pave-core/commit/65b5d50) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 777 of 777 | 7 of 70 | 139 of 144 | 328 of 364 |
 | 2027-01-01 | [Warn when PDFDocEncoding /Alt or /ActualText strings contain Windows-1252 bytes producing wrong characters](https://github.com/nullptrerror/pave-core/commit/59f544e) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 768 of 768 | 7 of 70 | 139 of 144 | 327 of 364 |
 | 2027-01-01 | [Warn when an external URI link in a list has no visual cue while sibling URI links in the same list are styled](https://github.com/nullptrerror/pave-core/commit/a6386bd) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 765 of 765 | 7 of 70 | 139 of 144 | 325 of 364 |
 | 2027-01-01 | [Detect centered all-caps section headings in uniform-weight documents without heading tags](https://github.com/nullptrerror/pave-core/commit/f957a61) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 763 of 763 | 7 of 70 | 139 of 144 | 325 of 364 |

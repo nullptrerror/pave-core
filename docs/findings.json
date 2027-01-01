@@ -330,6 +330,9 @@
     {"rule": "tagged-drawing", "title": "Drawing that is no figure", "why": "Lines and areas have no words. If they are a chart, nobody hears it, and if they are a decoration, they are in the way.", "references": ["Matterhorn 01-001","WCAG 2.2, 1.1.1 (A)"], "findings": [
       {"id":"tagged-drawing/no-figure","caption":"Lines or areas are tagged as content, but not as a Figure","example":"content-drawn-text-ok","statuses":["warning"],"standards":["quality"],"fix":"Mark them as an artifact, if they only decorate the page. If they show something, put them into a Figure with an `/Alt`."}
     ]},
+    {"rule": "drawn-checkbox", "title": "Check boxes drawn as shapes without text", "why": "A check box and its mark drawn as lines beside text are silent to screen readers, so people hear all options without knowing which one is selected.", "references": ["Matterhorn 13-001","WCAG 2.2, 1.1.1 (A)"], "findings": [
+      {"id":"drawn-checkbox/no-alternative","caption":"Check boxes are drawn as shapes beside text without a form field or text alternative","example":"drawn-checkbox-no-alternative","statuses":["warning"],"standards":["quality"],"fix":"Use interactive PDF check box form fields, or tag each drawn check box as a Figure (or Span) with `/Alt` or `/ActualText` stating whether it is checked or unchecked."}
+    ]},
     {"rule": "tagged-image", "title": "Picture inside of a text", "why": "The picture is part of a paragraph and has no text of its own, so a screen reader goes past it without a word.", "references": ["Matterhorn 13-001","WCAG 2.2, 1.1.1 (A)"], "findings": [
       {"id":"tagged-image/no-alternative","caption":"Image in the text is not in a Figure and has no alternative text","example":"contrast-background-lost","statuses":["warning"],"standards":["quality"],"fix":"Put the image into a Figure with an `/Alt`, or mark it as an artifact."}
     ]},

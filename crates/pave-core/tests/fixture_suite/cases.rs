@@ -8313,6 +8313,177 @@ fixtures! { place;
         d.para(None, 0, 404.0, "Background line");
         d.finish()
     };
+    "drawn-checkbox-no-alternative" => "inline check boxes drawn as shapes inside tagged text elements without form fields or text alternatives: diagonal X strokes, checkmark polyline, hollow cutout fill with inset mark, and vertically aligned sibling paragraphs", || {
+        let mut d = basic();
+        // 1. Same paragraph: stroked squares with diagonal X strokes inside one box.
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 72.0, 624.0, 12.0, "Gender:");
+        let m1 = d.mcid(p1, 0);
+        d.draw(0, &format!("/P <</MCID {m1}>> BDC q 0.8 w 0 G 140 624 10 10 re S Q EMC"));
+        d.text(p1, 0, 155.0, 624.0, 12.0, "Female");
+        let m2 = d.mcid(p1, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m2}>> BDC q 0.8 w 0 G 215 624 10 10 re S 215 624 m 225 634 l S 215 634 m 225 624 l S Q EMC"),
+        );
+        d.text(p1, 0, 230.0, 624.0, 12.0, "Male");
+
+        // 2. Same paragraph: stroked squares with a 3-point checkmark stroke.
+        let p2 = d.elem(None, "P");
+        let m3 = d.mcid(p2, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m3}>> BDC q 0.8 w 0 G 72 588 10 10 re S 74 593 m 76.5 590 l 81 596.5 l S Q EMC"),
+        );
+        d.text(p2, 0, 88.0, 588.0, 12.0, "Yes");
+        let m4 = d.mcid(p2, 0);
+        d.draw(0, &format!("/P <</MCID {m4}>> BDC q 0.8 w 0 G 126 588 10 10 re S Q EMC"));
+        d.text(p2, 0, 142.0, 588.0, 12.0, "No   Notify applicant?");
+
+        // 3. Same paragraph: hollow even-odd cutout squares with an inset filled check mark.
+        let p3 = d.elem(None, "P");
+        let m5 = d.mcid(p3, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m5}>> BDC q 0 g 72 552 10 10 re 73 553 8 8 re f* 74.5 554.5 5 5 re f Q EMC"),
+        );
+        d.text(p3, 0, 88.0, 552.0, 12.0, "Approved");
+        let m6 = d.mcid(p3, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m6}>> BDC q 0 g 168 552 10 10 re 169 553 8 8 re f* Q EMC"),
+        );
+        d.text(p3, 0, 184.0, 552.0, 12.0, "Denied");
+
+        // 4. Vertically aligned sibling paragraphs with 4-segment stroked check boxes.
+        let p4 = d.elem(None, "P");
+        let m7 = d.mcid(p4, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m7}>> BDC q 0.8 w 0 G 72 504 m 82 504 l S 72 514 m 82 514 l S 72 504 m 72 514 l S 82 504 m 82 514 l S 72 504 m 82 514 l S 72 514 m 82 504 l S Q EMC"),
+        );
+        d.text(p4, 0, 88.0, 504.0, 12.0, "Full-time");
+        let p5 = d.elem(None, "P");
+        let m8 = d.mcid(p5, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {m8}>> BDC q 0.8 w 0 G 72 482 m 82 482 l S 72 492 m 82 492 l S 72 482 m 72 492 l S 82 482 m 82 492 l S Q EMC"),
+        );
+        d.text(p5, 0, 88.0, 482.0, 12.0, "Part-time");
+        d.finish()
+    };
+    "drawn-checkbox-controls" => "valid look-alikes for drawn check boxes: Figure with Alt, Span with ActualText, interactive Btn widget annotations, unchecked decorative square bullets, and boxed letters", || {
+        let mut d = basic();
+        // 1. Drawn check boxes properly tagged as Figures with /Alt and /BBox.
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 72.0, 624.0, 12.0, "Status:");
+        let fig1 = d.elem(Some(p1), "Figure");
+        d.set(fig1, "Alt", text_string("Checked"));
+        d.set(
+            fig1,
+            "A",
+            dictionary! { "O" => "Layout", "Placement" => "Inline", "BBox" => rect([130.0, 624.0, 140.0, 634.0]) },
+        );
+        let fm1 = d.mcid(fig1, 0);
+        d.draw(
+            0,
+            &format!("/Figure <</MCID {fm1}>> BDC q 0.8 w 0 G 130 624 10 10 re S 130 624 m 140 634 l S 130 634 m 140 624 l S Q EMC"),
+        );
+        d.text(p1, 0, 146.0, 624.0, 12.0, "Active");
+        let fig2 = d.elem(Some(p1), "Figure");
+        d.set(fig2, "Alt", text_string("Unchecked"));
+        d.set(
+            fig2,
+            "A",
+            dictionary! { "O" => "Layout", "Placement" => "Inline", "BBox" => rect([204.0, 624.0, 214.0, 634.0]) },
+        );
+        let fm2 = d.mcid(fig2, 0);
+        d.draw(0, &format!("/Figure <</MCID {fm2}>> BDC q 0.8 w 0 G 204 624 10 10 re S Q EMC"));
+        d.text(p1, 0, 220.0, 624.0, 12.0, "Inactive");
+
+        // 2. Drawn check boxes inside Span elements carrying /ActualText.
+        let p2 = d.elem(None, "P");
+        let sp1 = d.elem(Some(p2), "Span");
+        d.set(sp1, "ActualText", text_string("Checked: "));
+        let sm1 = d.mcid(sp1, 0);
+        d.draw(
+            0,
+            &format!("/Span <</MCID {sm1}>> BDC q 0.8 w 0 G 72 588 10 10 re S 72 588 m 82 598 l S 72 598 m 82 588 l S Q EMC"),
+        );
+        d.text(p2, 0, 88.0, 588.0, 12.0, "Yes");
+        let sp2 = d.elem(Some(p2), "Span");
+        d.set(sp2, "ActualText", text_string("Unchecked: "));
+        let sm2 = d.mcid(sp2, 0);
+        d.draw(0, &format!("/Span <</MCID {sm2}>> BDC q 0.8 w 0 G 126 588 10 10 re S Q EMC"));
+        d.text(p2, 0, 142.0, 588.0, 12.0, "No");
+
+        // 3. Stroked boxes backed by interactive /Btn Widget form fields.
+        let p3 = d.elem(None, "P");
+        let wm1 = d.mcid(p3, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {wm1}>> BDC q 0.8 w 0 G 72 552 10 10 re S 72 552 m 82 562 l S 72 562 m 82 552 l S Q EMC"),
+        );
+        let form1 = d.elem(Some(p3), "Form");
+        let ap1 = d.d.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 10.0, 10.0]) },
+            b"q 0.8 w 0 G 0 0 10 10 re S 0 0 m 10 10 l S 0 10 m 10 0 l S Q".to_vec(),
+        ));
+        let w1 = d.annot(
+            0,
+            dictionary! {
+                "Subtype" => "Widget", "FT" => "Btn", "T" => text_string("opt_a"),
+                "TU" => text_string("Option A"), "F" => 4,
+                "Rect" => rect([72.0, 552.0, 82.0, 562.0]),
+                "AP" => dictionary! { "N" => dictionary! { "Yes" => ap1 } },
+                "AS" => "Yes", "V" => "Yes",
+            },
+            Some(form1),
+        );
+        d.fields.push(w1.into());
+        d.text(p3, 0, 88.0, 552.0, 12.0, "Option A");
+        let wm2 = d.mcid(p3, 0);
+        d.draw(0, &format!("/P <</MCID {wm2}>> BDC q 0.8 w 0 G 168 552 10 10 re S Q EMC"));
+        let form2 = d.elem(Some(p3), "Form");
+        let ap2 = d.d.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => rect([0.0, 0.0, 10.0, 10.0]) },
+            b"q 0.8 w 0 G 0 0 10 10 re S Q".to_vec(),
+        ));
+        let w2 = d.annot(
+            0,
+            dictionary! {
+                "Subtype" => "Widget", "FT" => "Btn", "T" => text_string("opt_b"),
+                "TU" => text_string("Option B"), "F" => 4,
+                "Rect" => rect([168.0, 552.0, 178.0, 562.0]),
+                "AP" => dictionary! { "N" => dictionary! { "Off" => ap2 } },
+                "AS" => "Off", "V" => "Off",
+            },
+            Some(form2),
+        );
+        d.fields.push(w2.into());
+        d.text(p3, 0, 184.0, 552.0, 12.0, "Option B");
+
+        // 4. All-unchecked hollow squares (decorative square markers without state contrast).
+        let p4 = d.elem(None, "P");
+        let um1 = d.mcid(p4, 0);
+        d.draw(0, &format!("/P <</MCID {um1}>> BDC q 0.8 w 0 G 72 516 10 10 re S Q EMC"));
+        d.text(p4, 0, 88.0, 516.0, 12.0, "Item one");
+        let um2 = d.mcid(p4, 0);
+        d.draw(0, &format!("/P <</MCID {um2}>> BDC q 0.8 w 0 G 168 516 10 10 re S Q EMC"));
+        d.text(p4, 0, 184.0, 516.0, 12.0, "Item two");
+
+        // 5. Boxed text letters/numerals (real text inside squares, not silent drawings).
+        let p5 = d.elem(None, "P");
+        let bm1 = d.mcid(p5, 0);
+        d.draw(0, &format!("/P <</MCID {bm1}>> BDC q 0.8 w 0 G 72 480 12 12 re S 72 480 m 84 492 l S Q EMC"));
+        d.text(p5, 0, 74.5, 482.0, 9.0, "X");
+        d.text(p5, 0, 90.0, 480.0, 12.0, "Code A");
+        let bm2 = d.mcid(p5, 0);
+        d.draw(0, &format!("/P <</MCID {bm2}>> BDC q 0.8 w 0 G 168 480 12 12 re S Q EMC"));
+        d.text(p5, 0, 171.0, 482.0, 9.0, "1");
+        d.text(p5, 0, 186.0, 480.0, 12.0, "Code B");
+        d.finish()
+    };
     "contrast-picture-formats" => "texts on pictures as JPEG 2000 (lossless and lossy), CCITT fax (group 4, and group 3 with lines in one and in two dimensions) and JBIG2 (arithmetic and MMR coding)", pictures::texts_on_pictures;
     "place-table-two-pages" => "a table without header cells whose rows are at the bottom of a page and at the top of the next", places::table_on_two_pages;
     "place-line-art" => "50 boxes on a page that are neither tagged nor artifacts, one of them a line, and 1,100 on the next page", || places::untagged_boxes(50, 1_100);

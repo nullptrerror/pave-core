@@ -2762,8 +2762,32 @@ impl PageBuilder {
                                     (r, inv_w, inv_h, TextGrid::Fine(grid))
                                 }
                             });
+                            // Keep compact subpath geometry for small tagged paths (e.g. inline
+                            // drawn check boxes and their interior marks) on non-CAD pages so
+                            // downstream structural checks can inspect their exact outlines even
+                            // when they sit beside text rather than overlapping a text glyph box.
+                            let is_small_tagged_path = |l: &Leaf| {
+                                l.kind == LeafKind::Path
+                                    && !l.artifact
+                                    && l.shown
+                                    && l.points <= 16
+                                    && l.marks.iter().any(|m| m.mcid.is_some())
+                                    && l.rects.first().copied().flatten().is_some_and(|b| {
+                                        let b = b.in_order();
+                                        b.width() <= 24.0 && b.height() <= 24.0
+                                    })
+                            };
+                            let keep_small_tagged = leaves
+                                .iter()
+                                .filter(|l| is_small_tagged_path(l))
+                                .take(513)
+                                .count()
+                                <= 512;
                             for (leaf_idx, l) in leaves.iter().enumerate() {
                                 if !matches!(l.kind, LeafKind::Path | LeafKind::Image) {
+                                    continue;
+                                }
+                                if keep_small_tagged && is_small_tagged_path(l) {
                                     continue;
                                 }
                                 let drop_it = match (last_visible_text, &text_grid) {

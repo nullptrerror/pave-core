@@ -161,6 +161,7 @@
     "bookmark-destination/missing": 1,
     "change-on-input/unexpected": 1,
     "document-language/malformed": 1,
+    "drawn-checkbox/no-alternative": 1,
     "drawn-text/no-alternative": 1,
     "embedded-file-name/missing": 1,
     "encryption-access/blocked": 1,
