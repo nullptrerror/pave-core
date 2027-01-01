@@ -2597,9 +2597,11 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
         None => crate::packed::restore(painted.leaves.into_records(), raws.iter_mut()),
     }
     let bounds = |b: [f64; 4]| Bounds::new(b[0], b[1], b[2], b[3]);
+    let mut geom_cursor = 0usize;
     let typed_leaves: Vec<Leaf> = raws
         .into_iter()
-        .map(|raw| {
+        .enumerate()
+        .map(|(leaf_idx, raw)| {
             let kind = match raw.get_str("kind") {
                 Some("text") => LeafKind::Text,
                 Some("path") => LeafKind::Path,
@@ -2608,10 +2610,11 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
                 _ => LeafKind::Form,
             };
             let rects = if kind == LeafKind::Text {
-                let runs = raw.decode_transient("textRuns");
-                let runs = runs.as_ref().and_then(Value::as_array);
-                let runs = runs.into_iter().flatten().map(|r| rect_arr(r).map(bounds));
-                crate::content_model::Rects::Many(runs.collect())
+                painted
+                    .text_geometry
+                    .next_for_leaf(leaf_idx, &mut geom_cursor)
+                    .map(|entry| painted.text_geometry.rects_of(entry))
+                    .unwrap_or(crate::content_model::Rects::Empty)
             } else {
                 crate::content_model::Rects::one(raw.get_rect("bounds").map(bounds))
             };
