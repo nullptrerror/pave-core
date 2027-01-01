@@ -116,23 +116,99 @@ impl Scanner {
         let page_ids: Vec<_> = ctx.pages.values().copied().collect();
         phase("load");
 
-        let failing = content_model::lone_cr_streams(&doc, bytes);
-        phase("stream_scan");
+        #[cfg(not(target_arch = "wasm32"))]
+        let (content, mut model, precomputed_files) = {
+            let cores = std::thread::available_parallelism().map_or(1, usize::from);
+            let overlap_tree = cores >= 2
+                && ctx.struct_tree_root.is_some()
+                && (page_ids.len() >= 2 || doc.objects.len() >= 512);
+            let overlap_files = cores >= 3 && doc.objects.len() >= 1_024;
+            if overlap_tree || overlap_files {
+                let real_parser = lopdf::real_parser();
+                let wants_locations = hooks.wants_locations();
+                std::thread::scope(|scope| {
+                    let tree_handle = overlap_tree.then(|| {
+                        scope.spawn(|| {
+                            lopdf::set_real_parser(real_parser);
+                            StructureModel::build_tree(
+                                &doc,
+                                ctx.struct_tree_root,
+                                ctx.role_map.clone(),
+                                &ctx.pages,
+                                hooks,
+                            )
+                        })
+                    });
+                    let files_handle = overlap_files.then(|| {
+                        scope.spawn(|| {
+                            lopdf::set_real_parser(real_parser);
+                            let mut c = IssueCollector::with_locations(wants_locations);
+                            check_file_specifications(&doc, ctx.catalog, &mut c);
+                            c
+                        })
+                    });
+                    let failing = content_model::lone_cr_streams(&doc, bytes);
+                    phase("stream_scan");
 
-        let content = content_model::load_with_hooks(&doc, &page_ids, &failing, hooks);
-        phase("content_walk");
+                    let content = content_model::load_with_hooks(&doc, &page_ids, &failing, hooks);
+                    phase("content_walk");
 
-        let model = StructureModel::new_with_hooks(
-            &doc,
-            ctx.struct_tree_root,
-            ctx.role_map.clone(),
-            &ctx.pages,
-            &content,
-            hooks,
-        );
+                    let model = match tree_handle {
+                        Some(h) => h.join().expect("the structure tree build panicked"),
+                        None => StructureModel::build_tree(
+                            &doc,
+                            ctx.struct_tree_root,
+                            ctx.role_map.clone(),
+                            &ctx.pages,
+                            hooks,
+                        ),
+                    };
+                    let precomputed_files =
+                        files_handle.map(|h| h.join().expect("the check of the files panicked"));
+                    (content, model, precomputed_files)
+                })
+            } else {
+                let failing = content_model::lone_cr_streams(&doc, bytes);
+                phase("stream_scan");
+
+                let content = content_model::load_with_hooks(&doc, &page_ids, &failing, hooks);
+                phase("content_walk");
+
+                let model = StructureModel::build_tree(
+                    &doc,
+                    ctx.struct_tree_root,
+                    ctx.role_map.clone(),
+                    &ctx.pages,
+                    hooks,
+                );
+                (content, model, None)
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
+        let (content, mut model, precomputed_files): (
+            Vec<content_model::PageContent>,
+            StructureModel<'_>,
+            Option<IssueCollector>,
+        ) = {
+            let failing = content_model::lone_cr_streams(&doc, bytes);
+            phase("stream_scan");
+
+            let content = content_model::load_with_hooks(&doc, &page_ids, &failing, hooks);
+            phase("content_walk");
+
+            let model = StructureModel::build_tree(
+                &doc,
+                ctx.struct_tree_root,
+                ctx.role_map.clone(),
+                &ctx.pages,
+                hooks,
+            );
+            (content, model, None)
+        };
+        model.locate(&content);
         phase("structure_model");
 
-        let mut collector = Self::run_checks(&ctx, &model, &content, hooks);
+        let mut collector = Self::run_checks(&ctx, &model, &content, hooks, precomputed_files);
         phase("run_checks");
 
         if collector.lists_locations() {
@@ -178,6 +254,7 @@ impl Scanner {
         model: &StructureModel,
         content: &[content_model::PageContent],
         hooks: &dyn ScanHooks,
+        mut precomputed_files: Option<IssueCollector>,
     ) -> IssueCollector {
         #[cfg(not(target_arch = "wasm32"))]
         macro_rules! run {
@@ -246,12 +323,20 @@ impl Scanner {
             run!(c, check_figure_backgrounds(model, content));
             run!(c, check_list_numbering(model, content, ctx.part));
         };
-        let elements_a_texts =
+        let elements_a_texts_lists =
             |readable: &Readable, texts: &crate::rules::texts::Texts, c: &mut IssueCollector| {
                 run!(c, check_contents_tagging(texts));
                 run!(c, check_table_tagging(model, content, texts));
                 run!(c, check_list_tagging(model, content, readable, texts));
+            };
+        let elements_a_texts_headings =
+            |texts: &crate::rules::texts::Texts, c: &mut IssueCollector| {
                 run!(c, check_heading_text(ctx, model, content, texts));
+            };
+        let elements_a_texts =
+            |readable: &Readable, texts: &crate::rules::texts::Texts, c: &mut IssueCollector| {
+                elements_a_texts_lists(readable, texts, c);
+                elements_a_texts_headings(texts, c);
             };
         let elements_a_rest = |readable: &Readable, c: &mut IssueCollector| {
             run!(c, check_type_names(model, content, ctx.part));
@@ -359,6 +444,7 @@ impl Scanner {
                 lopdf::set_real_parser(real_parser);
                 collected(check)
             };
+            let pre_files = precomputed_files.take();
             let sections = std::thread::scope(|scope| {
                 let texts_handle = scope.spawn(|| {
                     lopdf::set_real_parser(real_parser);
@@ -366,7 +452,8 @@ impl Scanner {
                 });
                 let structure_and_io = scope.spawn(|| {
                     lopdf::set_real_parser(real_parser);
-                    (collected(&files), collected(&structure), collected(&rest))
+                    let col_files = pre_files.unwrap_or_else(|| collected(&files));
+                    (col_files, collected(&structure), collected(&rest))
                 });
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
@@ -377,7 +464,7 @@ impl Scanner {
                 let elem_tail_b = scope.spawn(|| beside(&elements_tail_b));
 
                 let readable = Readable::new(model, content);
-                let (col_a_tags, col_a_texts, col_a_rest, col_readable) =
+                let (col_a_tags, col_a_texts, col_a_headings, col_a_rest, col_readable) =
                     std::thread::scope(|inner| {
                         let readable_ref = &readable;
                         let non_texts = inner.spawn(|| {
@@ -394,11 +481,23 @@ impl Scanner {
                             (col_tags, col_rest, col_readable)
                         });
                         let texts = texts_handle.join().expect("the text blocks panicked");
-                        let mut col_texts = IssueCollector::with_locations(list);
-                        elements_a_texts(readable_ref, &texts, &mut col_texts);
+                        let (col_texts, col_headings) = std::thread::scope(|tscope| {
+                            let texts_ref = &texts;
+                            let headings_handle = tscope.spawn(|| {
+                                lopdf::set_real_parser(real_parser);
+                                let mut col_headings = IssueCollector::with_locations(list);
+                                elements_a_texts_headings(texts_ref, &mut col_headings);
+                                col_headings
+                            });
+                            let mut col_texts = IssueCollector::with_locations(list);
+                            elements_a_texts_lists(readable_ref, texts_ref, &mut col_texts);
+                            let col_headings =
+                                headings_handle.join().expect("the heading checks panicked");
+                            (col_texts, col_headings)
+                        });
                         let (col_tags, col_rest, col_readable) =
                             non_texts.join().expect("the tag checks panicked");
-                        (col_tags, col_texts, col_rest, col_readable)
+                        (col_tags, col_texts, col_headings, col_rest, col_readable)
                     });
 
                 let (col_files, col_structure, col_rest) = structure_and_io
@@ -419,6 +518,7 @@ impl Scanner {
                     col_fonts,
                     col_a_tags,
                     col_a_texts,
+                    col_a_headings,
                     col_a_rest,
                     col_b_hdr,
                     col_b_para,
@@ -444,10 +544,12 @@ impl Scanner {
                 lopdf::set_real_parser(real_parser);
                 collected(check)
             };
+            let pre_files = precomputed_files.take();
             let sections = std::thread::scope(|scope| {
                 let structure_and_io = scope.spawn(|| {
                     lopdf::set_real_parser(real_parser);
-                    (collected(&files), collected(&structure), collected(&rest))
+                    let col_files = pre_files.unwrap_or_else(|| collected(&files));
+                    (col_files, collected(&structure), collected(&rest))
                 });
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
@@ -512,8 +614,9 @@ impl Scanner {
                 lopdf::set_real_parser(real_parser);
                 collected(check)
             };
+            let pre_files = precomputed_files.take();
             let sections = std::thread::scope(|scope| {
-                let files = scope.spawn(|| beside(&files));
+                let files_handle = pre_files.is_none().then(|| scope.spawn(|| beside(&files)));
                 let fonts = scope.spawn(|| beside(&fonts));
                 let contrast = scope.spawn(|| beside(&contrast));
                 let (structure, elements, rest) = (
@@ -521,8 +624,13 @@ impl Scanner {
                     collected(&elements),
                     collected(&rest),
                 );
+                let col_files = match (pre_files, files_handle) {
+                    (Some(c), _) => c,
+                    (None, Some(h)) => h.join().expect("the check of the files panicked"),
+                    (None, None) => unreachable!(),
+                };
                 [
-                    files.join().expect("the check of the files panicked"),
+                    col_files,
                     structure,
                     fonts.join().expect("the check of the fonts panicked"),
                     elements,
@@ -534,7 +642,11 @@ impl Scanner {
                 collector.merge_from(section);
             }
         } else {
-            files(&mut collector);
+            if let Some(col_files) = precomputed_files.take() {
+                collector.merge_from(col_files);
+            } else {
+                files(&mut collector);
+            }
             structure(&mut collector);
             fonts(&mut collector);
             elements(&mut collector);

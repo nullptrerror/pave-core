@@ -345,30 +345,34 @@ impl<'a> Paragraph<'a> {
             })
         };
         let cur_has_cb = has_left_checkbox(b);
+        let prev = self.prev_sentence_line.take();
+        let need_match = self.checkbox_second.is_none()
+            && cur_has_cb
+            && prev.is_some_and(|(prev_page, prev_b, _)| {
+                prev_page == page
+                    && b.top <= prev_b.bottom + 2.0
+                    && prev_b.bottom - b.bottom <= 3.0 * h
+            })
+            && line.first.starts_sentence();
+        let need_prev = !cur_has_cb && line.may_end_sentence();
+        if !need_match && !need_prev {
+            return;
+        }
         let leaf = line.first.leaf;
         let cur_bold =
             is_bold_font(model.doc, leaf) || is_drawn_bold(leaf, effective_font_size_pt(leaf));
         let txt = line.text();
-        if self.checkbox_second.is_none() {
-            if let Some((prev_page, prev_b, prev_bold)) = self.prev_sentence_line.take() {
-                let is_below = prev_page == page
-                    && b.top <= prev_b.bottom + 2.0
-                    && prev_b.bottom - b.bottom <= 3.0 * h;
+        if need_match {
+            if let Some((_, prev_b, prev_bold)) = prev {
                 let outdented = prev_b.left - b.left >= 1.5 * h;
                 let weight_jump = !prev_bold && cur_bold;
-                if is_below
-                    && cur_has_cb
-                    && (outdented || weight_jump)
-                    && line.first.starts_sentence()
-                    && txt.chars().count() <= 60
-                    && !ends_sentence(&txt)
-                {
+                if (outdented || weight_jump) && txt.chars().count() <= 60 && !ends_sentence(&txt) {
                     self.checkbox_second = Some(line.clone());
                 }
             }
         }
         self.prev_sentence_line =
-            if !cur_has_cb && ends_sentence(&txt) && words(&txt).take(3).count() == 3 {
+            if need_prev && ends_sentence(&txt) && words(&txt).take(3).count() == 3 {
                 Some((page, b, cur_bold))
             } else {
                 None
@@ -1347,26 +1351,29 @@ pub fn check_paragraphs<'a>(
     check_table_cell_paragraphs(model, pages, collector);
 }
 
-/// Whether `index` lies inside a `Table` and not inside another skipped floating container
-/// (`Figure`, `Note`, `Form`, `Artifact`, etc.), so it was skipped by `each_sequence`.
-fn is_in_table_only(model: &StructureModel, index: usize) -> bool {
-    let mut found_table = false;
-    let mut cur = model.elements[index].parent;
-    let mut steps = 0usize;
-    while let Some(parent) = cur {
-        if steps >= model.elements.len() {
-            return false;
-        }
-        steps += 1;
-        let el = &model.elements[parent];
-        if el.mapped == "Table" {
-            found_table = true;
+/// Precomputes for each structure element whether it lies inside a `Table` and not inside another
+/// skipped floating container (`Figure`, `Note`, `Form`, `Artifact`, etc.), so it was skipped by
+/// `each_sequence`. Elements in `StructureModel` are in pre-order (every parent precedes its
+/// children), so one O(N) pass classifies the entire tree.
+fn table_only_mask(model: &StructureModel) -> Vec<bool> {
+    let n = model.elements.len();
+    // 0 = not in table, 1 = inside Table (no floating ancestor), 2 = blocked by floating ancestor.
+    let mut state = vec![0u8; n];
+    let mut result = vec![false; n];
+    for (i, el) in model.elements.iter().enumerate() {
+        let inherited = el.parent.map_or(0u8, |p| state[p]);
+        result[i] = inherited == 1;
+        state[i] = if inherited == 2 {
+            2
+        } else if el.mapped == "Table" {
+            1
         } else if can_stand_anywhere(el) {
-            return false;
-        }
-        cur = el.parent;
+            2
+        } else {
+            inherited
+        };
     }
-    found_table
+    result
 }
 
 /// Checks `paragraph-text/split` and `paragraph-text/several` inside each table data cell (`TD`),
@@ -1379,13 +1386,14 @@ fn check_table_cell_paragraphs<'a>(
     if !model.elements.iter().any(|e| e.mapped == "TD") {
         return;
     }
+    let in_table_only = table_only_mask(model);
     let numbers: FastMap<u32, usize> = pages.iter().map(|page| page.page_number).zip(0..).collect();
     let mut seen_sequences: FastSet<*const usize> = Default::default();
     let mut seen_nodes: FastSet<usize> = Default::default();
     let mut stack: Vec<(usize, usize, usize)> = Vec::new();
 
     for (cell_idx, el) in model.elements.iter().enumerate() {
-        if el.mapped != "TD" || !is_in_table_only(model, cell_idx) {
+        if el.mapped != "TD" || !in_table_only[cell_idx] {
             continue;
         }
         seen_nodes.clear();

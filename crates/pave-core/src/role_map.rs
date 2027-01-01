@@ -5,7 +5,6 @@
 //! 14.7.3; ISO 32000-2, 14.7.4 and 14.8.6).
 
 use crate::pdf_utils::{get_array, get_dict, get_dict_entry, get_str};
-use crate::rules::document::STANDARD_TYPES;
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -86,7 +85,57 @@ const MAX_NAMESPACE_ENTRIES: usize = 100_000;
 const DEFAULT: usize = 0;
 
 pub(crate) fn is_standard(role: &str) -> bool {
-    STANDARD_TYPES.contains(&role)
+    matches!(
+        role,
+        "P" | "Span"
+            | "TD"
+            | "TR"
+            | "TH"
+            | "Table"
+            | "L"
+            | "LI"
+            | "Lbl"
+            | "LBody"
+            | "Div"
+            | "Sect"
+            | "Part"
+            | "Document"
+            | "Figure"
+            | "Link"
+            | "H"
+            | "H1"
+            | "H2"
+            | "H3"
+            | "H4"
+            | "H5"
+            | "H6"
+            | "NonStruct"
+            | "Art"
+            | "BlockQuote"
+            | "Caption"
+            | "TOC"
+            | "TOCI"
+            | "Index"
+            | "Private"
+            | "THead"
+            | "TBody"
+            | "TFoot"
+            | "Quote"
+            | "Note"
+            | "Reference"
+            | "BibEntry"
+            | "Code"
+            | "Annot"
+            | "Ruby"
+            | "RB"
+            | "RT"
+            | "RP"
+            | "Warichu"
+            | "WT"
+            | "WP"
+            | "Formula"
+            | "Form"
+    )
 }
 
 /// The level of a heading type past `H6`, which PDF 1.7 does not define: `H7`, `H8`, ...
@@ -270,14 +319,26 @@ impl RoleMap {
         element: &Dictionary,
         role: &'s str,
     ) -> Meaning<&'s str> {
-        if let (Some(places), Ok(Object::Reference(id))) = (&self.places, element.get(b"NS")) {
-            if !places.contains_key(id) {
-                let first = self.spaces.len();
-                self.load(doc, *id);
-                self.follow(first);
+        let space = if let Some(places) = &self.places {
+            if let Ok(Object::Reference(id)) = element.get(b"NS") {
+                if let Some(&space) = places.get(id) {
+                    space
+                } else {
+                    let first = self.spaces.len();
+                    self.load(doc, *id);
+                    self.follow(first);
+                    self.places
+                        .as_ref()
+                        .and_then(|p| p.get(id).copied())
+                        .unwrap_or(DEFAULT)
+                }
+            } else {
+                DEFAULT
             }
-        }
-        self.meaning(element, role)
+        } else {
+            DEFAULT
+        };
+        self.meaning_of_own(space, role)
     }
 
     /// The meaning of the type `role` of `element`. A namespace that [`RoleMap::enter`] has not met
@@ -290,19 +351,24 @@ impl RoleMap {
     /// which only counts for the elements that have this type themselves: a chain of mappings ends
     /// at the first standard type (ISO 32000-1, 14.7.3).
     fn meaning_of_own<'s>(&'s self, space: usize, role: &'s str) -> Meaning<&'s str> {
-        let own = self.spaces[space].ends.get(role);
-        match own.filter(|_| space == DEFAULT) {
-            Some(end) => end.borrowed(),
-            None => self.meaning_in(space, role),
+        let ends = &self.spaces[space].ends;
+        if space == DEFAULT && !ends.is_empty() {
+            if let Some(end) = ends.get(role) {
+                return end.borrowed();
+            }
         }
+        self.meaning_in(space, role)
     }
 
     fn space_of(&self, element: &Dictionary) -> usize {
-        let space = match (&self.places, element.get(b"NS")) {
-            (Some(places), Ok(Object::Reference(id))) => places.get(id).copied(),
-            _ => None,
-        };
-        space.unwrap_or(DEFAULT)
+        if let Some(places) = &self.places {
+            if let Ok(Object::Reference(id)) = element.get(b"NS") {
+                if let Some(&space) = places.get(id) {
+                    return space;
+                }
+            }
+        }
+        DEFAULT
     }
 
     fn meaning_in<'s>(&'s self, space: usize, role: &'s str) -> Meaning<&'s str> {
@@ -702,5 +768,15 @@ mod tests {
         let read = structure_type(&Object::Name(vec![b'A'; 100_000])).expect("a name");
         assert_eq!(read.len(), MAX_TYPE_BYTES);
         assert_eq!(structure_type(&Object::Null), None);
+    }
+
+    #[test]
+    fn is_standard_matches_standard_types_list() {
+        for &role in crate::rules::document::STANDARD_TYPES {
+            assert!(is_standard(role), "missing standard role {role}");
+        }
+        for other in ["", "H7", "Title", "Aside", "Custom", "p", "SPAN"] {
+            assert!(!is_standard(other), "unexpected standard role {other}");
+        }
     }
 }

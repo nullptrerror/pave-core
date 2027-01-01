@@ -2380,65 +2380,70 @@ impl PageBuilder {
                 leaves.truncate(kept);
                 leaf_rec_indices.truncate(kept);
                 let sequences = SequenceTable::build(&marked, &leaves[..own_leaves]);
-                let contents: Vec<ObjectId> = doc
-                    .get_object(pages[index])
-                    .ok()
-                    .and_then(|p| p.as_dict().ok())
-                    .and_then(|p| p.get_opt(b"Contents"))
-                    .map(|c| match c {
-                        lopdf::Object::Reference(id) => match doc.get_object(*id) {
-                            Ok(lopdf::Object::Array(items)) => {
-                                items.iter().filter_map(|i| i.as_reference().ok()).collect()
-                            }
-                            _ => vec![*id],
-                        },
-                        lopdf::Object::Array(items) => {
-                            items.iter().filter_map(|i| i.as_reference().ok()).collect()
-                        }
-                        _ => Vec::new(),
-                    })
-                    .unwrap_or_default();
-                let obj_id_pos: Vec<Option<usize>> = batch
-                    .key_lists()
-                    .iter()
-                    .map(|kl| kl.iter().rposition(|k| k.as_str() == "objectId"))
-                    .collect();
-                let painted = || {
-                    batch
-                        .iter()
-                        .take(appearances.start)
-                        .filter(|r| r.kept())
-                        .filter_map(|r| {
-                            let pos = obj_id_pos[r.key_list_id()]?;
-                            str_of(crate::leafcode::View::new(r.value_bytes(pos)))
-                        })
-                        .filter_map(|id| id.split_once(':'))
-                        .filter_map(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
-                };
                 let mut walker_failing: Option<HashMap<ObjectId, String>> = None;
-                if !syntax_defects.is_empty() {
-                    let mut merged = failing.clone();
-                    for (key, defect) in &syntax_defects {
-                        let id = if key.is_empty() {
-                            contents.first().copied()
-                        } else {
-                            key.split_once(':')
-                                .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
-                        };
-                        if let Some(id) = id {
-                            merged
-                                .entry(id)
-                                .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
-                        }
-                    }
-                    walker_failing = Some(merged);
-                }
-                let eff_failing = walker_failing.as_ref().unwrap_or(failing);
-                let streams: Vec<ObjectId> = if eff_failing.is_empty() {
+                let streams: Vec<ObjectId> = if syntax_defects.is_empty() && failing.is_empty() {
                     Vec::new()
                 } else {
-                    contents.iter().copied().chain(painted()).collect()
+                    let contents: Vec<ObjectId> = doc
+                        .get_object(pages[index])
+                        .ok()
+                        .and_then(|p| p.as_dict().ok())
+                        .and_then(|p| p.get_opt(b"Contents"))
+                        .map(|c| match c {
+                            lopdf::Object::Reference(id) => match doc.get_object(*id) {
+                                Ok(lopdf::Object::Array(items)) => {
+                                    items.iter().filter_map(|i| i.as_reference().ok()).collect()
+                                }
+                                _ => vec![*id],
+                            },
+                            lopdf::Object::Array(items) => {
+                                items.iter().filter_map(|i| i.as_reference().ok()).collect()
+                            }
+                            _ => Vec::new(),
+                        })
+                        .unwrap_or_default();
+                    let obj_id_pos: Vec<Option<usize>> = batch
+                        .key_lists()
+                        .iter()
+                        .map(|kl| kl.iter().rposition(|k| k.as_str() == "objectId"))
+                        .collect();
+                    let painted = || {
+                        batch
+                            .iter()
+                            .take(appearances.start)
+                            .filter(|r| r.kept())
+                            .filter_map(|r| {
+                                let pos = obj_id_pos[r.key_list_id()]?;
+                                str_of(crate::leafcode::View::new(r.value_bytes(pos)))
+                            })
+                            .filter_map(|id| id.split_once(':'))
+                            .filter_map(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
+                    };
+                    if !syntax_defects.is_empty() {
+                        let mut merged = failing.clone();
+                        for (key, defect) in &syntax_defects {
+                            let id = if key.is_empty() {
+                                contents.first().copied()
+                            } else {
+                                key.split_once(':')
+                                    .and_then(|(n, g)| Some((n.parse().ok()?, g.parse().ok()?)))
+                            };
+                            if let Some(id) = id {
+                                merged
+                                    .entry(id)
+                                    .or_insert_with(|| format!("{SYNTAX_DEFECT}{defect}"));
+                            }
+                        }
+                        walker_failing = Some(merged);
+                    }
+                    let eff = walker_failing.as_ref().unwrap_or(failing);
+                    if eff.is_empty() {
+                        Vec::new()
+                    } else {
+                        contents.iter().copied().chain(painted()).collect()
+                    }
                 };
+                let eff_failing = walker_failing.as_ref().unwrap_or(failing);
                 let mut cmap_references: Vec<&str> = Vec::new();
                 let mut last_cmap_font: Option<(*const u8, usize, bool)> = None;
                 for l in &leaves[..own_leaves] {
