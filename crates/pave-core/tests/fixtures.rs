@@ -2213,6 +2213,15 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-side-sections-controls", vec![]),
+        (
+            "heading-text-font-weight",
+            vec![
+                "\"Things You Need to Know\" is bold",
+                "\"Additional Eligibility Rules\" is bold",
+                "\"Key Points\" is bold",
+            ],
+        ),
+        ("heading-text-font-weight-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();

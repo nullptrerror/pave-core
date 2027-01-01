@@ -259,9 +259,12 @@ fn text_below<'a>(blocks: &'a [Block], at: usize, usual: &Usual) -> Option<&'a B
             return None;
         }
         let is_regular_body = !usual.is_unlike(below)
+            || (!below.is_bold
+                && !usual.is_smaller_than(below)
+                && (block.is_bold || usual.is_smaller_than(block)))
             || (block.element == below.element
-                && block.is_bold
-                && !below.is_bold
+                && (block.is_bold && !below.is_bold
+                    || block.weight >= below.weight.saturating_add(200) && block.weight >= 500)
                 && block.size >= 0.95 * below.size
                 && below.lines >= 2
                 && below.characters >= LEAST_BELOW);

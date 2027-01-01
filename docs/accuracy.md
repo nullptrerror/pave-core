@@ -175,7 +175,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `heading-start/empty` | 4 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 117 | 1152 | 30 | 2 | 4 | 1 | 0 | 0 |
+| `heading-text/in-paragraph` | 118 | 1155 | 30 | 2 | 4 | 1 | 0 | 0 |
 | `heading-text/in-text` | 19 | 66 | 13 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
@@ -296,13 +296,13 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 134 (93.1 %) | 0 | 10 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 90 (78.9 %) | 11 | 13 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 99 (86.1 %) | 5 | 11 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 112 (83.0 %) | 8 | 15 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 113 (83.7 %) | 7 | 15 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 92 | 24 | 7 |
+| A heading has no heading tag. | 123 | 93 | 23 | 7 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 13 | 0 | 6 |
 | A list has no list tags. | 7 | 3 | 0 | 4 |
@@ -419,7 +419,6 @@ This is the list for the next rules.
 
 | What is wrong | Count | Where | What it is (left, bottom, right, top) |
 | --- | --- | --- | --- |
-| A heading has no heading tag. | 1 | [pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2 | “Things You Need to Know”. (10 163 93 172) |
 | A heading has no heading tag. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | The title. (124 662 488 688) |
 | A heading has no heading tag. | 4 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | “HHS SELECT AGENTS AND TOXINS”. (54 674 209 684)<br>“USDA SELECT AGENTS AND TOXINS”. (342 674 504 684)<br>“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”. (342 374 574 395)<br>“OVERLAP SELECT AGENTS AND TOXINS”. (54 302 234 312) |
 | A heading has no heading tag. | 2 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | The title. (39 722 348 756)<br>“How To Fill In Form 1040-V”. (36 578 190 590) |
@@ -494,7 +493,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Flag symbol-legend headings and closing plain body-sized sentence headings | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 301 of 364 |
+| 2027-01-01 | Recognise upright relative font-weight steps for untagged headings | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 302 of 364 |
+| 2027-01-01 | [Flag symbol-legend headings and closing plain body-sized sentence headings](https://github.com/nullptrerror/pave-core/commit/588f4b7) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 301 of 364 |
 | 2027-01-01 | [Detect wide vertical break before bare numbered first item in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/2d9a8b1) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 134 of 144 | 299 of 364 |
 | 2027-01-01 | [Detect upward stacked image-text paragraphs](https://github.com/nullptrerror/pave-core/commit/33e23ec) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 133 of 144 | 299 of 364 |
 | 2026-12-31 | [detect two-page running headers paired with consecutive page numbers](https://github.com/nullptrerror/pave-core/commit/4914f21) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 298 of 364 |

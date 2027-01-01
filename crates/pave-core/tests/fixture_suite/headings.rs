@@ -2671,3 +2671,200 @@ pub fn faq_and_checkbox_positive() -> Vec<u8> {
 
     d.finish()
 }
+
+/// An unheaded document whose body prose uses Light (300) while upright Medium (500) and
+/// SemiBold (600) paragraphs serve as section headings, plus a Bold (700) heading directly above
+/// SemiBold (600) callout prose.
+pub fn font_weight_headings() -> Vec<u8> {
+    let mut d = Doc::new();
+    let light = named_font(&mut d, "PaveBox-Light", 300);
+    let medium = named_font(&mut d, "PaveBox-Medium", 500);
+    let semibold = named_font(&mut d, "PaveBox-SemiBold", 600);
+    let bold = named_font(&mut d, "PaveBox-Bold", 700);
+    d.add_font(0, "LT", light);
+    d.add_font(0, "MD", medium);
+    d.add_font(0, "SB", semibold);
+    d.add_font(0, "BD", bold);
+
+    let h1 = d.elem(None, "P");
+    d.text_in(
+        h1,
+        0,
+        "MD",
+        72.0,
+        740.0,
+        10.0,
+        &pdf_str("Things You Need to Know"),
+    );
+    let p1 = d.elem(None, "P");
+    d.text_in(
+        p1,
+        0,
+        "LT",
+        72.0,
+        722.0,
+        10.0,
+        &pdf_str("Please refer to our Home Loan Fact Sheets for full details regarding our rates."),
+    );
+    d.text_in(
+        p1,
+        0,
+        "LT",
+        72.0,
+        708.0,
+        10.0,
+        &pdf_str("The reference rate for your loan will depend on the repayment type you select."),
+    );
+
+    let h2 = d.elem(None, "P");
+    d.text_in(
+        h2,
+        0,
+        "SB",
+        72.0,
+        678.0,
+        10.0,
+        &pdf_str("Additional Eligibility Rules"),
+    );
+    let p2 = d.elem(None, "P");
+    d.text_in(
+        p2,
+        0,
+        "LT",
+        72.0,
+        660.0,
+        10.0,
+        &pdf_str(
+            "To be eligible for a package you must hold an initial total home lending balance.",
+        ),
+    );
+    d.text_in(
+        p2,
+        0,
+        "LT",
+        72.0,
+        646.0,
+        10.0,
+        &pdf_str("Package rates shown include an annual fee and standard variable rate discounts."),
+    );
+
+    // Bold (700) heading directly above SemiBold (600) callout bullets must still be detected.
+    let h3 = d.elem(None, "P");
+    d.text_in(h3, 0, "BD", 72.0, 616.0, 10.0, &pdf_str("Key Points"));
+    let p3 = d.elem(None, "P");
+    d.text_in(
+        p3,
+        0,
+        "SB",
+        72.0,
+        598.0,
+        10.0,
+        &pdf_str("Reviewers check every eligibility rule carefully before publishing guidance."),
+    );
+    d.text_in(
+        p3,
+        0,
+        "SB",
+        72.0,
+        584.0,
+        10.0,
+        &pdf_str("Additional disclosures apply when comparing fixed and variable loan options."),
+    );
+
+    d.finish()
+}
+
+/// Valid look-alikes for relative font-weight headings: italic Medium (500) discussion prompts
+/// above Light (300) lines, and upright Medium (500) above Regular (400) prose (only +100 step).
+pub fn font_weight_controls() -> Vec<u8> {
+    let mut d = Doc::new();
+    let light = named_font(&mut d, "PaveBox-Light", 300);
+    let regular = named_font(&mut d, "PaveBox-Regular", 400);
+    let medium = named_font(&mut d, "PaveBox-Medium", 500);
+    let medium_italic = named_font(&mut d, "PaveBox-MediumItalic", 500);
+    d.add_font(0, "LT", light);
+    d.add_font(0, "RG", regular);
+    d.add_font(0, "MD", medium);
+    d.add_font(0, "MI", medium_italic);
+
+    let title = d.elem(None, "H1");
+    d.text_in(title, 0, "RG", 72.0, 748.0, 18.0, &pdf_str("Study Guide"));
+
+    // Italic Medium (500) callout above Regular (400) prose must stay quiet.
+    let q1 = d.elem(None, "P");
+    d.text_in(
+        q1,
+        0,
+        "MI",
+        72.0,
+        716.0,
+        10.0,
+        &pdf_str("Did you have the opportunity to review the notes?"),
+    );
+    let p1 = d.elem(None, "P");
+    d.text_in(
+        p1,
+        0,
+        "RG",
+        72.0,
+        698.0,
+        10.0,
+        &pdf_str("Write down what stood out most during the reading and discuss with your group."),
+    );
+    d.text_in(
+        p1,
+        0,
+        "RG",
+        72.0,
+        684.0,
+        10.0,
+        &pdf_str("Keep a brief summary of your key questions for next week's workshop session."),
+    );
+
+    // Upright Medium (500) above Regular (400) prose is only a +100 weight step -> stay quiet.
+    let sub = d.elem(None, "P");
+    d.text_in(
+        sub,
+        0,
+        "MD",
+        72.0,
+        650.0,
+        10.0,
+        &pdf_str("Reflection Prompt"),
+    );
+    let p2 = d.elem(None, "P");
+    d.text_in(
+        p2,
+        0,
+        "RG",
+        72.0,
+        632.0,
+        10.0,
+        &pdf_str("Consider how the team applied each step during the previous quarterly review."),
+    );
+    d.text_in(
+        p2,
+        0,
+        "RG",
+        72.0,
+        618.0,
+        10.0,
+        &pdf_str(
+            "Share two concrete observations that could help refine the checklist next month.",
+        ),
+    );
+
+    // Extra Light (300) note line to keep Regular (400) dominant while exercising mixed weights.
+    let note = d.elem(None, "P");
+    d.text_in(
+        note,
+        0,
+        "LT",
+        72.0,
+        590.0,
+        10.0,
+        &pdf_str("Optional homework notes."),
+    );
+
+    d.finish()
+}
