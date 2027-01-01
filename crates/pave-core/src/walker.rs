@@ -2755,6 +2755,10 @@ struct Walker<'a> {
     state_violation: Option<String>,
     /// What the walk left out, and why.
     unread: Vec<String>,
+    /// Whether an unread failure affected the page as a whole (rather than specific MCIDs).
+    unread_all: bool,
+    /// Specific `(stream, mcid)` sequences that experienced an unread XObject/form failure.
+    unread_sequences: FastSet<(Option<String>, i64)>,
     /// First ISO 32000-1 content-stream syntax/operator defect per walked stream (`""` = page).
     stream_syntax_defects: BTreeMap<String, String>,
     /// Marked-content sequences begun so far (numbers each sequence instance).
@@ -2812,6 +2816,8 @@ impl<'a> Walker<'a> {
             sequences: Vec::new(),
             state_violation: None,
             unread: Vec::new(),
+            unread_all: false,
+            unread_sequences: FastSet::default(),
             stream_syntax_defects: BTreeMap::new(),
             sequence_count: 0,
             invalid_colours: Vec::new(),
@@ -2895,10 +2901,28 @@ impl<'a> Walker<'a> {
         }
         Ok(())
     }
-    /// Notes why part of the page was not read.
+    /// Notes why part of the page was not read (page-wide scope).
     fn leave_out(&mut self, reason: String) {
         if self.unread.len() < MAX_REASONS && !self.unread.contains(&reason) {
             self.unread.push(reason);
+        }
+        self.unread_all = true;
+    }
+    /// Notes why part of the page was not read, scoping the unread marker to the enclosing MCID
+    /// sequence(s) when inside marked content and falling back to page-wide scope otherwise.
+    fn leave_out_in_marks(&mut self, reason: String, marks: &MarkStack) {
+        if self.unread.len() < MAX_REASONS && !self.unread.contains(&reason) {
+            self.unread.push(reason);
+        }
+        let mut scoped = false;
+        for m in &marks.0 {
+            if let Some(mcid) = m.mark.mcid {
+                self.unread_sequences.insert((m.mark.stream.clone(), mcid));
+                scoped = true;
+            }
+        }
+        if !scoped {
+            self.unread_all = true;
         }
     }
     /// Reads what the annotations of the page paint, if text can be among it. What is wrong with an
@@ -2960,6 +2984,8 @@ impl<'a> Walker<'a> {
         let syntax_defects = std::mem::take(&mut self.stream_syntax_defects);
         let invalid_colours = std::mem::take(&mut self.invalid_colours);
         let unread = std::mem::take(&mut self.unread);
+        let unread_all = std::mem::replace(&mut self.unread_all, false);
+        let unread_sequences = std::mem::take(&mut self.unread_sequences);
 
         // Each appearance is painted like a form, by a content of its own.
         let mut forms = Dictionary::new();
@@ -3010,6 +3036,8 @@ impl<'a> Walker<'a> {
         self.stream_syntax_defects = syntax_defects;
         self.invalid_colours = invalid_colours;
         self.unread = unread;
+        self.unread_all = unread_all;
+        self.unread_sequences = unread_sequences;
         found
     }
     /// Maximum outline vertices retained on a leaf (subpaths, stroke outlines, clip shapes).
@@ -5070,7 +5098,7 @@ impl<'a> Walker<'a> {
                                 }
                                 self.decoded_bytes += child_bytes.len();
                                 if !complete {
-                                    self.leave_out(error(DAMAGED_DATA));
+                                    self.leave_out_in_marks(error(DAMAGED_DATA), marks);
                                 }
                                 if child.clip.is_some_and(|c| !(c[2] > c[0] && c[3] > c[1])) {
                                     child.clip_null = true;
@@ -5407,7 +5435,7 @@ impl<'a> Walker<'a> {
                     let zeros = vec![Object::Real(0.); fast_nums.map_or(0, <[f64]>::len)];
                     let operands = general_ops.unwrap_or(&zeros);
                     if operand_violation(operator, operands).is_none() {
-                        self.leave_out(reason);
+                        self.leave_out_in_marks(reason, marks);
                     }
                     Ok(())
                 }
@@ -5443,9 +5471,20 @@ impl<'a> Walker<'a> {
                     // They were read twice.
                     self.operands += 2 * Operations::MAX_VALUES;
                 }
-                self.leave_out(error(damage));
+                if depth > 0 {
+                    self.leave_out_in_marks(error(damage), marks);
+                } else {
+                    self.leave_out(error(damage));
+                }
             } else if mostly_unreadable(&cleaned) {
-                self.leave_out(error("the content stream is mostly unreadable"));
+                if depth > 0 {
+                    self.leave_out_in_marks(
+                        error("the content stream is mostly unreadable"),
+                        marks,
+                    );
+                } else {
+                    self.leave_out(error("the content stream is mostly unreadable"));
+                }
             }
         }
         match read {
@@ -5760,6 +5799,8 @@ pub(crate) struct PageWalk {
     pub syntax_defects: BTreeMap<String, String>,
     pub invalid_colours: Vec<String>,
     pub unread: Vec<String>,
+    pub unread_all: bool,
+    pub unread_sequences: FastSet<(Option<String>, i64)>,
     pub appearances: Appearances,
 }
 
@@ -5917,6 +5958,8 @@ pub(crate) fn walk_page(
         syntax_defects: walker.stream_syntax_defects,
         invalid_colours: walker.invalid_colours,
         unread: walker.unread,
+        unread_all: walker.unread_all,
+        unread_sequences: walker.unread_sequences,
         appearances,
     })
 }

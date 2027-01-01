@@ -224,7 +224,7 @@ impl Readable {
                             replaced[at].get_or_insert_with(|| replaced_sequences(&pages[at]));
                         let sequence = (stream, mcid);
                         parts |= replaced.get(&sequence).copied().unwrap_or(0);
-                        if !pages[at].unread.is_empty() {
+                        if pages[at].unread_all || pages[at].unread_sequences.contains(&sequence) {
                             parts |= UNREAD;
                         }
                         let (found, more) = readable.sequence(index, at, &pages[at], &sequence);

@@ -1693,6 +1693,23 @@ fn drawings_are_a_figure_or_an_artifact() {
     assert_eq!(found.collect::<Vec<_>>(), expected);
     assert_eq!(places("drawn-text/no-alternative", name).len(), 1);
     assert_eq!(findings_of("tagged-drawing", &format!("{name}-ok")), []);
+
+    // An unreadable XObject inside one MCID only marks that sequence unread, not valid sibling
+    // sequences on the same page; an unreadable XObject outside any MCID stays page-wide.
+    let scoped = "tagged-drawing-unread-sibling";
+    let scoped_drawings = listed("tagged-drawing/no-figure", scoped);
+    assert_eq!(scoped_drawings.len(), 1, "{scoped_drawings:?}");
+    assert_eq!(whole(&scoped_drawings[0]), [1, 72, 400, 272, 500]);
+    assert_eq!(scoped_drawings[0]["element"]["path"], "Document/Span[1]");
+    assert!(listed("blank-element/whitespace", scoped).is_empty());
+    let not_checked = listed("page-content/not-checked", scoped);
+    assert_eq!(
+        not_checked
+            .iter()
+            .map(|p| p["pageNumber"].as_i64().unwrap())
+            .collect::<Vec<_>>(),
+        [1, 2]
+    );
 }
 
 /// A page that shows nothing but an image may be a scan, with recognised text or without.
