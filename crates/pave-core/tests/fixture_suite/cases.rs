@@ -2970,6 +2970,75 @@ fixtures! { structure;
         }
         d.finish()
     };
+    "list-tagging-detached-numbered" => "detached numbered lists whose aligned markers (1. through 4. and Step 1 through Step 4) sit in separate paragraphs from their paired right-hand item descriptions", || {
+        let mut d = basic();
+        // Page 1: detached punctuated markers `1.`..`4.` paired with separate right-hand P labels.
+        let p_lead = d.elem(None, "P");
+        d.text(p_lead, 0, 104.0, 680.0, 11.0, "Please list all attorneys involved below.");
+        d.text(p_lead, 0, 104.0, 640.0, 11.0, "1.");
+        let p_two = d.elem(None, "P");
+        d.text(p_two, 0, 104.0, 580.0, 11.0, "2.");
+        let p_three_four = d.elem(None, "P");
+        d.text(p_three_four, 0, 104.0, 520.0, 11.0, "3.");
+        d.text(p_three_four, 0, 104.0, 460.0, 11.0, "4.");
+        for (y, desc) in [
+            (634.0, "Attorney for minor children in this matter"),
+            (574.0, "Guardian ad litem appointed by the court"),
+            (514.0, "Attorney representing the mother"),
+            (454.0, "Attorney representing the father"),
+        ] {
+            let p = d.elem(None, "P");
+            d.text(p, 0, 145.0, y, 8.0, desc);
+        }
+
+        // Page 2: detached `Step` + bare digit `1`..`4` badges beside four multi-line step descriptions.
+        let p2 = d.add_page();
+        for (i, (y, desc1, desc2)) in [
+            (640.0, "Plan the implementation", "of each intervention"),
+            (595.0, "Develop an operational", "plan for each intervention"),
+            (550.0, "Develop a budget for", "each intervention"),
+            (505.0, "Implement each", "planned intervention"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let pd = d.elem(None, "P");
+            d.text(pd, p2, 307.0, *y, 11.0, desc1);
+            d.text(pd, p2, 307.0, *y - 13.0, 11.0, desc2);
+            let pkw = d.elem(None, "P");
+            d.text(pkw, p2, 260.0, *y, 10.0, "Step");
+            let pnum = d.elem(None, "P");
+            d.text(pnum, p2, 292.0, *y, 10.0, &(i + 1).to_string());
+        }
+        d.finish()
+    };
+    "list-tagging-detached-controls" => "valid detached-number look-alikes that must not trigger list-tagging/paragraphs: bare digits without step keywords, two-item sequences, and multi-column tables", || {
+        let mut d = basic();
+        // Control 1: bare digits 1..4 without Step/Phase keyword beside lines (e.g. line numbers).
+        for (i, y) in [(1, 660.0), (2, 636.0), (3, 612.0), (4, 588.0)] {
+            let pn = d.elem(None, "P");
+            d.text(pn, 0, 72.0, y, 10.0, &i.to_string());
+            let pt = d.elem(None, "P");
+            d.text(pt, 0, 108.0, y, 10.0, "Line of transcript testimony recorded here.");
+        }
+        // Control 2: only two punctuated detached items (below 3-item threshold).
+        for (i, y) in [(1, 520.0), (2, 480.0)] {
+            let pn = d.elem(None, "P");
+            d.text(pn, 0, 72.0, y, 10.0, &format!("{i}."));
+            let pt = d.elem(None, "P");
+            d.text(pt, 0, 108.0, y, 10.0, "Two-item confirmation line beside marker.");
+        }
+        // Control 3: multi-column untagged table with extra column to the right on every row.
+        for (i, y) in [(1, 400.0), (2, 370.0), (3, 340.0)] {
+            let pn = d.elem(None, "P");
+            d.text(pn, 0, 72.0, y, 10.0, &format!("{i}."));
+            let pt = d.elem(None, "P");
+            d.text(pt, 0, 108.0, y, 10.0, "Quarterly expense item");
+            let pv = d.elem(None, "P");
+            d.text(pv, 0, 320.0, y, 10.0, "$12,400");
+        }
+        d.finish()
+    };
     "list-tagging-continuation" => "two indented continuations outside the bodies of consecutively numbered list items", || {
         let mut d = basic();
         for (i, y) in [(1, 620.0), (2, 572.0), (3, 524.0)] {

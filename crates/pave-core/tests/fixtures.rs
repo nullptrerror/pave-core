@@ -4265,6 +4265,19 @@ fn lists_that_are_not_tagged_as_one_are_found() {
             "The first of 4 paragraphs start with 1. and 2.".to_string()
         )]
     );
+    assert_eq!(
+        contexts("list-tagging/paragraphs", "list-tagging-detached-numbered"),
+        vec![
+            (
+                1,
+                "The first of 4 paragraphs start with 1. and 2.".to_string()
+            ),
+            (
+                2,
+                "The first of 4 items start with Step 1 and Step 2".to_string()
+            ),
+        ]
+    );
     for name in [
         "struct-list-ok",
         "list-numbering-ok",
@@ -4275,6 +4288,7 @@ fn lists_that_are_not_tagged_as_one_are_found() {
         "list-tagging-flattened-sublist-controls",
         "list-tagging-table-split-controls",
         "list-tagging-div-numbered-controls",
+        "list-tagging-detached-controls",
     ] {
         assert_eq!(findings_of("list-tagging", name), [], "{name}");
     }
