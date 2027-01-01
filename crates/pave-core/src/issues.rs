@@ -71,6 +71,7 @@ pub const RULES: &[(&str, &[&str])] = &[
             "ISO 14289-2:2024, 8.4.4",
         ],
     ),
+    ("actual-text/encoding", &["WCAG 2.2, 1.1.1 (A)"]),
     ("actual-text/private-use", &["WCAG 2.2, 1.1.1 (A)"]),
     ("actual-text/replacement", &["WCAG 2.2, 1.1.1 (A)"]),
     (

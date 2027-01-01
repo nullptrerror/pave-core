@@ -3942,6 +3942,46 @@ fn words_with_a_blank_replacement_are_a_warning() {
     assert_eq!(findings_of("actual-text", "actual-text-blank-ok"), []);
 }
 
+/// PDFDocEncoding /Alt or /ActualText strings holding Windows-1252 bytes decode to wrong characters.
+#[test]
+fn win1252_in_pdfdoc_actual_text_is_a_warning() {
+    let expected = [
+        (
+            1,
+            "In /Alt: byte 0x92 decodes as '™' (U+2122) instead of '’' (U+2019)".to_string(),
+        ),
+        (
+            1,
+            "In /ActualText: byte 0x95 decodes as 'Ł' (U+0141) instead of '•' (U+2022)".to_string(),
+        ),
+        (
+            1,
+            "In /ActualText: byte 0x96 decodes as 'Œ' (U+0152) instead of '–' (U+2013)".to_string(),
+        ),
+    ];
+    assert_eq!(
+        contexts("actual-text/encoding", "actual-text-encoding"),
+        expected
+    );
+    assert_eq!(
+        failures("actual-text-encoding", "pdfua"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        failures("actual-text-encoding", "wcag"),
+        Vec::<String>::new()
+    );
+    assert_eq!(findings_of("actual-text", "actual-text-encoding-ok"), []);
+    assert_eq!(
+        failures("actual-text-encoding-ok", "pdfua"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        failures("actual-text-encoding-ok", "wcag"),
+        Vec::<String>::new()
+    );
+}
+
 /// Each of these files has right content that an older version took for a mistake.
 #[test]
 fn look_alikes_are_no_mistakes() {

@@ -4197,6 +4197,50 @@ fixtures! { structure;
         }
         text_field(&mut d, 400.0, Some("Your name (first and last)"), true); d.finish()
     };
+    "actual-text-encoding" => "text elements whose PDFDocEncoding /Alt or /ActualText holds Windows-1252 bytes for apostrophe, bullet, and en dash", || {
+        let mut d = basic();
+        let sym = d.type3_font(["quoteright", "bullet", "endash"], false);
+        d.add_font(0, "F2", sym);
+        let mut y = 620.0;
+        for (ops, key, raw) in [
+            ("BT /F1 12 Tf 72 {y} Td (Agency) Tj /F2 12 Tf (A) Tj /F1 12 Tf (s report) Tj ET", "Alt", b"Agency\x92s report".as_slice()),
+            ("BT /F2 12 Tf 72 {y} Td (B) Tj /F1 12 Tf ( First item) Tj ET", "ActualText", b"\x95 First item".as_slice()),
+            ("BT /F1 12 Tf 72 {y} Td (Years 2025) Tj /F2 12 Tf (C) Tj /F1 12 Tf (2026) Tj ET", "ActualText", b"Years 2025\x962026".as_slice()),
+        ] {
+            y -= 30.0;
+            let p = d.elem(None, "P");
+            d.set(p, key, lopdf::Object::string_literal(raw.to_vec()));
+            let mcid = d.mcid(p, 0);
+            let ops = ops.replace("{y}", &format!("{y}"));
+            d.draw(0, &format!("/P <</MCID {mcid}>> BDC {ops} EMC"));
+        }
+        d.finish()
+    };
+    "actual-text-encoding-ok" => "valid UTF-16BE and PDFDocEncoding /ActualText strings, legitimate trademark text, and a Figure /Alt with no visible text", || {
+        let mut d = basic();
+        let sym = d.type3_font(["quoteright", "bullet", "trademark"], false);
+        d.add_font(0, "F2", sym);
+        let mut y = 620.0;
+        let p = d.elem(None, "P");
+        d.set(p, "ActualText", text_string("Agency\u{2019}s report"));
+        let mcid = d.mcid(p, 0);
+        d.draw(0, &format!("/P <</MCID {mcid}>> BDC BT /F1 12 Tf 72 {y} Td (Agency) Tj /F2 12 Tf (A) Tj /F1 12 Tf (s report) Tj ET EMC"));
+        for (ops, raw) in [
+            ("BT /F1 12 Tf 72 {y} Td (Agency) Tj /F2 12 Tf (A) Tj /F1 12 Tf (s report) Tj ET", b"Agency\x90s report".as_slice()),
+            ("BT /F2 12 Tf 72 {y} Td (B) Tj /F1 12 Tf ( First item) Tj ET", b"\x80 First item".as_slice()),
+            ("BT /F1 12 Tf 72 {y} Td (Acme) Tj /F2 12 Tf (C) Tj /F1 12 Tf ( report) Tj ET", b"Acme\x92 report".as_slice()),
+        ] {
+            y -= 30.0;
+            let p = d.elem(None, "P");
+            d.set(p, "ActualText", lopdf::Object::string_literal(raw.to_vec()));
+            let mcid = d.mcid(p, 0);
+            let ops = ops.replace("{y}", &format!("{y}"));
+            d.draw(0, &format!("/P <</MCID {mcid}>> BDC {ops} EMC"));
+        }
+        let fig = d.figure(None, 0, 72.0, 440.0, None);
+        d.set(fig, "Alt", lopdf::Object::string_literal(b"Agency\x92s chart".to_vec()));
+        d.finish()
+    };
     "content-drawings-in-text" => "drawings that are tagged as text: a sign in a Span, lines and boxes in three elements, a line in a paragraph on the next page, and a paragraph whose letters are outlines", || {
         let mut d = basic(); let next = d.add_page(); d.para(None, next, 700.0, "The next page.");
         let table = d.elem(None, "Table"); let row = d.elem(Some(table), "TR"); let cell = d.elem(Some(row), "TD"); let p = d.elem(None, "P");

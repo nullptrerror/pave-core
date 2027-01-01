@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **762**
+Total fixtures: **764**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -16,6 +16,8 @@ Total fixtures: **762**
 | `pdfs/actions-timed.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a page that is shown for two seconds, and timers in scripts: when the document and a page open, for the whole document, and of a button |
 | `pdfs/actual-text-blank-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | blanks that are right: for a hyphen, the dots before a number and a label that the name of its field says, and texts with an empty replacement, another one, or a description |
 | `pdfs/actual-text-blank.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | words with a blank as their replacement text: in a Span, on the marked content, and in a paragraph whose letters are shown one by one |
+| `pdfs/actual-text-encoding-ok.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid UTF-16BE and PDFDocEncoding /ActualText strings, legitimate trademark text, and a Figure /Alt with no visible text |
+| `pdfs/actual-text-encoding.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | text elements whose PDFDocEncoding /Alt or /ActualText holds Windows-1252 bytes for apostrophe, bullet, and en dash |
 | `pdfs/annot-button-caption.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a push button with a caption (/MK /CA) and no TU, whose field above it has the type |
 | `pdfs/annot-button-no-name.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a push button with neither a caption nor TU |
 | `pdfs/annot-field-alt-only.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a text field without TU whose Form element has an Alt |
