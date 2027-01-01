@@ -811,6 +811,8 @@ Clauses: ISO 14289-1:2014, 7.6; Matterhorn 16-001; Matterhorn 16-002; ISO 32000-
   **Fix:** Give each TH a `/Scope`.
 - `header-cells/outside-table` is a warning: Column headers appear to be tagged outside the table above blank TH cells.
   **Fix:** Move the column header paragraphs above the table into the corresponding TH cells of the table's header row so screen readers announce column headers with each data cell.
+- `header-cells/row-column` is a warning: Row header column is tagged as TD instead of TH.
+  **Fix:** Tag the row header cells in the label column as TH with `/Scope` `Row` instead of TD so screen readers announce each row label with its value.
 - `header-cells/unassociated` fails PDF/UA and WCAG: Header cell does not apply to any data cell.
   **Fix:** Correct the `/Scope` of the header cell. If it is no header, tag it as TD.
 - `header-cells/unknown` fails PDF/UA and WCAG: Data cell names a header cell that its table does not have (/Headers).
