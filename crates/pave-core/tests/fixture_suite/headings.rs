@@ -3731,3 +3731,128 @@ pub fn reordered_line_controls() -> Vec<u8> {
     d.text(body, 0, 72.0, 620.0, 11.0, END);
     d.finish()
 }
+
+/// A mixed `Part` container whose larger bold section heading sits directly above two consecutive
+/// lines of untagged regular body prose (skipped by tagged-only block collection), with only short
+/// tagged fragments nearby.
+pub fn untagged_body_in_text() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let part = d.elem(None, "Part");
+    // Top-half tagged regular prose establishes usual 10pt non-bold body style and keeps `title()`
+    // from matching the lower-half heading.
+    d.text(part, 0, 72.0, 720.0, 10.0, LONG);
+    d.text(part, 0, 72.0, 706.0, 10.0, END);
+
+    // Lower-half larger bold heading in the same `Part` element, followed by short tagged labels
+    // and two full lines of untagged regular 10pt prose directly underneath.
+    d.text_in(
+        part,
+        0,
+        "B",
+        72.0,
+        340.0,
+        12.0,
+        &pdf_str("How To Complete Section 2"),
+    );
+    d.text_in(part, 0, "B", 72.0, 324.0, 10.0, &pdf_str("Line 1."));
+    d.text(part, 0, 72.0, 300.0, 10.0, "return.");
+    d.draw(
+        0,
+        "BT /F1 10 Tf 120 324 Td (Enter your identification number on this form before filing.) Tj ET",
+    );
+    d.draw(
+        0,
+        "BT /F1 10 Tf 72 312 Td (Keep a copy of the signed schedule with your annual records.) Tj ET",
+    );
+    d.finish()
+}
+
+/// Valid look-alikes for untagged-body heading fallback in a mixed `Part` container that must stay
+/// quiet:
+/// 1. Same-size bold label above two untagged regular prose lines.
+/// 2. Larger bold heading above two artifacted prose lines.
+/// 3. Larger bold heading above only a single untagged regular prose line.
+/// 4. Larger bold heading above two untagged bold lines.
+pub fn untagged_body_in_text_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let part = d.elem(None, "Part");
+    d.text(part, 0, 72.0, 720.0, 10.0, LONG);
+    d.text(part, 0, 72.0, 706.0, 10.0, END);
+
+    // 1. Same-size (10pt) bold label above two untagged regular lines.
+    d.text_in(
+        part,
+        0,
+        "B",
+        72.0,
+        340.0,
+        10.0,
+        &pdf_str("Same size bold label"),
+    );
+    d.draw(
+        0,
+        "BT /F1 10 Tf 72 326 Td (Enter your identification number on this form before filing.) Tj ET",
+    );
+    d.draw(
+        0,
+        "BT /F1 10 Tf 72 314 Td (Keep a copy of the signed schedule with your annual records.) Tj ET",
+    );
+
+    // 2. Larger bold heading above two artifacted lines.
+    d.text_in(
+        part,
+        0,
+        "B",
+        72.0,
+        270.0,
+        12.0,
+        &pdf_str("Above artifacted lines"),
+    );
+    d.artifact_text(
+        0,
+        72.0,
+        254.0,
+        "Enter your identification number on this form before filing.",
+    );
+    d.artifact_text(
+        0,
+        72.0,
+        242.0,
+        "Keep a copy of the signed schedule with your annual records.",
+    );
+
+    // 3. Larger bold heading above only one untagged regular line.
+    d.text_in(
+        part,
+        0,
+        "B",
+        72.0,
+        200.0,
+        12.0,
+        &pdf_str("Above single untagged line"),
+    );
+    d.draw(
+        0,
+        "BT /F1 10 Tf 72 184 Td (Enter your identification number on this form before filing.) Tj ET",
+    );
+
+    // 4. Larger bold heading above two untagged bold lines.
+    d.text_in(
+        part,
+        0,
+        "B",
+        72.0,
+        140.0,
+        12.0,
+        &pdf_str("Above bold untagged lines"),
+    );
+    d.draw(
+        0,
+        "BT /B 10 Tf 72 124 Td (Enter your identification number on this form before filing.) Tj ET",
+    );
+    d.draw(
+        0,
+        "BT /B 10 Tf 72 112 Td (Keep a copy of the signed schedule with your annual records.) Tj ET",
+    );
+    d.finish()
+}

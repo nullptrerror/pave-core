@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**754 of 761 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**755 of 762 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -177,7 +177,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `heading-start/empty` | 4 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 122 | 1251 | 30 | 2 | 4 | 1 | 0 | 0 |
-| `heading-text/in-text` | 19 | 68 | 13 | 0 | 1 | 1 | 0 | 0 |
+| `heading-text/in-text` | 19 | 70 | 14 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -300,13 +300,13 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 138 (95.8 %) | 0 | 6 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 95 (83.3 %) | 10 | 9 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 105 (91.3 %) | 2 | 8 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 121 (89.6 %) | 1 | 13 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 122 (90.4 %) | 0 | 13 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 103 | 13 | 7 |
+| A heading has no heading tag. | 123 | 104 | 12 | 7 |
 | A picture with a meaning has no text. | 25 | 17 | 0 | 8 |
 | Readers get other characters than the page shows, or none. | 19 | 14 | 0 | 5 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
@@ -424,7 +424,6 @@ This is the list for the next rules.
 | What is wrong | Count | Where | What it is (left, bottom, right, top) |
 | --- | --- | --- | --- |
 | A heading has no heading tag. | 4 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | “HHS SELECT AGENTS AND TOXINS”. (54 674 209 684)<br>“USDA SELECT AGENTS AND TOXINS”. (342 674 504 684)<br>“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”. (342 374 574 395)<br>“OVERLAP SELECT AGENTS AND TOXINS”. (54 302 234 312) |
-| A heading has no heading tag. | 1 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | “How To Fill In Form 1040-V”. (36 578 190 590) |
 | A heading has no heading tag. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | “NOTES”. (1450 1131 1484 1142) |
 | A heading has no heading tag. | 1 | [ag-energy-round-up-2017-02-24.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ag-energy-round-up-2017-02-24.pdf), p. 1 | The title is a cell of the table. (17 580 185 591) |
 | A heading has no heading tag. | 1 | [pdf_structure.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pdf_structure.pdf), p. 1 | The title. (184 691 428 722) |
@@ -479,7 +478,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Coalesce out-of-order single-row interlocking text runs into one heading line | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 321 of 364 |
+| 2027-01-01 | Detect larger headings inside mixed containers directly above untagged regular body prose | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 755 of 755 | 7 of 70 | 138 of 144 | 322 of 364 |
+| 2027-01-01 | [Coalesce out-of-order single-row interlocking text runs into one heading line](https://github.com/nullptrerror/pave-core/commit/1ac9e5f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 321 of 364 |
 | 2027-01-01 | [Detect two-cell section-marker and trailing parenthetical headings in headerless layout tables](https://github.com/nullptrerror/pave-core/commit/1723c74) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 320 of 364 |
 | 2027-01-01 | [Detect multi-page numbered structural section heading series above tables or prose](https://github.com/nullptrerror/pave-core/commit/6db3854) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 318 of 364 |
 | 2027-01-01 | [Detect period-terminated page-1 display titles and bold question headings directly above standalone clickable links](https://github.com/nullptrerror/pave-core/commit/57b3c2f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 317 of 364 |

@@ -1,0 +1,335 @@
+{
+  "schemaVersion": "2.1",
+  "detail": "compact",
+  "document": {
+    "fileName": "heading-text-untagged-body-controls.pdf",
+    "pages": 1,
+    "sizeBytes": 9491
+  },
+  "scan": {
+    "status": "completed",
+    "engineCompleted": true,
+    "durationSeconds": 0.0
+  },
+  "results": {
+    "pdfua": {
+      "status": "failed",
+      "counts": {
+        "passed": 75,
+        "warned": 6,
+        "failed": 5
+      }
+    },
+    "wcag": {
+      "status": "failed",
+      "version": "2.2",
+      "level": "AA",
+      "counts": {
+        "passed": 53,
+        "warned": 0,
+        "failed": 5
+      },
+      "coverage": {
+        "partlyChecked": [
+          "1.3.1",
+          "1.4.3",
+          "2.4.2",
+          "3.1.1",
+          "3.1.2"
+        ],
+        "nothingToCheck": [
+          "1.1.1",
+          "1.2.1",
+          "1.2.2",
+          "1.2.3",
+          "1.2.5",
+          "1.4.2",
+          "2.4.3",
+          "2.4.4",
+          "3.2.1",
+          "4.1.2"
+        ],
+        "notChecked": [
+          "1.2.4",
+          "1.3.2",
+          "1.3.3",
+          "1.3.4",
+          "1.3.5",
+          "1.4.1",
+          "1.4.4",
+          "1.4.5",
+          "1.4.10",
+          "1.4.11",
+          "1.4.12",
+          "1.4.13",
+          "2.1.1",
+          "2.1.2",
+          "2.1.4",
+          "2.2.1",
+          "2.2.2",
+          "2.3.1",
+          "2.4.1",
+          "2.4.5",
+          "2.4.6",
+          "2.4.7",
+          "2.4.11",
+          "2.5.1",
+          "2.5.2",
+          "2.5.3",
+          "2.5.4",
+          "2.5.7",
+          "2.5.8",
+          "3.2.2",
+          "3.2.3",
+          "3.2.4",
+          "3.2.6",
+          "3.3.1",
+          "3.3.2",
+          "3.3.3",
+          "3.3.4",
+          "3.3.7",
+          "3.3.8",
+          "4.1.3"
+        ]
+      }
+    },
+    "quality": {
+      "status": "warning",
+      "counts": {
+        "passed": 1,
+        "warned": 3,
+        "failed": 0
+      }
+    }
+  },
+  "issues": [
+    {
+      "id": "headings/none",
+      "caption": "Document has no headings",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 14-001",
+        "WCAG 2.2, 2.4.6 (AA)"
+      ],
+      "occurrenceCount": 1,
+      "documentOccurrences": 1,
+      "occurrences": [
+        {}
+      ]
+    },
+    {
+      "id": "content-tagging/untagged-text",
+      "caption": "Text is neither tagged nor marked as an artifact",
+      "status": "failed",
+      "standards": [
+        "pdfua",
+        "wcag"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 01-005",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 5,
+      "pages": {
+        "1": 5
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 324.0,
+            "right": 432.0,
+            "top": 334.0
+          },
+          "context": "\"Enter your identification number on this form before filing.\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 312.0,
+            "right": 432.0,
+            "top": 322.0
+          },
+          "context": "\"Keep a copy of the signed schedule with your annual records.\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 182.0,
+            "right": 432.0,
+            "top": 192.0
+          },
+          "context": "\"Enter your identification number on this form before filing.\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 122.0,
+            "right": 432.0,
+            "top": 132.0
+          },
+          "context": "\"Enter your identification number on this form before filing.\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 110.0,
+            "right": 432.0,
+            "top": 120.0
+          },
+          "context": "\"Keep a copy of the signed schedule with your annual records.\""
+        }
+      ]
+    },
+    {
+      "id": "artifact-text/in-body",
+      "caption": "Body text is marked as an artifact, so assistive technology skips it",
+      "status": "warning",
+      "standards": [
+        "quality"
+      ],
+      "references": [
+        "Matterhorn 01-002",
+        "WCAG 2.2, 1.3.1 (A)"
+      ],
+      "occurrenceCount": 2,
+      "pages": {
+        "1": 2
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 252.0,
+            "right": 432.0,
+            "top": 262.0
+          },
+          "context": "\"Enter your identification number on this form before filing.\""
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 240.0,
+            "right": 432.0,
+            "top": 250.0
+          },
+          "context": "\"Keep a copy of the signed schedule with your annual records.\""
+        }
+      ]
+    },
+    {
+      "id": "content-placement/questionable",
+      "caption": "Content sits directly in a grouping element instead of a paragraph or similar",
+      "status": "warning",
+      "standards": [
+        "pdfua"
+      ],
+      "references": [
+        "ISO 14289-1:2014, 7.1",
+        "Matterhorn 09-002",
+        "ISO 32000-1:2008, 14.8.4"
+      ],
+      "occurrenceCount": 6,
+      "pages": {
+        "1": 6
+      },
+      "occurrences": [
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 718.0,
+            "right": 510.0,
+            "top": 728.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 704.0,
+            "right": 432.0,
+            "top": 714.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 338.0,
+            "right": 192.0,
+            "top": 348.0
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 267.6,
+            "right": 230.4,
+            "top": 279.6
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 197.6,
+            "right": 259.2,
+            "top": 209.6
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 10
+          }
+        },
+        {
+          "pageNumber": 1,
+          "bounds": {
+            "left": 72.0,
+            "bottom": 137.6,
+            "right": 252.0,
+            "top": 149.6
+          },
+          "context": "In element Part",
+          "element": {
+            "path": "Document/Part",
+            "objectNumber": 10
+          }
+        }
+      ]
+    }
+  ]
+}
