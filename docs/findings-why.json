@@ -82,7 +82,7 @@
   "tagged-drawing": ["Drawing that is no figure", "Lines and areas have no words. If they are a chart, nobody hears it, and if they are a decoration, they are in the way."],
   "tagged-image": ["Picture inside of a text", "The picture is part of a paragraph and has no text of its own, so a screen reader goes past it without a word."],
   "formula-alt": ["Formula without alternative text", "The signs of a formula are read one by one, and nobody hears what is above a line or raised. With a description or MathML, a program can say it as a person would."],
-  "math-tagging": ["MathML outside of a formula", "Programs look for MathML inside of a Formula element. In another place, it is not used, or read as loose signs."],
+  "math-tagging": ["Formula or MathML without a Formula tag", "Mathematical formulas tagged as plain text or loose MathML cannot be read accurately by assistive technology unless enclosed in a Formula element with alternative text or MathML."],
   "media": ["Film or sound that a person has to check", "People who do not hear need captions or a transcript, and people who do not see need a description. A program can find the film, but not whether these are right."],
   "media-clip-alt": ["Film or sound without alternative text", "If the clip cannot be played, or not be seen or heard, this text is all that is left."],
   "media-clip-type": ["Film or sound without its type", "The type tells a program how to play the clip. Without it, it may not start at all."],

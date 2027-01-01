@@ -16,6 +16,7 @@ pub mod field_outline;
 pub(crate) mod figure_background;
 pub mod font_programs;
 pub mod fonts;
+pub mod formulas;
 pub mod headings;
 pub mod link_color;
 pub mod lists;

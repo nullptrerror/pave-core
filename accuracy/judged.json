@@ -4592,6 +4592,44 @@
         "is": "right"
       }
     ],
+    "math-tagging/plain-text": [
+      {
+        "file": "apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf",
+        "page": 6,
+        "bounds": [
+          45,
+          73,
+          269,
+          167
+        ],
+        "element": "Part/P[170]",
+        "is": "right"
+      },
+      {
+        "file": "apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf",
+        "page": 8,
+        "bounds": [
+          363,
+          385,
+          557,
+          411
+        ],
+        "element": "Part/L[6]/LI/LBody",
+        "is": "right"
+      },
+      {
+        "file": "apache/tika/tika-parsers/tika-parsers-ml/tika-parser-nlp-module/src/test/resources/test-documents/testJournalParser.pdf",
+        "page": 5,
+        "bounds": [
+          324,
+          209,
+          564,
+          305
+        ],
+        "element": "Part/P[154]",
+        "is": "right"
+      }
+    ],
     "note-label/missing": [
       {
         "file": "apache/xmlgraphics-fop/fop/test/pdf/accessibility/pdf/complete.pdf",
