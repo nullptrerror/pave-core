@@ -2289,6 +2289,19 @@
         "element": "Document/Article/Story[577]/Document_ID",
         "is": "right",
         "why": "Bold column heading \"Outputs\" tagged as P beside \"Guiding principles\" above the right-column prose and list."
+      },
+      {
+        "file": "apache/pdfbox/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf",
+        "page": 1,
+        "bounds": [
+          231,
+          727,
+          380,
+          733
+        ],
+        "element": "Document/Article_A/TextSection/_Stn",
+        "is": "right",
+        "why": "Centered all-caps station title \"02148000 WATEREE RIVER NEAR CAMDEN, SC\" above the left-aligned location prose in a uniform-weight document with no heading tags."
       }
     ],
     "heading-text/in-text": [

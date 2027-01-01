@@ -1755,6 +1755,9 @@ pub(super) fn check_untagged_headings(
     let side_sections = side_section_headings(model, pages, blocks, usual, &texts.entries);
     let section_series =
         numbered_section_series(model, blocks, &tables, usual, &texts.entries, &repeated);
+    let has_styled_p = blocks.iter().any(|b| {
+        is(b.element, "P") && !b.is_part && usual.is_unlike(b) && b.characters >= 5 && b.lines <= 2
+    });
     let mut underline_cache = UnderlineCache::new(ctx, pages);
     let mut banner_cache = BannerCache::new(pages);
     for (at, block) in blocks.iter().enumerate() {
@@ -1916,7 +1919,53 @@ pub(super) fn check_untagged_headings(
             !t.contains(char::is_lowercase)
                 && t.chars().filter(|c| c.is_uppercase()).count() >= LEAST_LETTERS
         };
+        let centered_caps = !has_styled_p
+            && !heading_styled
+            && !colored
+            && !is_list_item
+            && !is_nested_section
+            && !texts.entries.contains(&block.element)
+            && !block.has_gap
+            && block.lines == 1
+            && below_block.is_some_and(|below| {
+                let t = trimmed(&block.text);
+                let char_len = t.chars().count();
+                let upper_letters = t.chars().filter(|c| c.is_uppercase()).count();
+                let digits = t.chars().filter(|c| c.is_ascii_digit()).count();
+                let upper_words = t
+                    .split_whitespace()
+                    .filter(|w| w.chars().any(char::is_uppercase))
+                    .count();
+                let block_w = block.bounds.width();
+                let below_w = below.bounds.width();
+                let block_mid = 0.5 * (block.bounds.left + block.bounds.right);
+                let below_mid = 0.5 * (below.bounds.left + below.bounds.right);
+                !repeated.contains(t)
+                    && (10..=80).contains(&char_len)
+                    && !t.chars().any(char::is_lowercase)
+                    && upper_letters >= 10
+                    && upper_letters > digits
+                    && upper_words >= 2
+                    && !t.ends_with(['.', '?', '!', ':', ',', ';', '-'])
+                    && !t.contains("--")
+                    && !t.contains('@')
+                    && !t.contains("://")
+                    && block.page == below.page
+                    && !usual.is_unlike(below)
+                    && below.characters >= 80
+                    && below.text.chars().any(char::is_lowercase)
+                    && below_w >= 240.0
+                    && block_w > 0.0
+                    && below_w >= 1.8 * block_w
+                    && block.bounds.left >= below.bounds.left + 40.0
+                    && block.bounds.right <= below.bounds.right - 40.0
+                    && (block_mid - below_mid).abs() <= 24.0
+                    && !blocks.iter().enumerate().any(|(j, o)| {
+                        j != at && o.page == block.page && on_same_row(&block.bounds, &o.bounds)
+                    })
+            });
         if !colored
+            && !centered_caps
             && (!heading_styled
                 || !block.is_title_with_period(
                     all_caps_section || substep_period || period_display_title,
@@ -1942,6 +1991,8 @@ pub(super) fn check_untagged_headings(
             "is underlined"
         } else if colored {
             "is in a distinct colour"
+        } else if centered_caps {
+            "is centred in capital letters"
         } else {
             how(block, usual)
         };

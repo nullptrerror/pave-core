@@ -2757,6 +2757,49 @@ fixtures! { structure;
         d.text(h2b, 0, 72.0, 666.0, 11.0, "Final summary of seasonal totals.");
         d.finish()
     };
+    "heading-text-centered-caps" => "centered all-caps section headings in a uniform-weight document without heading tags trigger heading-text/in-paragraph", || {
+        let mut d = Doc::new();
+        let p0 = d.elem(None, "P");
+        d.text(p0, 0, 208.0, 730.0, 9.0, "WATERSHED MONITORING STATION REPORT");
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 54.0, 714.0, 9.0, "Location measurements were recorded on the downstream side of the bridge across every month.");
+        d.text(p1, 0, 54.0, 702.0, 9.0, "Additional readings confirm stable seasonal flow rates along the lower river basin.");
+        let p2 = d.elem(None, "P");
+        d.text(p2, 0, 240.0, 676.0, 9.0, "WATER-DISCHARGE RECORDS");
+        let p3 = d.elem(None, "P");
+        d.text(p3, 0, 54.0, 660.0, 9.0, "Period of record covers January to December across all gaging stations in the eastern basin.");
+        d.text(p3, 0, 54.0, 648.0, 9.0, "Monthly discharge figures are published annually by the regional hydrologic office.");
+        d.finish()
+    };
+    "heading-text-centered-caps-controls" => "all-caps lines that are not centered section headings stay quiet: left-aligned caps, single-word stamp, period-terminated notice, continued banner, and caps above caps", || {
+        let mut d = Doc::new();
+        let p0 = d.elem(None, "P");
+        d.text(p0, 0, 54.0, 730.0, 9.0, "ANNUAL STATION DISCHARGE SUMMARY");
+        let p1 = d.elem(None, "P");
+        d.text(p1, 0, 54.0, 714.0, 9.0, "Location measurements were recorded on the downstream side of the bridge across every month.");
+        d.text(p1, 0, 54.0, 702.0, 9.0, "Additional readings confirm stable seasonal flow rates along the lower river basin.");
+        let p2 = d.elem(None, "P");
+        d.text(p2, 0, 270.0, 676.0, 9.0, "CONFIDENTIAL");
+        let p3 = d.elem(None, "P");
+        d.text(p3, 0, 54.0, 660.0, 9.0, "Period of record covers January to December across all gaging stations in the eastern basin.");
+        d.text(p3, 0, 54.0, 648.0, 9.0, "Monthly discharge figures are published annually by the regional hydrologic office.");
+        let p4 = d.elem(None, "P");
+        d.text(p4, 0, 189.0, 622.0, 9.0, "DO NOT DISTRIBUTE WITHOUT WRITTEN CONSENT.");
+        let p5 = d.elem(None, "P");
+        d.text(p5, 0, 54.0, 606.0, 9.0, "Gage-height readings were verified by the regional survey team during spring flood events.");
+        d.text(p5, 0, 54.0, 594.0, 9.0, "Calibration checks were completed prior to every high-water sampling campaign.");
+        let p6 = d.elem(None, "P");
+        d.text(p6, 0, 221.0, 568.0, 9.0, "WATEREE RIVER BASIN--CONTINUED");
+        let p7 = d.elem(None, "P");
+        d.text(p7, 0, 54.0, 552.0, 9.0, "Remarks note that daily discharges remain fair except when powerplant releases fluctuate.");
+        d.text(p7, 0, 54.0, 540.0, 9.0, "Continuous stage data are logged at fifteen-minute intervals throughout the water year.");
+        let p8 = d.elem(None, "P");
+        d.text(p8, 0, 240.0, 514.0, 9.0, "SUMMARY TABLE HEADINGS");
+        let p9 = d.elem(None, "P");
+        d.text(p9, 0, 54.0, 498.0, 9.0, "ANNUAL TOTAL AND MEAN STREAMFLOW VALUES RECORDED FOR WATER YEARS 1930 THROUGH 2004 IN CFS.");
+        d.text(p9, 0, 54.0, 486.0, 9.0, "HIGHEST DAILY MEAN AND MINIMUM FLOW TOTALS ARE TABULATED BELOW BY HYDROLOGIC MONTH.");
+        d.finish()
+    };
     "heading-text-title-above-labels" => "a form without headings: its title has only labels below it, and a line in the same element", headings::title_above_labels;
     "heading-text-headers-beside" => "no heading, and the headers of a table without tags beside each other at the top of the page", headings::headers_beside;
     "heading-text-small-capitals" => "small bold capital letters on three pages: a page header, a heading, and the name of a box with small text; and a bold line above a web address", headings::small_capitals;

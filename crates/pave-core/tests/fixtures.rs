@@ -2515,6 +2515,24 @@ fn a_heading_has_an_element_of_its_own() {
     );
     assert!(contexts("heading-text/paragraph", "heading-text-closing-controls").is_empty());
     assert_eq!(
+        contexts("heading-text/in-paragraph", "heading-text-centered-caps"),
+        [
+            (
+                1,
+                "\"WATERSHED MONITORING STATION REPORT\" is centred in capital letters".to_string()
+            ),
+            (
+                1,
+                "\"WATER-DISCHARGE RECORDS\" is centred in capital letters".to_string()
+            ),
+        ]
+    );
+    assert!(contexts(
+        "heading-text/in-paragraph",
+        "heading-text-centered-caps-controls"
+    )
+    .is_empty());
+    assert_eq!(
         contexts("heading-text/in-text", "heading-text-faq-checkbox-positive"),
         [(1, "\"Eligibility requirements\" is bold".to_string())]
     );

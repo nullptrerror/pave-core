@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE also detects centered single-line all-caps section headings directly above full-width left-aligned mixed-case body prose in uniform-weight documents that lack heading tags (`heading-text/in-paragraph`), while leaving repeated headers, left-aligned all-caps lines, single-word stamps, period-terminated notices, continuation headers, and all-caps blocks above all-caps text quiet.
 - PAVE also flags a plain regular-weight dark closing sentence (`<= 13 pt`) tagged as `H2`–`H6` directly under a strictly larger styled higher-level heading in documents with no non-heading body paragraphs (`heading-text/paragraph`), while keeping documents whose headings end with a full stop quiet.
 - PAVE warns when tagged non-artifact prose has a thin horizontal strikethrough line drawn across the vertical middle of its letters without `/ActualText` or `/Alt` replacement semantics (`struck-text/unmarked`), while leaving underlines, overlines, elements or spans with replacement text, `Code`/`Figure`/`Formula`/`Artifact` content, wide divider rules, hatched patterns, and lines drawn behind text quiet.
 - PAVE also detects larger untagged headings inside mixed container elements (`heading-text/in-text`) when at least two consecutive lines of untagged non-artifact regular body prose sit directly underneath in the same column, while leaving same-size bold labels, artifacted lines, single untagged lines, and bold untagged lines quiet.

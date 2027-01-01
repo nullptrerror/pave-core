@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**762 of 769 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**763 of 770 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -176,7 +176,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/row-column` | 3 | 8 | 8 | 0 | 0 | 0 | 0 | 0 |
 | `heading-start/empty` | 4 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 122 | 1251 | 30 | 2 | 4 | 1 | 0 | 0 |
+| `heading-text/in-paragraph` | 123 | 1253 | 31 | 2 | 4 | 1 | 0 | 0 |
 | `heading-text/in-text` | 19 | 70 | 14 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
@@ -299,7 +299,7 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 139 (96.5 %) | 0 | 5 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 95 (83.3 %) | 10 | 9 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 97 (85.1 %) | 8 | 9 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 105 (91.3 %) | 2 | 8 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 123 (91.1 %) | 0 | 12 |
 
@@ -307,7 +307,7 @@ On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 104 | 12 | 7 |
+| A heading has no heading tag. | 123 | 106 | 10 | 7 |
 | A picture with a meaning has no text. | 25 | 17 | 0 | 8 |
 | Readers get other characters than the page shows, or none. | 19 | 14 | 0 | 5 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
@@ -431,7 +431,6 @@ This is the list for the next rules.
 | A heading has no heading tag. | 1 | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 8 | “The Volunteer Promise”. (75 199 261 220) |
 | A heading has no heading tag. | 4 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | “HHS NON-OVERLAP SELECT AGENTS AND TOXINS”. (72 683 296 693)<br>“USDA HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS”. (324 683 511 714)<br>“HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS/ SELECT AGENTS”. (72 300 300 321)<br>“LISTED PLANT PATHOGENS”. (324 404 448 414) |
 | A heading has no heading tag. | 2 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The title. (148 713 443 727)<br>“APPEARANCES:”. (126 352 212 365) |
-| A heading has no heading tag. | 2 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The title. (231 727 380 733)<br>“WATER-DISCHARGE RECORDS”. (258 671 349 677) |
 | A heading has no heading tag. | 3 | [chrome-text-selection-markedContent.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/chrome-text-selection-markedContent.pdf), p. 1 | The title. (27 485 179 518)<br>“Business risk”. (786 484 858 499)<br>“Valuation risk”. (786 427 861 442) |
 | A picture with a meaning has no text. | 1 | [2023-06-20-PV.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/2023-06-20-PV.pdf), p. 1 | The logo has the name of the town and is an artifact. (254 899 358 973) |
 | A picture with a meaning has no text. | 1 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | The check boxes are only drawn, so nobody hears which one has a cross. (169 656 330 667) |
@@ -477,7 +476,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Flag plain closing sentences tagged as H2-H6 under larger styled headings without body prose | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
+| 2027-01-01 | Detect centered all-caps section headings in uniform-weight documents without heading tags | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 763 of 763 | 7 of 70 | 139 of 144 | 325 of 364 |
+| 2027-01-01 | [Flag plain closing sentences tagged as H2-H6 under larger styled headings without body prose](https://github.com/nullptrerror/pave-core/commit/a50ca28) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
 | 2027-01-01 | [Warn when tagged prose is visually struck out without replacement text](https://github.com/nullptrerror/pave-core/commit/1b35623) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 762 of 762 | 7 of 70 | 139 of 144 | 323 of 364 |
 | 2027-01-01 | [Detect larger headings inside mixed containers directly above untagged regular body prose](https://github.com/nullptrerror/pave-core/commit/ae484c4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 755 of 755 | 7 of 70 | 138 of 144 | 322 of 364 |
 | 2027-01-01 | [Coalesce out-of-order single-row interlocking text runs into one heading line](https://github.com/nullptrerror/pave-core/commit/1ac9e5f) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 754 of 754 | 7 of 70 | 138 of 144 | 321 of 364 |
