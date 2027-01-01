@@ -79,7 +79,10 @@ impl<'m> Languages<'m> {
         for (index, element) in model.elements.iter().enumerate() {
             // An element comes after the one that it is in.
             let around = element.parent.map(|parent| languages.elements[parent]);
-            let own = model.text_entry(index, b"Lang");
+            let own = model
+                .has_text_entry(index, b"Lang")
+                .then(|| model.text_entry(index, b"Lang"))
+                .flatten();
             let number = own
                 .and_then(|tag| languages.number(&tag))
                 .or(around)
@@ -376,7 +379,7 @@ pub(crate) fn check_other_scripts_with(
                     && latin_usual
                     && glyphs
                         .iter()
-                        .all(|glyph| glyph.text.as_deref().is_none_or(str::is_ascii))
+                        .all(|glyph| glyph.text.as_ref().is_none_or(|t| t.as_bytes().is_ascii()))
                 {
                     last = Some(place);
                     continue;

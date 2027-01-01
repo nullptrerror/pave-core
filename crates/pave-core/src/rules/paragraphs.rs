@@ -10,7 +10,7 @@
 use crate::collector::IssueCollector;
 use crate::content_model::{union, Leaf, LeafKind, PageContent};
 use crate::context::ValidationContext;
-use crate::fasthash::{FastMap, FastSet};
+use crate::fasthash::FastSet;
 use crate::models::{quoted, Bounds, Occurrence};
 use crate::pdf_utils::{get_dict, get_dict_entry, get_rect_resolved, inherited_field_entry};
 use crate::rules::annotations::{is_type, shown_on_page};
@@ -20,7 +20,6 @@ use crate::rules::lists::starts_with_label;
 use crate::rules::reading_order::{can_stand_anywhere, each_sequence, is_in_a_line};
 use crate::script::Script;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
-use crate::text::Glyph;
 
 /// A paragraph of one line has at least as many characters if it can be a part of a longer one.
 /// Shorter lines are often lists or addresses.
@@ -200,26 +199,61 @@ impl Piece<'_> {
         text(self.leaf, self.string).collect()
     }
 
+    /// First non-whitespace character of this piece without iterator-chain overhead on ASCII.
+    #[inline]
+    fn first_non_ws_char(&self) -> Option<char> {
+        let glyphs = self.leaf.strings.get(self.string)?;
+        for glyph in glyphs {
+            let Some(t) = &glyph.text else {
+                continue;
+            };
+            let bytes = t.as_bytes();
+            if bytes.len() == 1 && bytes[0] < 0x80 {
+                if !bytes[0].is_ascii_whitespace() {
+                    return Some(bytes[0] as char);
+                }
+            } else if bytes.is_ascii() {
+                for &b in bytes {
+                    if !b.is_ascii_whitespace() {
+                        return Some(b as char);
+                    }
+                }
+            } else if let Some(c) = t.as_str().chars().find(|c| !c.is_whitespace()) {
+                return Some(c);
+            }
+        }
+        None
+    }
+
     /// Whether its first character is a small letter.
+    #[inline]
     fn is_lowercase(&self) -> bool {
-        let mut characters = text(self.leaf, self.string).flat_map(str::chars);
-        let first = characters.find(|c| !c.is_whitespace());
-        first.is_some_and(char::is_lowercase)
+        self.first_non_ws_char().is_some_and(|c| {
+            if c.is_ascii() {
+                c.is_ascii_lowercase()
+            } else {
+                c.is_lowercase()
+            }
+        })
     }
 
     /// Whether a sentence can start with its first character: with a capital, or in a script that
     /// has none.
+    #[inline]
     fn starts_sentence(&self) -> bool {
-        let mut characters = text(self.leaf, self.string).flat_map(str::chars);
-        let first = characters.find(|c| !c.is_whitespace());
-        let has_syllables = |c| Script::of(c).is_some_and(Script::has_syllables);
-        first.is_some_and(|c| c.is_uppercase() || has_syllables(c))
+        self.first_non_ws_char().is_some_and(|c| {
+            if c.is_ascii() {
+                c.is_ascii_uppercase()
+            } else {
+                c.is_uppercase() || Script::of(c).is_some_and(Script::has_syllables)
+            }
+        })
     }
 
     /// Whether its first visible character could begin a bare first numbered item (`1.`, `1)`, `(1)`).
+    #[inline]
     fn starts_first_item(&self) -> bool {
-        let mut characters = text(self.leaf, self.string).flat_map(str::chars);
-        matches!(characters.find(|c| !c.is_whitespace()), Some('1' | '('))
+        matches!(self.first_non_ws_char(), Some('1' | '('))
     }
 
     fn height(&self) -> f64 {
@@ -269,10 +303,28 @@ impl<'a> Line<'a> {
     }
 
     /// Last non-whitespace character of `strings` without allocating a `String`.
+    #[inline]
     fn last_non_ws_char(strings: &[(bool, &Leaf, usize)]) -> Option<char> {
         for &(_, leaf, string) in strings.iter().rev() {
-            for part in text(leaf, string).rev() {
-                if let Some(c) = part.chars().rev().find(|c| !c.is_whitespace()) {
+            let Some(glyphs) = leaf.strings.get(string) else {
+                continue;
+            };
+            for glyph in glyphs.iter().rev() {
+                let Some(t) = &glyph.text else {
+                    continue;
+                };
+                let bytes = t.as_bytes();
+                if bytes.len() == 1 && bytes[0] < 0x80 {
+                    if !bytes[0].is_ascii_whitespace() {
+                        return Some(bytes[0] as char);
+                    }
+                } else if bytes.is_ascii() {
+                    for &b in bytes.iter().rev() {
+                        if !b.is_ascii_whitespace() {
+                            return Some(b as char);
+                        }
+                    }
+                } else if let Some(c) = t.as_str().chars().rev().find(|c| !c.is_whitespace()) {
                     return Some(c);
                 }
             }
@@ -282,11 +334,32 @@ impl<'a> Line<'a> {
 
     /// Zero-allocation necessary check before `ends_sentence(&self.text())`: true whenever the
     /// last non-whitespace, non-closing-quote character is sentence-ending punctuation.
+    #[inline]
     fn may_end_sentence(&self) -> bool {
         let mut seen_non_ws = false;
         for &(_, leaf, string) in self.strings.iter().rev() {
-            for part in text(leaf, string).rev() {
-                for c in part.chars().rev() {
+            let Some(glyphs) = leaf.strings.get(string) else {
+                continue;
+            };
+            for glyph in glyphs.iter().rev() {
+                let Some(t) = &glyph.text else {
+                    continue;
+                };
+                let bytes = t.as_bytes();
+                if bytes.len() == 1 && bytes[0] < 0x80 {
+                    let b = bytes[0];
+                    if !seen_non_ws {
+                        if b.is_ascii_whitespace() {
+                            continue;
+                        }
+                        seen_non_ws = true;
+                    }
+                    if matches!(b, b'"' | b'\'' | b')' | b']') {
+                        continue;
+                    }
+                    return matches!(b, b'.' | b'!' | b'?');
+                }
+                for c in t.as_str().chars().rev() {
                     if !seen_non_ws {
                         if c.is_whitespace() {
                             continue;
@@ -360,7 +433,7 @@ impl<'a> Paragraph<'a> {
     /// following bold or outdented label line sitting immediately beside a `/Btn` checkbox/radio
     /// widget (e.g. a field hint followed by a checkbox label in one `P`).
     fn record_checkbox_last(&mut self, model: &StructureModel, page_checkboxes: &[Vec<Bounds>]) {
-        if model.elements[self.element].mapped != "P" {
+        if page_checkboxes.is_empty() || model.elements[self.element].mapped != "P" {
             self.prev_sentence_line = None;
             return;
         }
@@ -487,17 +560,18 @@ impl<'a> Paragraph<'a> {
         });
         let next_may_outdent = {
             let nh = nl.first.height();
-            let dist = b.bottom - nl.bounds.bottom;
             let indent = b.left - nl.bounds.left;
-            nl.first.direction.is_along_side()
-                && !nl.has_columns
+            indent >= 0.8 * nh
+                && indent <= 6.0 * nh
                 && nl.first.page == page
+                && !nl.has_columns
+                && nl.first.direction.is_along_side()
                 && dir.is_like(nl.first.direction)
                 && (nh - h).abs() <= 1.0
-                && dist > 0.0
-                && dist <= FURTHEST[1] * nh
-                && indent >= 0.8 * nh
-                && indent <= 6.0 * nh
+                && {
+                    let dist = b.bottom - nl.bounds.bottom;
+                    dist > 0.0 && dist <= FURTHEST[1] * nh
+                }
                 && nl.first.starts_sentence()
         };
 
@@ -1183,40 +1257,66 @@ impl Direction {
     }
 }
 
-/// The place of the visible characters of a string, turned so that the text runs to the right, and
-/// the widest gap between them.
-fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)> {
+/// The place of the visible characters of a string, turned so that the text runs to the right,
+/// the widest gap between them, and whether the string contains any RTL characters.
+fn ink_and_rtl(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64, bool)> {
     let cells = leaf.glyph_rects.get(string)?;
     let glyphs = leaf.strings.get(string)?;
     let len = cells.len().min(glyphs.len());
-    let is_visible = |glyph: &Glyph| {
-        let first = glyph.text.as_deref().and_then(|text| text.bytes().next());
-        // Most characters are of this kind, and the other test takes longer.
-        first.is_some_and(|byte| byte.is_ascii_graphic() || !glyph.is_blank())
-    };
     let mut first = None;
     let mut last = 0usize;
+    let mut last_right = 0.0_f64;
     let mut gap = 0.0_f64;
+    let mut rtl = false;
     if direction.0 == 1.0 && direction.1 == 0.0 {
         for (idx, glyph) in glyphs.iter().enumerate().take(len) {
-            if !is_visible(glyph) {
+            let Some(t) = &glyph.text else {
                 continue;
+            };
+            let bytes = t.as_bytes();
+            let Some(&b) = bytes.first() else {
+                continue;
+            };
+            if bytes.len() == 1 && b < 0x80 {
+                if !b.is_ascii_graphic() && glyph.is_blank() {
+                    continue;
+                }
+            } else {
+                if !rtl && (b >= 0x80 || !bytes.is_ascii()) {
+                    rtl = is_from_right(t.as_str());
+                }
+                if !b.is_ascii_graphic() && glyph.is_blank() {
+                    continue;
+                }
             }
+            let c = cells[idx];
+            let (c_left, c_right) = if c.left <= c.right {
+                (c.left, c.right)
+            } else {
+                (c.right, c.left)
+            };
             if first.is_none() {
                 first = Some(idx);
             } else if idx > last + 1 {
-                gap = gap.max(cells[idx].in_order().left - cells[last].in_order().right);
+                gap = gap.max(c_left - last_right);
             }
             last = idx;
+            last_right = c_right;
         }
         let first = first?;
+        if !rtl && glyphs.len() > len {
+            rtl = glyphs[len..]
+                .iter()
+                .filter_map(|g| g.text.as_deref())
+                .any(is_from_right);
+        }
         let first_b = cells[first].in_order();
         let bounds = if last == first {
             first_b
         } else {
             union(Some(first_b), cells[last].in_order())?
         };
-        return bounds.is_finite().then_some((bounds, gap));
+        return bounds.is_finite().then_some((bounds, gap, rtl));
     }
     // It takes time to find the size, and only slanted texts need it.
     let size = if direction.is_along_side() {
@@ -1226,7 +1326,17 @@ fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)
     };
     let place = |cell: usize| direction.turn(&cells[cell], size);
     for (idx, glyph) in glyphs.iter().enumerate().take(len) {
-        if !is_visible(glyph) {
+        let Some(t) = &glyph.text else {
+            continue;
+        };
+        let bytes = t.as_bytes();
+        let Some(&b) = bytes.first() else {
+            continue;
+        };
+        if !(bytes.len() == 1 && b < 0x80) && !rtl && (b >= 0x80 || !bytes.is_ascii()) {
+            rtl = is_from_right(t.as_str());
+        }
+        if !b.is_ascii_graphic() && glyph.is_blank() {
             continue;
         }
         if first.is_none() {
@@ -1237,13 +1347,19 @@ fn ink(leaf: &Leaf, string: usize, direction: Direction) -> Option<(Bounds, f64)
         last = idx;
     }
     let first = first?;
+    if !rtl && glyphs.len() > len {
+        rtl = glyphs[len..]
+            .iter()
+            .filter_map(|g| g.text.as_deref())
+            .any(is_from_right);
+    }
     let first_b = place(first);
     let bounds = if last == first {
         first_b
     } else {
         union(Some(first_b), place(last))?
     };
-    bounds.is_finite().then_some((bounds, gap))
+    bounds.is_finite().then_some((bounds, gap, rtl))
 }
 
 fn is_closing_quote(c: char) -> bool {
@@ -1319,10 +1435,9 @@ fn feed_sequence<'a>(
             _ => Direction::of_page(page.rotation),
         };
         let direction = Direction::of(leaf, i).unwrap_or_else(usual);
-        let Some((bounds, gap)) = ink(leaf, i, direction) else {
+        let Some((bounds, gap, is_from_right)) = ink_and_rtl(leaf, i, direction) else {
             continue;
         };
-        let is_from_right = text(leaf, i).any(is_from_right);
         let piece = Piece {
             page: number,
             leaf,
@@ -1359,7 +1474,7 @@ fn feed_sequence<'a>(
 fn collect_page_checkboxes(ctx: &ValidationContext, pages: &[PageContent]) -> Vec<Vec<Bounds>> {
     const PUSH_BUTTON: i64 = 1 << 16;
     let doc = ctx.doc;
-    pages
+    let result: Vec<Vec<Bounds>> = pages
         .iter()
         .map(|page| {
             if page.rotation % 360 != 0 {
@@ -1402,7 +1517,12 @@ fn collect_page_checkboxes(ctx: &ValidationContext, pages: &[PageContent]) -> Ve
             }
             boxes
         })
-        .collect()
+        .collect();
+    if result.iter().all(Vec::is_empty) {
+        Vec::new()
+    } else {
+        result
+    }
 }
 
 pub fn check_paragraphs<'a>(
@@ -1512,27 +1632,20 @@ fn check_table_cell_paragraphs<'a>(
         return;
     }
     let in_table_only = table_only_mask(model);
-    let numbers: FastMap<u32, usize> = pages.iter().map(|page| page.page_number).zip(0..).collect();
     let mut seen_sequences: FastSet<*const usize> = Default::default();
     let mut seen_nodes: FastSet<usize> = Default::default();
     let mut stack: Vec<(usize, usize, usize)> = Vec::new();
 
-    for (cell_idx, el) in model.elements.iter().enumerate() {
-        if el.mapped != "TD" || !in_table_only[cell_idx] || el.kids.is_empty() {
-            continue;
-        }
-        let mut last: Option<Paragraph<'a>> = None;
-        let mut open: Option<Paragraph<'a>> = None;
-        let mut finish = |last: &mut Option<Paragraph<'a>>,
-                          mut paragraph: Paragraph<'a>,
-                          _: Option<&mut Rows>| {
-            paragraph.end_page(model, &[]);
-            emit_several_paragraphs(pages, &paragraph, collector);
-            emit_split_paragraph(model, last.as_ref(), &paragraph, collector, false);
-            *last = Some(paragraph);
-        };
-
-        if el.children.is_empty() {
+    // Checks whether a leaf-only element (`children.is_empty()`) has at most 1 non-artifact text
+    // string across its unseen MCIDs. A cell containing a single paragraph with <= 1 text string
+    // can never trigger `paragraph-text/several` (needs >= 2 lines) or `paragraph-text/split`
+    // (needs >= 2 paragraphs).
+    let single_block_has_at_most_one_string = |elem_idx: usize,
+                                               seen_sequences: &mut FastSet<*const usize>|
+     -> bool {
+        let el = &model.elements[elem_idx];
+        if !holds_text(&el.mapped) {
+            // Still mark sequences seen to keep shared-sequence deduplication identical.
             for kid in &el.kids {
                 let Kid::Content(ci) = *kid else { continue };
                 let ContentRef::Mcid {
@@ -1544,7 +1657,90 @@ fn check_table_cell_paragraphs<'a>(
                 else {
                     continue;
                 };
-                let Some(&number) = numbers.get(page_num) else {
+                if let Some(number) = crate::rules::text::page_index_by_number(pages, *page_num) {
+                    if let Some(leaves) = pages[number].sequence_leaves(*stream, *mcid) {
+                        seen_sequences.insert(leaves.as_ptr());
+                    }
+                }
+            }
+            return true;
+        }
+        if el.kids.len() == 1 {
+            if let Kid::Content(ci) = el.kids[0] {
+                if let ContentRef::Mcid {
+                    page: Some(page_num),
+                    stream,
+                    mcid,
+                    ..
+                } = &el.content[ci]
+                {
+                    let Some(number) = crate::rules::text::page_index_by_number(pages, *page_num)
+                    else {
+                        return true;
+                    };
+                    let page = &pages[number];
+                    let Some(leaves) = page.sequence_leaves(*stream, *mcid) else {
+                        return true;
+                    };
+                    let mut strings = 0usize;
+                    let first_seq = leaves
+                        .first()
+                        .map(|&l| page.leaves[l].mcid_mark().and_then(|m| m.seq));
+                    for &l in leaves {
+                        let leaf = &page.leaves[l];
+                        if Some(leaf.mcid_mark().and_then(|m| m.seq)) != first_seq {
+                            break;
+                        }
+                        if leaf.kind == LeafKind::Text && !leaf.artifact {
+                            strings += leaf.string_count();
+                            if strings >= 2 {
+                                return false;
+                            }
+                        }
+                    }
+                    seen_sequences.insert(leaves.as_ptr());
+                    return true;
+                }
+                return true;
+            }
+        }
+        false
+    };
+
+    for (cell_idx, el) in model.elements.iter().enumerate() {
+        if el.mapped != "TD" || !in_table_only[cell_idx] || el.kids.is_empty() {
+            continue;
+        }
+        // Fast path: 90%+ of table cells in data-heavy PDFs are either direct 1-MCID `TD` cells or
+        // `TD -> P` cells holding a single short string (<= 1 string), which cannot form 2 lines
+        // or 2 paragraphs.
+        if el.children.is_empty() {
+            if single_block_has_at_most_one_string(cell_idx, &mut seen_sequences) {
+                continue;
+            }
+            let mut last: Option<Paragraph<'a>> = None;
+            let mut open: Option<Paragraph<'a>> = None;
+            let mut finish = |last: &mut Option<Paragraph<'a>>,
+                              mut paragraph: Paragraph<'a>,
+                              _: Option<&mut Rows>| {
+                paragraph.end_page(model, &[]);
+                emit_several_paragraphs(pages, &paragraph, collector);
+                emit_split_paragraph(model, last.as_ref(), &paragraph, collector, false);
+                *last = Some(paragraph);
+            };
+            for kid in &el.kids {
+                let Kid::Content(ci) = *kid else { continue };
+                let ContentRef::Mcid {
+                    page: Some(page_num),
+                    stream,
+                    mcid,
+                    ..
+                } = &el.content[ci]
+                else {
+                    continue;
+                };
+                let Some(number) = crate::rules::text::page_index_by_number(pages, *page_num)
+                else {
                     continue;
                 };
                 let page = &pages[number];
@@ -1573,17 +1769,42 @@ fn check_table_cell_paragraphs<'a>(
             continue;
         }
 
+        if el.kids.len() == 1 {
+            if let Kid::Element(only_child) = el.kids[0] {
+                let child = &model.elements[only_child];
+                if child.children.is_empty()
+                    && !can_stand_anywhere(child)
+                    && single_block_has_at_most_one_string(only_child, &mut seen_sequences)
+                {
+                    continue;
+                }
+            }
+        }
+
+        let mut last: Option<Paragraph<'a>> = None;
+        let mut open: Option<Paragraph<'a>> = None;
+        let mut finish = |last: &mut Option<Paragraph<'a>>,
+                          mut paragraph: Paragraph<'a>,
+                          _: Option<&mut Rows>| {
+            paragraph.end_page(model, &[]);
+            emit_several_paragraphs(pages, &paragraph, collector);
+            emit_split_paragraph(model, last.as_ref(), &paragraph, collector, false);
+            *last = Some(paragraph);
+        };
+
         seen_nodes.clear();
         stack.clear();
         seen_nodes.insert(cell_idx);
         stack.push((cell_idx, 0, cell_idx));
 
-        while let Some((index, next, block)) = stack.pop() {
+        while let Some(top) = stack.last_mut() {
+            let (index, next, block) = *top;
             let element = &model.elements[index];
             let Some(&kid) = element.kids.get(next) else {
+                stack.pop();
                 continue;
             };
-            stack.push((index, next + 1, block));
+            top.1 = next + 1;
             let content = match kid {
                 Kid::Element(kid_idx) => {
                     let child = &model.elements[kid_idx];
@@ -1608,7 +1829,7 @@ fn check_table_cell_paragraphs<'a>(
             else {
                 continue;
             };
-            let Some(&number) = numbers.get(page_num) else {
+            let Some(number) = crate::rules::text::page_index_by_number(pages, *page_num) else {
                 continue;
             };
             let page = &pages[number];
