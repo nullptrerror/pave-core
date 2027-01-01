@@ -19,7 +19,7 @@ use crate::pdf_utils::get_name_string;
 use crate::rules::artifacted::text as leaf_text;
 use crate::rules::readable::Readable;
 use crate::rules::reading_order::{is_in_a_line, turned};
-use crate::rules::text::{page_by_number, sequence_text, Extent};
+use crate::rules::text::{append_sequence_text, page_by_number, Extent};
 use crate::rules::texts::Texts;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
@@ -245,7 +245,20 @@ impl Count {
 /// The start of the text of element `index`, long enough for a label. The text of inner lists
 /// belongs to their own items.
 fn opening_text(model: &StructureModel, index: usize, pages: &[PageContent]) -> String {
-    start_of_text(model, index, pages, LABEL_LENGTH)
+    let mut text = String::new();
+    opening_text_into(model, index, pages, &mut text);
+    text
+}
+
+fn opening_text_into(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    text: &mut String,
+) {
+    text.clear();
+    let mut kids_left = LABEL_KIDS;
+    add_text(model, index, pages, LABEL_LENGTH, text, &mut kids_left);
 }
 
 /// Like `opening_text`, also using `/ActualText` on structure elements (ISO 32000-1, 14.9.4) and
@@ -313,8 +326,7 @@ fn add_text_with_actual(
                     continue;
                 };
                 if let Some(page) = page_by_number(pages, *page) {
-                    let start = sequence_text(page, *stream, *mcid, extent);
-                    text.push_str(&start);
+                    append_sequence_text(page, *stream, *mcid, extent, text);
                 }
             }
         }
@@ -368,8 +380,7 @@ fn add_text(
                     continue;
                 };
                 if let Some(page) = page_by_number(pages, *page) {
-                    let start = sequence_text(page, *stream, *mcid, extent);
-                    text.push_str(&start);
+                    append_sequence_text(page, *stream, *mcid, extent, text);
                 }
             }
         }
@@ -377,7 +388,12 @@ fn add_text(
 }
 
 /// The labels of the list `index`, if all of its items have one.
-fn labels(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<Vec<Label>> {
+fn labels_with_buf(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    buf: &mut String,
+) -> Option<Vec<Label>> {
     let is = |kid: &usize, tag: &str| model.elements[*kid].mapped == tag;
     let mut tagged = None;
     model
@@ -388,13 +404,19 @@ fn labels(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option
             if *tagged.get_or_insert(label.is_some()) != label.is_some() {
                 return None;
             }
-            let text = opening_text(model, label.unwrap_or(item), pages);
+            opening_text_into(model, label.unwrap_or(item), pages, buf);
             match label {
-                Some(_) => Label::tagged(&text),
-                None => Label::untagged(&text),
+                Some(_) => Label::tagged(buf),
+                None => Label::untagged(buf),
             }
         })
         .collect()
+}
+
+/// The labels of the list `index`, if all of its items have one.
+fn labels(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<Vec<Label>> {
+    let mut buf = String::new();
+    labels_with_buf(model, index, pages, &mut buf)
 }
 
 /// Whether an item of the list `index` has a label element.
@@ -828,17 +850,30 @@ fn is_bullet(c: char) -> bool {
 }
 
 /// The bullet that all items of the list `index` start with.
-fn bullet(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<char> {
+fn bullet_with_buf(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    buf: &mut String,
+) -> Option<char> {
     let items = model.kid_elements(index);
     let mut items = items.filter(|&kid| model.elements[kid].mapped == "LI");
-    let bullet = |item: usize| {
-        let text = opening_text(model, item, pages);
-        trimmed(&text).chars().next().filter(|&c| is_bullet(c))
-    };
-    let first = bullet(items.next()?)?;
-    items
-        .all(|item| bullet(item) == Some(first))
-        .then_some(first)
+    let first_item = items.next()?;
+    opening_text_into(model, first_item, pages, buf);
+    let first = trimmed(buf).chars().next().filter(|&c| is_bullet(c))?;
+    for item in items {
+        opening_text_into(model, item, pages, buf);
+        if trimmed(buf).chars().next().filter(|&c| is_bullet(c)) != Some(first) {
+            return None;
+        }
+    }
+    Some(first)
+}
+
+/// The bullet that all items of the list `index` start with.
+fn bullet(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<char> {
+    let mut buf = String::new();
+    bullet_with_buf(model, index, pages, &mut buf)
 }
 
 /// What shows that neighbours in the structure tree belong to one list.
@@ -854,19 +889,24 @@ enum Mark {
 }
 
 impl Mark {
-    fn of(model: &StructureModel, index: usize, pages: &[PageContent]) -> Option<Mark> {
+    fn of(
+        model: &StructureModel,
+        index: usize,
+        pages: &[PageContent],
+        buf: &mut String,
+    ) -> Option<Mark> {
         match model.elements[index].mapped.as_str() {
             "P" => {
-                let text = opening_text(model, index, pages);
-                let text = trimmed(&text);
+                opening_text_into(model, index, pages, buf);
+                let text = trimmed(buf);
                 match text.chars().next()? {
                     c if is_bullet(c) && text.len() > c.len_utf8() => Some(Mark::Bullet(c)),
                     _ => Label::untagged(text).map(Mark::Number),
                 }
             }
-            "L" => match bullet(model, index, pages) {
+            "L" => match bullet_with_buf(model, index, pages, buf) {
                 Some(bullet) => Some(Mark::BulletList(bullet)),
-                None => labels(model, index, pages).map(Mark::List),
+                None => labels_with_buf(model, index, pages, buf).map(Mark::List),
             },
             _ => None,
         }
@@ -1282,6 +1322,7 @@ pub(crate) fn check_list_tagging(
     };
     let roots: Vec<Kid> = model.roots.iter().map(|&r| Kid::Element(r)).collect();
     let inner = model.elements.iter().map(|e| e.kids.as_slice());
+    let mut text_buf = String::with_capacity(64);
     for kids in std::iter::once(roots.as_slice()).chain(inner) {
         let mut run: Option<Run> = None;
         let mut previous = [None; 2];
@@ -1291,7 +1332,8 @@ pub(crate) fn check_list_tagging(
                 Kid::Element(kid) => Some(kid),
                 Kid::Content(_) => None,
             };
-            let marked = index.and_then(|kid| Mark::of(model, kid, pages).map(|mark| (kid, mark)));
+            let marked = index
+                .and_then(|kid| Mark::of(model, kid, pages, &mut text_buf).map(|mark| (kid, mark)));
             if let ([Some(before), Some(p)], Some((after, mark))) = (previous, &marked) {
                 if !texts.entries.contains(&p) {
                     let found = match mark {
@@ -1378,8 +1420,8 @@ fn check_wrapped_numbered_lists(
         }
     };
 
-    let page_rot =
-        |page_num: u32| -> i64 { page_by_number(pages, page_num).map_or(0, |p| p.rotation) };
+    let page_rots: FastMap<u32, i64> = pages.iter().map(|p| (p.page_number, p.rotation)).collect();
+    let page_rot = |page_num: u32| -> i64 { page_rots.get(&page_num).copied().unwrap_or(0) };
 
     let has_only_form_or_blank = |kid: usize| -> bool {
         if readable.is_blank(kid) {
@@ -1417,34 +1459,33 @@ fn check_wrapped_numbered_lists(
         on_row(a) || on_row(b)
     };
 
+    let mut excluded = vec![false; model.elements.len()];
+    for (idx, el) in model.elements.iter().enumerate() {
+        let own = matches!(el.mapped.as_str(), "L" | "Table" | "TOC" | "TOCI" | "Index");
+        excluded[idx] = own || el.parent.is_some_and(|p| excluded[p]);
+    }
+
+    let mut elem_kids: Vec<usize> = Vec::new();
+    let mut candidates: Vec<Item> = Vec::new();
+    let mut text_buf = String::with_capacity(64);
     for (parent_idx, parent) in model.elements.iter().enumerate() {
-        let mut inside_excluded = false;
-        for anc in std::iter::once(parent_idx).chain(model.ancestors(parent_idx)) {
-            if matches!(
-                model.elements[anc].mapped.as_str(),
-                "L" | "Table" | "TOC" | "TOCI" | "Index"
-            ) {
-                inside_excluded = true;
-                break;
-            }
-        }
-        if inside_excluded {
+        if excluded[parent_idx] || parent.kids.len() < FEWEST_NUMBERED {
             continue;
         }
 
-        let elem_kids: Vec<usize> = parent
-            .kids
-            .iter()
-            .filter_map(|k| match *k {
-                Kid::Element(idx) if !readable.is_blank(idx) => Some(idx),
-                _ => None,
-            })
-            .collect();
+        elem_kids.clear();
+        for k in &parent.kids {
+            if let Kid::Element(idx) = *k {
+                if !readable.is_blank(idx) {
+                    elem_kids.push(idx);
+                }
+            }
+        }
         if elem_kids.len() < FEWEST_NUMBERED {
             continue;
         }
 
-        let mut candidates: Vec<Item> = Vec::new();
+        candidates.clear();
         for (kid_pos, &kid) in elem_kids.iter().enumerate() {
             let Some((p, wrapped)) = unwrap_single_p(kid) else {
                 continue;
@@ -1452,8 +1493,8 @@ fn check_wrapped_numbered_lists(
             if texts.entries.contains(&p) || model.pages(p).len() != 1 {
                 continue;
             }
-            let text = opening_text(model, p, pages);
-            let text = trimmed(&text);
+            opening_text_into(model, p, pages, &mut text_buf);
+            let text = trimmed(&text_buf);
             let Some(label) = Label::untagged(text) else {
                 continue;
             };

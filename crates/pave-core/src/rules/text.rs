@@ -66,7 +66,7 @@ fn precompute_element_scopes(
             own_override.push((i, has_own_alt));
         }
         let actual_text = parent.actual_text || has_own_actual;
-        let alt = parent.alt || model.has_visible_text(i, b"Alt");
+        let alt = parent.alt || (has_own_alt && model.has_visible_text(i, b"Alt"));
         let mapped = el.mapped.as_str();
         let is_label = parent.is_label || mapped == "Lbl";
         let (nearest_li_has_label, in_lbody_since_li) = if mapped == "LI" {
@@ -533,18 +533,18 @@ fn check_text_on_page<'p>(
             actual_text,
             ..
         } = scope;
+        let check_meaning_here = !(leaf.artifact || actual_text || scope.alt);
+        let check_dingbat = !leaf.to_unicode && !actual_text;
+        let check_bytes = leaf.to_unicode || check_meaning_here;
         for i in 0..leaf.rects.len() {
             let glyphs = leaf.strings.get(i);
             if let Some(glyphs) = glyphs.as_ref() {
                 // Fast single-pass scan over the string's glyphs: in the common clean case
                 // (all mapped, no NUL/0xEE+ bytes, no dingbats), skip all slow-path rescans.
-                let check_meaning_here = !(leaf.artifact || actual_text || scope.alt);
-                let check_dingbat = !leaf.to_unicode && !actual_text;
-                let check_bytes = leaf.to_unicode || check_meaning_here;
                 let mut needs_slow = glyphs.is_empty();
                 if !needs_slow {
                     for g in glyphs.iter() {
-                        let Some(t) = g.text.as_deref() else {
+                        let Some(t) = &g.text else {
                             if !actual_text {
                                 needs_slow = true;
                                 break;
@@ -555,9 +555,17 @@ fn check_text_on_page<'p>(
                             needs_slow = true;
                             break;
                         }
-                        if check_bytes && t.bytes().any(|b| b.wrapping_sub(1) >= 0xED) {
-                            needs_slow = true;
-                            break;
+                        if check_bytes {
+                            let bytes = t.as_bytes();
+                            if bytes.len() == 1 {
+                                if bytes[0].wrapping_sub(1) >= 0xED {
+                                    needs_slow = true;
+                                    break;
+                                }
+                            } else if bytes.iter().any(|&b| b.wrapping_sub(1) >= 0xED) {
+                                needs_slow = true;
+                                break;
+                            }
                         }
                     }
                 }
@@ -581,9 +589,11 @@ fn check_text_on_page<'p>(
                     }
                 }
             }
-            let run = &mut runs[usize::from(leaf.artifact)];
             if !no_actual_scope {
-                report(run.take(page_number), standards, collector);
+                if !has_doc_lang {
+                    let run = &mut runs[usize::from(leaf.artifact)];
+                    report(run.take(page_number), standards, collector);
+                }
                 continue;
             }
             if glyphs.is_none() {
@@ -591,8 +601,12 @@ fn check_text_on_page<'p>(
             }
             if has_lang {
                 page_passes += 1;
-                report(run.take(page_number), standards, collector);
+                if !has_doc_lang {
+                    let run = &mut runs[usize::from(leaf.artifact)];
+                    report(run.take(page_number), standards, collector);
+                }
             } else {
+                let run = &mut runs[usize::from(leaf.artifact)];
                 report(run.add(page_number, leaf, i), standards, collector);
             }
         }
@@ -911,23 +925,25 @@ impl Extent {
     };
 }
 
-/// The text of a marked-content sequence within `extent`.
-pub(crate) fn sequence_text(
+/// Appends the text of a marked-content sequence within `extent` into `text`.
+pub(crate) fn append_sequence_text(
     pc: &PageContent,
     stream: Option<(u32, u16)>,
     mcid: i64,
     extent: Extent,
-) -> String {
+    text: &mut String,
+) {
     if let Some(own) = pc.sequence_text(stream, mcid) {
-        return own.to_owned();
+        text.push_str(own);
+        return;
     }
     let Some(leaves) = pc.sequence_leaves(stream, mcid) else {
-        return String::new();
+        return;
     };
-    let mut text = String::new();
-    let mut emitted = FastSet::default();
+    let start_len = text.len();
+    let mut emitted: Option<FastSet<Option<u64>>> = None;
     for &l in leaves.iter().take(extent.leaves) {
-        if text.len() >= extent.bytes {
+        if text.len() - start_len >= extent.bytes {
             break;
         }
         let leaf = &pc.leaves[l];
@@ -939,25 +955,31 @@ pub(crate) fn sequence_text(
             .find(|m| m.alt.is_some() || m.actual_text.is_some())
         {
             Some(mark) => {
-                if emitted.insert(mark.seq) {
+                if emitted
+                    .get_or_insert_with(FastSet::default)
+                    .insert(mark.seq)
+                {
                     text.push_str(mark.alt.as_ref().or(mark.actual_text.as_ref()).unwrap());
                 }
             }
             None if leaf.kind == LeafKind::Text => {
-                text.extend(leaf.strings.items().filter_map(|g| g.text.as_deref()))
+                text.extend(leaf.strings.items().filter_map(|g| g.text.as_deref()));
             }
             None => {}
         }
     }
-    text
 }
 
-pub(crate) fn element_text(model: &StructureModel, index: usize, pages: &[PageContent]) -> String {
+fn append_element_text(
+    model: &StructureModel,
+    index: usize,
+    pages: &[PageContent],
+    text: &mut String,
+) {
     let element = &model.elements[index];
-    let mut text = String::new();
     for kid in &element.kids {
         match *kid {
-            Kid::Element(child) => text.push_str(&element_text(model, child, pages)),
+            Kid::Element(child) => append_element_text(model, child, pages, text),
             Kid::Content(k) => {
                 if let Some(ContentRef::Mcid {
                     page: Some(page),
@@ -967,12 +989,17 @@ pub(crate) fn element_text(model: &StructureModel, index: usize, pages: &[PageCo
                 }) = element.content.get(k)
                 {
                     if let Some(pc) = page_by_number(pages, *page) {
-                        text.push_str(&sequence_text(pc, *stream, *mcid, Extent::ALL));
+                        append_sequence_text(pc, *stream, *mcid, Extent::ALL, text);
                     }
                 }
             }
         }
     }
+}
+
+pub(crate) fn element_text(model: &StructureModel, index: usize, pages: &[PageContent]) -> String {
+    let mut text = String::new();
+    append_element_text(model, index, pages, &mut text);
     text
 }
 

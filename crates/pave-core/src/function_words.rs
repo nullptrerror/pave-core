@@ -202,6 +202,10 @@ struct WordTable {
     max_len: usize,
 }
 
+/// Bitset words tracking distinct small word IDs in a `Words` accumulator (covers up to
+/// `24 * 64 = 1536` distinct function words across `LANGUAGES`).
+const SEEN_WORDS: usize = 24;
+
 /// The words of all languages with a dense id and a bit for each language that has them.
 fn words() -> &'static WordTable {
     static WORDS: OnceLock<WordTable> = OnceLock::new();
@@ -221,6 +225,7 @@ fn words() -> &'static WordTable {
                 entry.1 |= 1 << number;
             }
         }
+        assert!((next_id as usize) < SEEN_WORDS * 64);
         WordTable { map, max_len }
     })
 }
@@ -229,8 +234,12 @@ fn words() -> &'static WordTable {
 #[derive(Default)]
 pub struct Words {
     all: usize,
-    /// The dense word id, the languages of each small word, and how often it is there.
-    small: Vec<(u16, u32, usize)>,
+    /// Distinct small words `(id, language_mask)` seen so far.
+    unique: Vec<(u16, u32)>,
+    /// Bitset of distinct small word IDs currently present in `unique`.
+    seen: [u64; SEEN_WORDS],
+    /// Per-language `(total_matches, distinct_matches)` updated incrementally.
+    counts: [(usize, usize); LANGUAGES.len()],
     buf: [u8; MAX_WORD_BUF],
     len: u8,
     overflow: bool,
@@ -282,14 +291,15 @@ impl Words {
     /// Feeds a whole text slice, using a tight ASCII byte loop when possible.
     pub fn add_str(&mut self, s: &str) {
         if s.is_ascii() {
+            let table = words();
             for &b in s.as_bytes() {
                 if b.is_ascii_alphabetic() {
                     self.push_byte(b | 0x20);
                 } else if b == b'\'' && (self.len > 0 || self.overflow) {
                     self.push_byte(b'\'');
-                    self.end_word();
+                    self.end_word_with(table);
                 } else if self.len > 0 || self.overflow {
-                    self.end_word();
+                    self.end_word_with(table);
                 }
             }
         } else {
@@ -299,17 +309,56 @@ impl Words {
         }
     }
 
+    /// Feeds one UTF-8 byte slice directly (fast-pathing single ASCII glyphs).
+    #[inline]
+    pub fn add_bytes(&mut self, bytes: &[u8]) {
+        if bytes.len() == 1 && bytes[0] < 0x80 {
+            let b = bytes[0];
+            if b.is_ascii_alphabetic() {
+                self.push_byte(b | 0x20);
+            } else if b == b'\'' && (self.len > 0 || self.overflow) {
+                self.push_byte(b'\'');
+                self.end_word();
+            } else if self.len > 0 || self.overflow {
+                self.end_word();
+            }
+            return;
+        }
+        if bytes.is_ascii() {
+            let table = words();
+            for &b in bytes {
+                if b.is_ascii_alphabetic() {
+                    self.push_byte(b | 0x20);
+                } else if b == b'\'' && (self.len > 0 || self.overflow) {
+                    self.push_byte(b'\'');
+                    self.end_word_with(table);
+                } else if self.len > 0 || self.overflow {
+                    self.end_word_with(table);
+                }
+            }
+        } else if let Ok(s) = std::str::from_utf8(bytes) {
+            for c in s.chars() {
+                self.add(c);
+            }
+        }
+    }
+
+    #[inline]
     fn end_word(&mut self) {
         if self.len == 0 && !self.overflow {
             return;
         }
+        self.end_word_with(words());
+    }
+
+    #[inline]
+    fn end_word_with(&mut self, table: &WordTable) {
         self.all += 1;
         if !self.overflow {
-            let table = words();
             let len = self.len as usize;
             if len <= table.max_len {
                 if let Some(&(id, languages)) = table.map.get(&self.buf[..len]) {
-                    self.count(id, languages, 1);
+                    self.count_one(id, languages);
                 }
             }
         }
@@ -320,7 +369,11 @@ impl Words {
     /// Clears all counts while keeping the backing allocation warm for reuse.
     pub fn clear(&mut self) {
         self.all = 0;
-        self.small.clear();
+        for &(id, _) in &self.unique {
+            self.seen[(id as usize) >> 6] = 0;
+        }
+        self.unique.clear();
+        self.counts = [(0, 0); LANGUAGES.len()];
         self.len = 0;
         self.overflow = false;
     }
@@ -332,45 +385,63 @@ impl Words {
         next.end_word();
         self.all += next.all;
         next.all = 0;
-        for (id, languages, count) in next.small.drain(..) {
-            self.count(id, languages, count);
+        for (dst, src) in self.counts.iter_mut().zip(&mut next.counts) {
+            dst.0 += src.0;
+            *src = (0, 0);
+        }
+        for (id, mut languages) in next.unique.drain(..) {
+            let word_idx = (id as usize) >> 6;
+            next.seen[word_idx] = 0;
+            let bit = 1u64 << (id & 63);
+            if (self.seen[word_idx] & bit) == 0 {
+                self.seen[word_idx] |= bit;
+                self.unique.push((id, languages));
+                while languages != 0 {
+                    self.counts[languages.trailing_zeros() as usize].1 += 1;
+                    languages &= languages - 1;
+                }
+            }
         }
     }
 
     #[inline]
-    fn count(&mut self, id: u16, languages: u32, times: usize) {
-        for entry in &mut self.small {
-            if entry.0 == id {
-                entry.2 += times;
-                return;
+    fn count_one(&mut self, id: u16, mut languages: u32) {
+        let word_idx = (id as usize) >> 6;
+        let bit = 1u64 << (id & 63);
+        if (self.seen[word_idx] & bit) == 0 {
+            self.seen[word_idx] |= bit;
+            self.unique.push((id, languages));
+            while languages != 0 {
+                let entry = &mut self.counts[languages.trailing_zeros() as usize];
+                entry.0 += 1;
+                entry.1 += 1;
+                languages &= languages - 1;
+            }
+        } else {
+            while languages != 0 {
+                self.counts[languages.trailing_zeros() as usize].0 += 1;
+                languages &= languages - 1;
             }
         }
-        self.small.push((id, languages, times));
     }
 
     /// The language of the text, if it is clearly another one than the declared one.
     pub fn other_than(&mut self, declared: Known) -> Option<Likely> {
         self.end_word();
-        if self.all < LEAST || self.small.len() < LEAST_DIFFERENT {
+        if self.all < LEAST || self.unique.len() < LEAST_DIFFERENT {
             return None;
         }
-        let mut counts = [(0, 0); LANGUAGES.len()];
-        for &(_, mut languages, count) in &self.small {
-            // Most words belong to only one or two languages.
-            while languages != 0 {
-                let (all, different) = &mut counts[languages.trailing_zeros() as usize];
-                *all += count;
-                *different += 1;
-                languages &= languages - 1;
-            }
-        }
-        let &best = counts.iter().max()?;
+        let &best = self.counts.iter().max()?;
         let (all, different) = best;
         let is_clear = all >= LEAST
             && different >= LEAST_DIFFERENT
             && all * ONE_IN >= self.all
-            && all >= TIMES * counts[declared.0].0;
-        let likely = counts.iter().enumerate().filter(|(_, own)| **own == best);
+            && all >= TIMES * self.counts[declared.0].0;
+        let likely = self
+            .counts
+            .iter()
+            .enumerate()
+            .filter(|(_, own)| **own == best);
         is_clear.then(|| Likely(likely.fold(0, |all, (number, _)| all | 1 << number)))
     }
 }
@@ -485,7 +556,7 @@ mod tests {
         b.add_str("et chaque jour elle est dans le jardin");
         a.append_from(&mut b);
         assert_eq!(b.all, 0);
-        assert!(b.small.is_empty());
+        assert!(b.unique.is_empty());
         assert_eq!(
             a.other_than(Known::of_tag("en").unwrap())
                 .map(Likely::names)

@@ -499,17 +499,23 @@ fn check_margin_line_numbers(
             continue;
         }
         let mut leaf_hits = 0usize;
-        for i in 0..leaf.string_count() {
-            let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+        for (i, rect) in leaf.rects.iter().enumerate() {
+            let Some(rect) = *rect else {
                 continue;
             };
-            if rect.right > margin_limit {
+            if rect.left.max(rect.right) > margin_limit {
                 continue;
             }
+            let Some(glyphs) = leaf.strings.get(i) else {
+                continue;
+            };
             let mut has_digit = false;
             let mut all_digit_or_ws = true;
-            for part in text(leaf, i) {
-                for b in part.bytes() {
+            for glyph in glyphs {
+                let Some(t) = &glyph.text else {
+                    continue;
+                };
+                for &b in t.as_bytes() {
                     if b.is_ascii_digit() {
                         has_digit = true;
                     } else if !b.is_ascii_whitespace() {
@@ -891,72 +897,90 @@ fn intersects_ordered(a: &Bounds, b: &Bounds) -> bool {
 /// Those of the pages with the numbers `wanted` that show nothing else in their bodies than others
 /// do, such as the copies of a form. Their margins say nothing about running headers.
 fn copies(pages: &[PageContent], wanted: &FastSet<u32>) -> FastSet<u32> {
-    let strings = |page: &PageContent| -> Vec<(u64, usize)> {
-        let Some(body) = page.crop_box.or(page.media_box).map(|b| body(&b)) else {
-            return Vec::new();
+    let mut all_strings: Vec<(u64, u32)> = Vec::new();
+    let mut page_ranges: Vec<(u32, std::ops::Range<usize>)> = Vec::with_capacity(wanted.len());
+    for page in pages.iter().filter(|p| wanted.contains(&p.page_number)) {
+        let start = all_strings.len();
+        let Some(body) = page
+            .crop_box
+            .or(page.media_box)
+            .map(|b| body(&b).in_order())
+        else {
+            page_ranges.push((page.page_number, start..start));
+            continue;
         };
-        let mut out = Vec::with_capacity(page.leaves.len());
         for leaf in &page.leaves {
             if leaf.kind != LeafKind::Text {
                 continue;
             }
-            for i in 0..leaf.string_count() {
-                let Some(rect) = leaf.bounds(i) else {
+            for (i, rect) in leaf.rects.iter().enumerate() {
+                let Some(rect) = *rect else {
                     continue;
                 };
-                if !intersects(&rect, &body) {
+                if !intersects_ordered(&rect.in_order(), &body) {
                     continue;
                 }
+                let Some(glyphs) = leaf.strings.get(i) else {
+                    continue;
+                };
                 let mut text_hasher = FastHasher::default();
-                let mut letters = 0usize;
-                for part in text(leaf, i) {
-                    if part.is_ascii() {
-                        for &b in part.as_bytes() {
+                let mut letters = 0u32;
+                for glyph in glyphs {
+                    let Some(t) = &glyph.text else {
+                        continue;
+                    };
+                    let bytes = t.as_bytes();
+                    if bytes.len() == 1 && bytes[0] < 0x80 {
+                        let b = bytes[0];
+                        text_hasher.write_u32(u32::from(b));
+                        letters += u32::from(b.is_ascii_alphanumeric());
+                    } else if bytes.is_ascii() {
+                        for &b in bytes {
                             text_hasher.write_u32(u32::from(b));
-                            letters += usize::from(b.is_ascii_alphanumeric());
+                            letters += u32::from(b.is_ascii_alphanumeric());
                         }
                     } else {
-                        for c in part.chars() {
+                        for c in t.as_str().chars() {
                             text_hasher.write_u32(c.into());
-                            letters += usize::from(c.is_alphanumeric());
+                            letters += u32::from(c.is_alphanumeric());
                         }
                     }
                 }
+                if letters == 0 {
+                    continue;
+                }
+                text_hasher.write_u32(u32::MAX);
                 let place =
                     [rect.left, rect.bottom, rect.right, rect.top].map(|n| n.round() as i64);
-                let mut hasher = FastHasher::default();
-                (text_hasher.finish(), place).hash(&mut hasher);
-                out.push((hasher.finish(), letters));
+                place.hash(&mut text_hasher);
+                all_strings.push((text_hasher.finish(), letters));
             }
         }
-        out
-    };
-    let wanted = pages.iter().filter(|p| wanted.contains(&p.page_number));
-    let bodies: Vec<(u32, Vec<(u64, usize)>)> = wanted
-        .map(|page| (page.page_number, strings(page)))
-        .collect();
-    let total_strings: usize = bodies.iter().map(|(_, s)| s.len()).sum();
+        page_ranges.push((page.page_number, start..all_strings.len()));
+    }
     // For each string the last page that has it, and whether another one has it too.
     let mut shared: FastMap<u64, (u32, bool)> =
-        FastMap::with_capacity_and_hasher(total_strings.min(131_072), Default::default());
-    for (page, strings) in &bodies {
-        for (string, _) in strings {
-            let (first, is_shared) = shared.entry(*string).or_insert((*page, false));
+        FastMap::with_capacity_and_hasher(all_strings.len().min(131_072), Default::default());
+    for (page, range) in &page_ranges {
+        for &(string, _) in &all_strings[range.clone()] {
+            let (first, is_shared) = shared.entry(string).or_insert((*page, false));
             *is_shared |= first != page;
         }
     }
-    let is_copy = |strings: &[(u64, usize)]| {
-        let (mut own, mut common) = (0, 0);
-        for (string, letters) in strings {
-            *(if shared[string].1 {
+    let is_copy = |strings: &[(u64, u32)]| {
+        let (mut own, mut common) = (0usize, 0usize);
+        for &(string, letters) in strings {
+            *(if shared[&string].1 {
                 &mut common
             } else {
                 &mut own
-            }) += letters;
+            }) += letters as usize;
         }
         own <= common
     };
-    let copies = bodies.iter().filter(|(_, strings)| is_copy(strings));
+    let copies = page_ranges
+        .iter()
+        .filter(|(_, range)| is_copy(&all_strings[range.clone()]));
     copies.map(|(page, _)| *page).collect()
 }
 
@@ -965,6 +989,28 @@ fn copies(pages: &[PageContent], wanted: &FastSet<u32>) -> FastSet<u32> {
 struct MarginElement {
     number: Option<usize>,
     in_body: bool,
+}
+
+/// Fast check for whether every glyph text in string `i` of `leaf` is whitespace-only.
+#[inline]
+fn is_blank_string(leaf: &Leaf, i: usize) -> bool {
+    let Some(glyphs) = leaf.strings.get(i) else {
+        return true;
+    };
+    for glyph in glyphs {
+        let Some(t) = &glyph.text else {
+            continue;
+        };
+        let bytes = t.as_bytes();
+        if bytes.len() == 1 && bytes[0] < 0x80 {
+            if !bytes[0].is_ascii_whitespace() {
+                return false;
+            }
+        } else if bytes.iter().any(|&b| b > b' ' && b < 0x7f) || !t.as_str().trim().is_empty() {
+            return false;
+        }
+    }
+    true
 }
 
 /// Adds what the elements of a page show in its margins.
@@ -1075,7 +1121,7 @@ fn texts_in_margins(
                 if in_body {
                     continue;
                 }
-                if text(leaf, i).all(|s| s.trim().is_empty()) {
+                if is_blank_string(leaf, i) {
                     continue;
                 }
                 elements.entry(element).or_default().in_body = true;
@@ -1083,7 +1129,7 @@ fn texts_in_margins(
                 last = Some((marks, element, true));
                 continue;
             }
-            if text(leaf, i).all(|s| s.trim().is_empty()) {
+            if is_blank_string(leaf, i) {
                 continue;
             }
             let known = elements.entry(element).or_default();

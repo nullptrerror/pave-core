@@ -153,10 +153,55 @@ fn check_labels_before_values_reading_order(
         text: String,
     }
 
-    let mut per_owner: FastMap<(usize, usize), Vec<TextRun>> = FastMap::default();
-    let mut seq_order = 0usize;
+    // Fast zero-allocation pre-pass: a qualifying container needs at least 10 text runs and at
+    // least 5 small labels (`fs <= 8.5`). Since merged runs <= raw text strings, counting strings
+    // without allocating text or transforming bounds filters out >99% of containers cheaply.
+    let mut counts: FastMap<(usize, usize), (u32, u32)> = FastMap::default();
     each_sequence(model, pages, |page_idx, leaves, element| {
         if model.elements[element].mapped == "P" {
+            return;
+        }
+        let page = &pages[page_idx];
+        let mut total = 0u32;
+        let mut small = 0u32;
+        for &li in leaves {
+            let leaf = &page.leaves[li];
+            if leaf.kind != LeafKind::Text || leaf.artifact || leaf.invisible {
+                continue;
+            }
+            let sc = leaf.string_count();
+            if sc == 0 {
+                continue;
+            }
+            let fs = effective_font_size_pt(leaf);
+            if !fs.is_finite() || fs < 3.0 {
+                continue;
+            }
+            let sc = sc as u32;
+            total = total.saturating_add(sc);
+            if fs <= 8.5 {
+                small = small.saturating_add(sc);
+            }
+        }
+        if total > 0 {
+            let entry = counts.entry((page_idx, element)).or_insert((0, 0));
+            entry.0 = entry.0.saturating_add(total);
+            entry.1 = entry.1.saturating_add(small);
+        }
+    });
+    let eligible: FastSet<(usize, usize)> = counts
+        .into_iter()
+        .filter_map(|(k, (total, small))| (total >= 10 && small >= 5).then_some(k))
+        .collect();
+    if eligible.is_empty() {
+        return;
+    }
+
+    let mut per_owner: FastMap<(usize, usize), Vec<TextRun>> = FastMap::default();
+    let mut seq_order = 0usize;
+    let mut raw_buf = String::new();
+    each_sequence(model, pages, |page_idx, leaves, element| {
+        if !eligible.contains(&(page_idx, element)) {
             return;
         }
         let page = &pages[page_idx];
@@ -178,8 +223,11 @@ fn check_labels_before_values_reading_order(
                 if !place.is_finite() {
                     continue;
                 }
-                let raw: String = text(leaf, s).collect();
-                let trimmed = raw.trim();
+                raw_buf.clear();
+                for piece in text(leaf, s) {
+                    raw_buf.push_str(piece);
+                }
+                let trimmed = raw_buf.trim();
                 if trimmed.is_empty() {
                     continue;
                 }
@@ -2818,8 +2866,6 @@ pub(super) fn each_sequence(
     pages: &[PageContent],
     mut see: impl FnMut(usize, &[usize], usize),
 ) {
-    let numbers = pages.iter().map(|page| page.page_number).zip(0..);
-    let numbers: FastMap<u32, usize> = numbers.collect();
     // Elements can share a sequence, which has its first place only.
     let mut seen: FastSet<*const usize> = Default::default();
     // An element, its next kid, and the block that it is part of.
@@ -2829,13 +2875,15 @@ pub(super) fn each_sequence(
             continue;
         }
         open.push((root, 0, root));
-        while let Some((index, next, block)) = open.pop() {
+        while let Some(top) = open.last_mut() {
+            let (index, next, block) = *top;
             let element = &model.elements[index];
-            let Some(kid) = element.kids.get(next) else {
+            let Some(&kid) = element.kids.get(next) else {
+                open.pop();
                 continue;
             };
-            open.push((index, next + 1, block));
-            let content = match *kid {
+            top.1 = next + 1;
+            let content = match kid {
                 Kid::Element(kid) => {
                     let element = &model.elements[kid];
                     if !can_stand_anywhere(element) {
@@ -2859,7 +2907,7 @@ pub(super) fn each_sequence(
             else {
                 continue;
             };
-            let Some(&number) = numbers.get(page) else {
+            let Some(number) = crate::rules::text::page_index_by_number(pages, *page) else {
                 continue;
             };
             let page = &pages[number];

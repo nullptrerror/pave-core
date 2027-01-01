@@ -53,6 +53,15 @@ impl Text {
         }
     }
 
+    #[inline]
+    fn add_glyph_text(&mut self, text: &crate::text::GlyphText) {
+        if self.shown >= SHOWN {
+            self.words.add_bytes(text.as_bytes());
+        } else {
+            self.add_str(text.as_str());
+        }
+    }
+
     fn clear(&mut self) {
         self.words.clear();
         self.start.clear();
@@ -293,8 +302,8 @@ pub(crate) fn check_other_words_with(
                 texts.paragraph.has_glyphs = true;
                 texts.paragraph.bounds = union(texts.paragraph.bounds, place);
                 for glyph in glyphs {
-                    if let Some(s) = glyph.text.as_deref() {
-                        texts.paragraph.add_str(s);
+                    if let Some(s) = &glyph.text {
+                        texts.paragraph.add_glyph_text(s);
                     }
                 }
             }

@@ -76,12 +76,40 @@ const _: () = {
     assert!(std::mem::size_of::<Glyph>() == 24);
 };
 
+/// Pre-validated single-byte ASCII slices so `GlyphText::as_str()` avoids calling
+/// `std::str::from_utf8` on the 95%+ of decoded glyphs that are single ASCII characters.
+static ASCII_STRS: [&str; 128] = [
+    "\x00", "\x01", "\x02", "\x03", "\x04", "\x05", "\x06", "\x07", "\x08", "\x09", "\x0a", "\x0b",
+    "\x0c", "\x0d", "\x0e", "\x0f", "\x10", "\x11", "\x12", "\x13", "\x14", "\x15", "\x16", "\x17",
+    "\x18", "\x19", "\x1a", "\x1b", "\x1c", "\x1d", "\x1e", "\x1f", " ", "!", "\"", "#", "$", "%",
+    "&", "'", "(", ")", "*", "+", ",", "-", ".", "/", "0", "1", "2", "3", "4", "5", "6", "7", "8",
+    "9", ":", ";", "<", "=", ">", "?", "@", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K",
+    "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "[", "\\", "]", "^",
+    "_", "`", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q",
+    "r", "s", "t", "u", "v", "w", "x", "y", "z", "{", "|", "}", "~", "\x7f",
+];
+
 impl GlyphText {
+    #[inline]
+    pub fn as_bytes(&self) -> &[u8] {
+        match &self.0 {
+            GlyphTextRepr::Inline { buf, len } => &buf[..*len as usize],
+            GlyphTextRepr::Shared(s) => s.as_bytes(),
+        }
+    }
+
     #[inline]
     pub fn as_str(&self) -> &str {
         match &self.0 {
             GlyphTextRepr::Inline { buf, len } => {
-                std::str::from_utf8(&buf[..*len as usize]).unwrap_or("")
+                let n = *len as usize;
+                if n == 1 && buf[0] < 0x80 {
+                    ASCII_STRS[buf[0] as usize]
+                } else if n == 0 {
+                    ""
+                } else {
+                    std::str::from_utf8(&buf[..n]).unwrap_or("")
+                }
             }
             GlyphTextRepr::Shared(s) => s,
         }
@@ -180,9 +208,21 @@ pub struct Glyph {
 
 impl Glyph {
     /// Whether it is white space. A glyph without Unicode text shows something.
+    #[inline]
     pub fn is_blank(&self) -> bool {
-        let is_blank = |text: &str| text.chars().all(|c| c == '\0' || c.is_whitespace());
-        self.nul || self.text.as_deref().is_some_and(is_blank)
+        if self.nul {
+            return true;
+        }
+        let Some(text) = &self.text else {
+            return false;
+        };
+        let bytes = text.as_bytes();
+        if bytes.len() == 1 && bytes[0] < 0x80 {
+            return bytes[0] == b' ' || bytes[0] == 0 || (9..=13).contains(&bytes[0]);
+        }
+        text.as_str()
+            .chars()
+            .all(|c| c == '\0' || c.is_whitespace())
     }
 }
 
@@ -898,5 +938,24 @@ mod tests {
         };
         assert_eq!(bytes(&content.operations[0].operands[0]), b"\n");
         assert_eq!(bytes(&content.operations[1].operands[0]), b"a\nb");
+    }
+
+    #[test]
+    fn glyph_text_ascii_fast_paths_match_std() {
+        for b in 0u8..128 {
+            let buf = [b];
+            let s = std::str::from_utf8(&buf).unwrap();
+            let gt = GlyphText::from(s);
+            assert_eq!(gt.as_str(), s);
+            assert_eq!(gt.as_bytes(), &[b]);
+            let g = Glyph {
+                code: u32::from(b),
+                text: Some(gt),
+                nul: false,
+                is_dingbat: false,
+            };
+            let expected_blank = (b as char) == '\0' || (b as char).is_whitespace();
+            assert_eq!(g.is_blank(), expected_blank, "byte {b:#x}");
+        }
     }
 }
