@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **750**
+Total fixtures: **752**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -325,6 +325,10 @@ Total fixtures: **750**
 | `pdfs/heading-text-out-of-order.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded form where a bold section title sits visually above its body paragraph but is tagged after it |
 | `pdfs/heading-text-period-link-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for period-terminated display titles and question-above-link headings: a multi-sentence notice, a body-sized bold sentence, a linked question, and a question above a short link |
 | `pdfs/heading-text-period-link-title.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document with a period-terminated bold display title at the top of page 1 above multi-line regular prose and a larger bold question heading above a standalone clickable link |
+| `pdfs/heading-text-reordered-line-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for reordered single-line coalescing: a four-column bold header row tagged right-to-left across wide gaps, an interlocking bold figure caption, and a period-terminated interlocking bold sentence |
+| `pdfs/heading-text-reordered-line.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose page-1 bold display title sits in a single paragraph with out-of-order interlocking marked-content sequences on one horizontal line |
+| `pdfs/heading-text-reordered-line-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for reordered single-line coalescing: right-to-left four-column bold row across wide gaps, out-of-order interlocking figure caption, and period-terminated interlocking sentence |
+| `pdfs/heading-text-reordered-line.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose page-1 bold display title sits in one paragraph whose marked-content sequences jump backwards and interlock inside words on one horizontal line |
 | `pdfs/heading-text-section-series-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for numbered section series: Table 1 to Table 3 captions, single-page tight Section 1 to Section 3 labels, repeated Chapter 1 banners, and Article 1 to Article 3 rows with same-row peer labels |
 | `pdfs/heading-text-section-series.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded multi-page document repeating a strictly ascending bold numbered structural section series (Amendment 1 to Amendment 3) above subtitle lines and multi-row tables |
 | `pdfs/heading-text-shaded-banner-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for shaded-banner headings: white box, unfilled stroked box, multi-column gray header bar, tall shaded panel, and bottom banner without text below |

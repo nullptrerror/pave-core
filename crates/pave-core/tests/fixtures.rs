@@ -2312,6 +2312,11 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-section-series-controls", vec![]),
+        (
+            "heading-text-reordered-line",
+            vec!["\"Park ClassRoom App\" is larger than most of the text, and bold"],
+        ),
+        ("heading-text-reordered-line-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();
