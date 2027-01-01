@@ -692,17 +692,14 @@ fn standard_widths(doc: &Document, font: &Dictionary, index: usize) -> Result<Ve
     };
     Ok(glyphs.iter().map(|g| width(g)).collect())
 }
-/// The boxes of the runs of a show operator and of their glyphs in device space, the indices of the
-/// runs that have glyphs (`None`: all), and the text matrix after them.
-type GlyphCells = Result<
-    (
-        Vec<[f64; 4]>,
-        Vec<Vec<[f64; 4]>>,
-        Option<Vec<usize>>,
-        Matrix,
-    ),
-    String,
->;
+/// The boxes of the runs of a show operator and of their glyphs in device space are appended
+/// directly into `TextGeometry`, returning the updated text matrix.
+#[inline]
+fn push_finite_glyph_rect(out: &mut Vec<crate::models::Bounds>, r: [f64; 4]) {
+    if r[0].is_finite() && r[1].is_finite() && r[2].is_finite() && r[3].is_finite() {
+        out.push(crate::models::Bounds::new(r[0], r[1], r[2], r[3]));
+    }
+}
 
 /// Single-pass 4-point bounding box matching `bbox(&[c0, c1, c2, c3]).unwrap()` bit-for-bit.
 #[inline]
@@ -729,29 +726,31 @@ fn extend_bbox(box_opt: &mut Option<[f64; 4]>, p: [f64; 2]) {
     });
 }
 
-/// The boxes of a show operator, which has a run for each string.
-fn glyph_cells(
+/// Appends the boxes of a show operator (one run per non-empty string) directly into `geom`,
+/// returning the updated text matrix.
+fn glyph_cells_into(
     font: &FontWidths,
     show: &Object,
     state: &State,
     codes: &mut Vec<(u32, usize)>,
-) -> GlyphCells {
+    leaf_index: usize,
+    geom: &mut TextGeometry,
+) -> Result<Matrix, String> {
     if let Some(writing) = &font.writing {
-        return vertical_glyph_cells(font, writing, show, state);
+        return vertical_glyph_cells_into(font, writing, show, state, leaf_index, geom);
     }
+    let mark = geom.mark();
     let (size, scale) = (state.font_size, state.horizontal_scale);
     let (bottom, top) = (
         state.rise + font.descent / 1000. * size,
         state.rise + font.ascent / 1000. * size,
     );
+    let ctm_axis_aligned = state.ctm[1] == 0.0
+        && state.ctm[2] == 0.0
+        && bottom.is_finite()
+        && top.is_finite()
+        && state.ctm.iter().all(|v| v.is_finite());
     let mut tm = state.text_matrix;
-    let init_runs = match show {
-        Object::Array(items) => items.len(),
-        _ => 1,
-    };
-    let mut run_rects: Vec<[f64; 4]> = Vec::with_capacity(init_runs);
-    let mut glyph_rects: Vec<Vec<[f64; 4]>> = Vec::with_capacity(init_runs);
-    let mut kept: Vec<usize> = Vec::with_capacity(init_runs);
     let mut orig_run_count = 0usize;
 
     let mut run_string = |bytes: &[u8], tm: &mut Matrix, fold: Option<f64>| {
@@ -766,7 +765,7 @@ fn glyph_cells(
         let tm2 = start[2] * top;
         let tm3 = start[3] * top;
 
-        let mut device: Vec<[f64; 4]> = Vec::with_capacity(codes.len().max(1));
+        let glyph_before = geom.glyph_rects.len();
         let mut has_glyph = false;
         let mut first_t0 = 0.0;
         let mut last_t1 = 0.0;
@@ -777,63 +776,120 @@ fn glyph_cells(
             let p1 = point(start, w, bottom);
             let p2 = point(start, w, top);
             let p3 = point(start, 0., top);
-            device.push(bbox4(
-                point(state.ctm, p0[0], p0[1]),
-                point(state.ctm, p1[0], p1[1]),
-                point(state.ctm, p2[0], p2[1]),
-                point(state.ctm, p3[0], p3[1]),
-            ));
+            push_finite_glyph_rect(
+                &mut geom.glyph_rects,
+                bbox4(
+                    point(state.ctm, p0[0], p0[1]),
+                    point(state.ctm, p1[0], p1[1]),
+                    point(state.ctm, p2[0], p2[1]),
+                    point(state.ctm, p3[0], p3[1]),
+                ),
+            );
             has_glyph = true;
             first_t0 = 0.0;
             last_t1 = w;
         }
-        for &(code, length) in codes.iter() {
-            let w_units = font.width(code, length);
-            let w_em = w_units / 1000.;
-            let w_scaled = w_em * size;
-            let advance = w_scaled * scale;
-            let t0 = t;
-            let t1 = t + advance;
-            let p0 = [
-                start[0] * t0 + bm2 + start[4],
-                start[1] * t0 + bm3 + start[5],
-            ];
-            let p1 = [
-                start[0] * t1 + bm2 + start[4],
-                start[1] * t1 + bm3 + start[5],
-            ];
-            let p2 = [
-                start[0] * t1 + tm2 + start[4],
-                start[1] * t1 + tm3 + start[5],
-            ];
-            let p3 = [
-                start[0] * t0 + tm2 + start[4],
-                start[1] * t0 + tm3 + start[5],
-            ];
-            device.push(bbox4(
-                point(state.ctm, p0[0], p0[1]),
-                point(state.ctm, p1[0], p1[1]),
-                point(state.ctm, p2[0], p2[1]),
-                point(state.ctm, p3[0], p3[1]),
-            ));
-            if !has_glyph {
-                first_t0 = t;
-                has_glyph = true;
+        let fast_axis = ctm_axis_aligned
+            && start[1] == 0.0
+            && start[2] == 0.0
+            && start.iter().all(|v| v.is_finite());
+        if fast_axis {
+            let y_bot = state.ctm[3] * (bm3 + start[5]) + state.ctm[5];
+            let y_top = state.ctm[3] * (tm3 + start[5]) + state.ctm[5];
+            let min_y = y_bot.min(y_top);
+            let max_y = y_bot.max(y_top);
+            let y_ok = min_y.is_finite() && max_y.is_finite();
+            for &(code, length) in codes.iter() {
+                let w_units = font.width(code, length);
+                let w_em = w_units / 1000.;
+                let w_scaled = w_em * size;
+                let advance = w_scaled * scale;
+                let t0 = t;
+                let t1 = t + advance;
+                if y_ok {
+                    let x0 = state.ctm[0] * (start[0] * t0 + start[4]) + state.ctm[4];
+                    let x1 = state.ctm[0] * (start[0] * t1 + start[4]) + state.ctm[4];
+                    if x0.is_finite() && x1.is_finite() {
+                        geom.glyph_rects.push(crate::models::Bounds::new(
+                            x0.min(x1),
+                            min_y,
+                            x0.max(x1),
+                            max_y,
+                        ));
+                    }
+                }
+                if !has_glyph {
+                    first_t0 = t;
+                    has_glyph = true;
+                }
+                last_t1 = t + advance + wide_spaces * state.word_space * scale;
+                if length != 1 && code == 32 {
+                    wide_spaces += 1.;
+                }
+                let word = if length == 1 && code == 32 {
+                    state.word_space
+                } else {
+                    0.
+                };
+                t += (w_scaled + state.char_space + word) * scale;
+                widths += w_em;
+                count += 1.;
+                if length == 1 && code == 32 {
+                    spaces += 1.;
+                }
             }
-            last_t1 = t + advance + wide_spaces * state.word_space * scale;
-            if length != 1 && code == 32 {
-                wide_spaces += 1.;
-            }
-            let word = if length == 1 && code == 32 {
-                state.word_space
-            } else {
-                0.
-            };
-            t += (w_scaled + state.char_space + word) * scale;
-            widths += w_em;
-            count += 1.;
-            if length == 1 && code == 32 {
-                spaces += 1.;
+        } else {
+            for &(code, length) in codes.iter() {
+                let w_units = font.width(code, length);
+                let w_em = w_units / 1000.;
+                let w_scaled = w_em * size;
+                let advance = w_scaled * scale;
+                let t0 = t;
+                let t1 = t + advance;
+                let p0 = [
+                    start[0] * t0 + bm2 + start[4],
+                    start[1] * t0 + bm3 + start[5],
+                ];
+                let p1 = [
+                    start[0] * t1 + bm2 + start[4],
+                    start[1] * t1 + bm3 + start[5],
+                ];
+                let p2 = [
+                    start[0] * t1 + tm2 + start[4],
+                    start[1] * t1 + tm3 + start[5],
+                ];
+                let p3 = [
+                    start[0] * t0 + tm2 + start[4],
+                    start[1] * t0 + tm3 + start[5],
+                ];
+                push_finite_glyph_rect(
+                    &mut geom.glyph_rects,
+                    bbox4(
+                        point(state.ctm, p0[0], p0[1]),
+                        point(state.ctm, p1[0], p1[1]),
+                        point(state.ctm, p2[0], p2[1]),
+                        point(state.ctm, p3[0], p3[1]),
+                    ),
+                );
+                if !has_glyph {
+                    first_t0 = t;
+                    has_glyph = true;
+                }
+                last_t1 = t + advance + wide_spaces * state.word_space * scale;
+                if length != 1 && code == 32 {
+                    wide_spaces += 1.;
+                }
+                let word = if length == 1 && code == 32 {
+                    state.word_space
+                } else {
+                    0.
+                };
+                t += (w_scaled + state.char_space + word) * scale;
+                widths += w_em;
+                count += 1.;
+                if length == 1 && code == 32 {
+                    spaces += 1.;
+                }
             }
         }
         let tx = ((widths - fold.unwrap_or(0.) / 1000.) * size
@@ -851,99 +907,111 @@ fn glyph_cells(
         ];
         if has_glyph {
             let m = multiply(state.ctm, start);
-            run_rects.push(bbox4(
+            geom.run_rects.push(bbox4(
                 point(m, first_t0, bottom),
                 point(m, last_t1, bottom),
                 point(m, last_t1, top),
                 point(m, first_t0, top),
             ));
-            glyph_rects.push(device);
-            kept.push(run_idx);
+            geom.glyph_ends
+                .push((geom.glyph_rects.len() - mark.glyph_start as usize) as u32);
+            geom.kept.push(run_idx as u32);
+        } else {
+            geom.glyph_rects.truncate(glyph_before);
         }
     };
 
-    match show {
-        Object::String(bytes, _) => {
-            run_string(bytes, &mut tm, None);
-        }
-        Object::Array(items) => {
-            let number = |o: &Object| o.as_float().ok().map(decimal);
-            let numbers = |from: usize| -> f64 {
-                let mut sum = 0.;
-                for o in &items[from..] {
-                    if matches!(o, Object::String(..)) {
-                        break;
-                    }
-                    sum += number(o).unwrap_or(0.);
-                }
-                sum
-            };
-            let after_string =
-                |k: usize| k > 0 && matches!(&items[k - 1], Object::String(b, _) if !b.is_empty());
-            for (k, item) in items.iter().enumerate() {
-                match item {
-                    Object::String(bytes, _) => {
-                        let fold = if bytes.is_empty()
-                            || !matches!(
-                                items.get(k + 1),
-                                Some(Object::Integer(_) | Object::Real(_))
-                            ) {
-                            None
-                        } else {
-                            Some(numbers(k + 1))
-                        };
-                        run_string(bytes, &mut tm, fold);
-                    }
-                    Object::Integer(_) | Object::Real(_) => {
-                        let _ = decimal(item.as_float().map_err(error)?);
-                        if !after_string(k)
-                            && !(k > 0
-                                && matches!(&items[k - 1], Object::Integer(_) | Object::Real(_)))
-                        {
-                            let tx = ((0. - numbers(k) / 1000.) * size
-                                + 0. * state.char_space
-                                + 0. * state.word_space)
-                                * state.tz
-                                / 100.;
-                            tm = [
-                                tm[0],
-                                tm[1],
-                                tm[2],
-                                tm[3],
-                                tx * tm[0] + tm[4],
-                                tx * tm[1] + tm[5],
-                            ];
+    let result: Result<(), String> = (|| {
+        match show {
+            Object::String(bytes, _) => {
+                run_string(bytes, &mut tm, None);
+            }
+            Object::Array(items) => {
+                let number = |o: &Object| o.as_float().ok().map(decimal);
+                let numbers = |from: usize| -> f64 {
+                    let mut sum = 0.;
+                    for o in &items[from..] {
+                        if matches!(o, Object::String(..)) {
+                            break;
                         }
+                        sum += number(o).unwrap_or(0.);
                     }
-                    _ => {}
+                    sum
+                };
+                let after_string = |k: usize| {
+                    k > 0 && matches!(&items[k - 1], Object::String(b, _) if !b.is_empty())
+                };
+                for (k, item) in items.iter().enumerate() {
+                    match item {
+                        Object::String(bytes, _) => {
+                            let fold = if bytes.is_empty()
+                                || !matches!(
+                                    items.get(k + 1),
+                                    Some(Object::Integer(_) | Object::Real(_))
+                                ) {
+                                None
+                            } else {
+                                Some(numbers(k + 1))
+                            };
+                            run_string(bytes, &mut tm, fold);
+                        }
+                        Object::Integer(_) | Object::Real(_) => {
+                            let _ = decimal(item.as_float().map_err(error)?);
+                            if !after_string(k)
+                                && !(k > 0
+                                    && matches!(
+                                        &items[k - 1],
+                                        Object::Integer(_) | Object::Real(_)
+                                    ))
+                            {
+                                let tx = ((0. - numbers(k) / 1000.) * size
+                                    + 0. * state.char_space
+                                    + 0. * state.word_space)
+                                    * state.tz
+                                    / 100.;
+                                tm = [
+                                    tm[0],
+                                    tm[1],
+                                    tm[2],
+                                    tm[3],
+                                    tx * tm[0] + tm[4],
+                                    tx * tm[1] + tm[5],
+                                ];
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
+            _ => return Err(error("invalid text show string")),
         }
-        _ => return Err(error("invalid text show string")),
+        Ok(())
+    })();
+    if let Err(err) = result {
+        geom.rollback(mark);
+        return Err(err);
     }
-    let kept_opt = if kept.len() == orig_run_count {
-        None
-    } else {
-        Some(kept)
-    };
-    Ok((run_rects, glyph_rects, kept_opt, tm))
+    geom.finish_leaf(leaf_index, mark, orig_run_count);
+    Ok(tm)
 }
 
-/// `glyph_cells` for a font that writes vertically (ISO 32000-1, 9.7.4.3): each glyph's box
+/// `glyph_cells_into` for a font that writes vertically (ISO 32000-1, 9.7.4.3): each glyph's box
 /// lies around its vertical origin (x from -vx to w0 - vx, horizontal scaling applied; y from
 /// Descent - vy to Ascent - vy, plus the rise), and the origin moves by ty = w1y Tfs / 1000 +
 /// Tc (+ Tw for the single-byte code 32); a TJ number moves it by -n Tfs / 1000. The box of a run
 /// is as wide as its widest glyph.
-fn vertical_glyph_cells(
+fn vertical_glyph_cells_into(
     font: &FontWidths,
     writing: &VerticalMetrics,
     show: &Object,
     state: &State,
-) -> GlyphCells {
+    leaf_index: usize,
+    geom: &mut TextGeometry,
+) -> Result<Matrix, String> {
+    let mark = geom.mark();
     let (s, scale) = (state.font_size / 1000., state.horizontal_scale);
     let mut tm = state.text_matrix;
-    let (mut run_rects, mut glyph_rects) = (Vec::new(), Vec::new());
-    let (mut kept, mut run_count) = (Vec::new(), 0);
+    let mut run_count = 0usize;
     let mut string = |bytes: &[u8], tm: &mut Matrix| {
         let start = *tm;
         let to_device = multiply(state.ctm, start);
@@ -955,7 +1023,7 @@ fn vertical_glyph_cells(
                 point(to_device, x0, y1),
             )
         };
-        let mut cells = Vec::new();
+        let glyph_before = geom.glyph_rects.len();
         let mut around: Option<[f64; 4]> = None;
         let mut t = 0.;
         for (code, length) in font.codes(bytes) {
@@ -970,7 +1038,7 @@ fn vertical_glyph_cells(
                 (font.descent - vy) * s + state.rise - t,
                 (font.ascent - vy) * s + state.rise - t,
             );
-            cells.push(cell(x0, x1, y0, y1));
+            push_finite_glyph_rect(&mut geom.glyph_rects, cell(x0, x1, y0, y1));
             // From the first glyph to the last, in the direction of the text.
             around = Some(match around {
                 Some([left, right, _, top]) => [left.min(x0), right.max(x1), y0, top],
@@ -992,32 +1060,42 @@ fn vertical_glyph_cells(
             -t * start[3] + start[5],
         ];
         if let Some([left, right, bottom, top]) = around {
-            run_rects.push(cell(left, right, bottom, top));
-            glyph_rects.push(cells);
-            kept.push(run_count);
+            geom.run_rects.push(cell(left, right, bottom, top));
+            geom.glyph_ends
+                .push((geom.glyph_rects.len() - mark.glyph_start as usize) as u32);
+            geom.kept.push(run_count as u32);
+        } else {
+            geom.glyph_rects.truncate(glyph_before);
         }
         run_count += 1;
     };
-    match show {
-        Object::String(bytes, _) => string(bytes, &mut tm),
-        Object::Array(items) => {
-            for item in items {
-                match item {
-                    Object::String(bytes, _) => string(bytes, &mut tm),
-                    Object::Integer(_) | Object::Real(_) => {
-                        let n = decimal(item.as_float().map_err(error)?);
-                        let ty = -n / 1000. * state.font_size;
-                        tm[4] += ty * tm[2];
-                        tm[5] += ty * tm[3];
+    let result: Result<(), String> = (|| {
+        match show {
+            Object::String(bytes, _) => string(bytes, &mut tm),
+            Object::Array(items) => {
+                for item in items {
+                    match item {
+                        Object::String(bytes, _) => string(bytes, &mut tm),
+                        Object::Integer(_) | Object::Real(_) => {
+                            let n = decimal(item.as_float().map_err(error)?);
+                            let ty = -n / 1000. * state.font_size;
+                            tm[4] += ty * tm[2];
+                            tm[5] += ty * tm[3];
+                        }
+                        _ => {}
                     }
-                    _ => {}
                 }
             }
+            _ => return Err(error("invalid text show string")),
         }
-        _ => return Err(error("invalid text show string")),
+        Ok(())
+    })();
+    if let Err(err) = result {
+        geom.rollback(mark);
+        return Err(err);
     }
-    let all = kept.len() == run_count;
-    Ok((run_rects, glyph_rects, (!all).then_some(kept), tm))
+    geom.finish_leaf(leaf_index, mark, run_count);
+    Ok(tm)
 }
 /// Preserves parsed `f64` PDF real values without `f32` truncation.
 pub fn decimal(value: f64) -> f64 {
@@ -2379,6 +2457,7 @@ fn encode_bools(bools: &[bool], force_last_true: bool, out: &mut Vec<u8>) {
     }
 }
 
+#[cfg(test)]
 fn encode_rect_4(r: [f64; 4], out: &mut Vec<u8>) {
     out.push(8);
     crate::leafcode::length(4, out);
@@ -2387,6 +2466,7 @@ fn encode_rect_4(r: [f64; 4], out: &mut Vec<u8>) {
     }
 }
 
+#[cfg(test)]
 fn encode_opt_rects(rects: Option<&[[f64; 4]]>, out: &mut Vec<u8>) {
     let Some(rects) = rects else {
         out.push(0);
@@ -2399,6 +2479,7 @@ fn encode_opt_rects(rects: Option<&[[f64; 4]]>, out: &mut Vec<u8>) {
     }
 }
 
+#[cfg(test)]
 fn encode_opt_rect_runs(runs: Option<&[Vec<[f64; 4]>]>, out: &mut Vec<u8>) {
     let Some(runs) = runs else {
         out.push(0);
@@ -2415,6 +2496,7 @@ fn encode_opt_rect_runs(runs: Option<&[Vec<[f64; 4]>]>, out: &mut Vec<u8>) {
     }
 }
 
+#[cfg(test)]
 fn encode_opt_usizes(items: Option<&[usize]>, out: &mut Vec<u8>) {
     let Some(items) = items else {
         out.push(0);
@@ -2546,6 +2628,161 @@ impl TextOperands {
     #[inline]
     pub(crate) fn entry_group(&self, entry_idx: usize) -> u32 {
         self.entries[entry_idx].2
+    }
+}
+
+/// Flat sidecar storage for text run boxes, glyph boxes, and kept-string indices computed during
+/// `walk_page`, avoiding round-trip serialization through `RecordBatch`.
+#[derive(Default)]
+pub(crate) struct TextGeometry {
+    run_rects: Vec<[f64; 4]>,
+    glyph_rects: Vec<crate::models::Bounds>,
+    glyph_ends: Vec<u32>,
+    kept: Vec<u32>,
+    leaves: Vec<TextGeometryLeaf>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct TextGeometryLeaf {
+    leaf_index: u32,
+    run_start: u32,
+    run_end: u32,
+    glyph_start: u32,
+    glyph_end: u32,
+    kept_start: u32,
+    kept_end: u32,
+    has_kept: bool,
+}
+
+#[derive(Clone, Copy)]
+struct TextGeometryMark {
+    run_start: u32,
+    glyph_start: u32,
+    kept_start: u32,
+}
+
+impl TextGeometry {
+    #[inline]
+    fn mark(&self) -> TextGeometryMark {
+        TextGeometryMark {
+            run_start: self.run_rects.len() as u32,
+            glyph_start: self.glyph_rects.len() as u32,
+            kept_start: self.kept.len() as u32,
+        }
+    }
+
+    fn rollback(&mut self, mark: TextGeometryMark) {
+        self.run_rects.truncate(mark.run_start as usize);
+        self.glyph_ends.truncate(mark.run_start as usize);
+        self.glyph_rects.truncate(mark.glyph_start as usize);
+        self.kept.truncate(mark.kept_start as usize);
+    }
+
+    fn finish_leaf(&mut self, leaf_index: usize, mark: TextGeometryMark, orig_run_count: usize) {
+        let kept_start = mark.kept_start as usize;
+        let has_kept = if self.kept.len() - kept_start == orig_run_count {
+            self.kept.truncate(kept_start);
+            false
+        } else {
+            true
+        };
+        self.leaves.push(TextGeometryLeaf {
+            leaf_index: leaf_index as u32,
+            run_start: mark.run_start,
+            run_end: self.run_rects.len() as u32,
+            glyph_start: mark.glyph_start,
+            glyph_end: self.glyph_rects.len() as u32,
+            kept_start: mark.kept_start,
+            kept_end: self.kept.len() as u32,
+            has_kept,
+        });
+    }
+
+    fn byte_len(&self) -> usize {
+        self.run_rects.len() * std::mem::size_of::<[f64; 4]>()
+            + self.glyph_rects.len() * std::mem::size_of::<crate::models::Bounds>()
+            + self.glyph_ends.len() * std::mem::size_of::<u32>()
+            + self.kept.len() * std::mem::size_of::<u32>()
+            + self.leaves.len() * std::mem::size_of::<TextGeometryLeaf>()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[inline]
+    pub(crate) fn cursor_at(&self, start_leaf: usize) -> usize {
+        self.leaves
+            .partition_point(|e| (e.leaf_index as usize) < start_leaf)
+    }
+
+    #[inline]
+    pub(crate) fn next_for_leaf(
+        &self,
+        leaf_index: usize,
+        cursor: &mut usize,
+    ) -> Option<TextGeometryLeaf> {
+        while self
+            .leaves
+            .get(*cursor)
+            .is_some_and(|e| (e.leaf_index as usize) < leaf_index)
+        {
+            *cursor += 1;
+        }
+        match self.leaves.get(*cursor) {
+            Some(&entry) if entry.leaf_index as usize == leaf_index => {
+                *cursor += 1;
+                Some(entry)
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn rects_of(&self, entry: TextGeometryLeaf) -> crate::content_model::Rects {
+        let slice = &self.run_rects[entry.run_start as usize..entry.run_end as usize];
+        let to_bounds = |r: [f64; 4]| {
+            (r[0].is_finite() && r[1].is_finite() && r[2].is_finite() && r[3].is_finite())
+                .then(|| crate::models::Bounds::new(r[0], r[1], r[2], r[3]))
+        };
+        match slice.len() {
+            0 => crate::content_model::Rects::Empty,
+            1 => crate::content_model::Rects::One(to_bounds(slice[0])),
+            _ => crate::content_model::Rects::Many(slice.iter().copied().map(to_bounds).collect()),
+        }
+    }
+
+    pub(crate) fn glyph_rects_of(
+        &self,
+        entry: TextGeometryLeaf,
+    ) -> crate::content_model::Runs<crate::models::Bounds> {
+        let items = self.glyph_rects[entry.glyph_start as usize..entry.glyph_end as usize].to_vec();
+        let ends = self.glyph_ends[entry.run_start as usize..entry.run_end as usize].to_vec();
+        crate::content_model::Runs::from_parts(items, ends)
+    }
+
+    #[inline]
+    pub(crate) fn kept_of(&self, entry: TextGeometryLeaf) -> Option<&[u32]> {
+        entry
+            .has_kept
+            .then(|| &self.kept[entry.kept_start as usize..entry.kept_end as usize])
+    }
+
+    #[cfg(test)]
+    fn run_rects_value(&self, leaf_index: usize) -> Option<Value> {
+        let pos = self
+            .leaves
+            .binary_search_by_key(&(leaf_index as u32), |e| e.leaf_index)
+            .ok()?;
+        let entry = self.leaves[pos];
+        let slice = &self.run_rects[entry.run_start as usize..entry.run_end as usize];
+        let num = |v: f64| {
+            serde_json::Number::from_f64(v)
+                .map(Value::Number)
+                .unwrap_or(Value::Null)
+        };
+        Some(Value::Array(
+            slice
+                .iter()
+                .map(|r| Value::Array(r.iter().copied().map(num).collect()))
+                .collect(),
+        ))
     }
 }
 
@@ -2747,6 +2984,8 @@ struct Walker<'a> {
     codes_scratch: Vec<(u32, usize)>,
     /// The strings that the text leaves show.
     text_operands: TextOperands,
+    /// Run rectangles, glyph boxes, and kept-string indices for text leaves.
+    text_geometry: TextGeometry,
     /// Document-level cached readings shared across pages (`DocumentReading`).
     reading: &'a DocumentReading,
     /// Every marked-content sequence with an MCID, painted or not: `(stream, mcid)`.
@@ -2813,6 +3052,7 @@ impl<'a> Walker<'a> {
             subpaths: Default::default(),
             codes_scratch: Vec::new(),
             text_operands: TextOperands::default(),
+            text_geometry: TextGeometry::default(),
             sequences: Vec::new(),
             state_violation: None,
             unread: Vec::new(),
@@ -2894,7 +3134,9 @@ impl<'a> Walker<'a> {
         if let Some(share) = self.share {
             self.count_work(share);
             // The records are decoded while they are still kept.
-            let bytes = kept + (self.decoded_bytes + 2 * self.leaves.byte_len()) as u64;
+            let bytes = kept
+                + (self.decoded_bytes + 2 * self.leaves.byte_len() + self.text_geometry.byte_len())
+                    as u64;
             if !share.need(bytes) {
                 return Err(error(page_budget::DOCUMENT_LIMIT));
             }
@@ -5305,16 +5547,18 @@ impl<'a> Walker<'a> {
                         // `text_run_strings` is which of the operator's strings each run is (strings
                         // without glyphs make none).
                         let mut end_matrix: Option<Matrix> = None;
-                        let (text_runs, glyph_rects, text_run_strings) =
-                            match (&font_widths_opt, state.text_known) {
-                                (Some(font), true) => {
-                                    let (run_rects, glyph_rects, kept, after) =
-                                        glyph_cells(font, show, &state, &mut self.codes_scratch)?;
-                                    end_matrix = Some(after);
-                                    (Some(run_rects), Some(glyph_rects), kept)
-                                }
-                                _ => (None, None, None),
-                            };
+                        if let (Some(font), true) = (&font_widths_opt, state.text_known) {
+                            let leaf_index = self.leaves.len();
+                            let after = glyph_cells_into(
+                                font,
+                                show,
+                                &state,
+                                &mut self.codes_scratch,
+                                leaf_index,
+                                &mut self.text_geometry,
+                            )?;
+                            end_matrix = Some(after);
+                        }
                         if matches!(state.render_mode, 4..=7) && state.next_text_clip == 0 {
                             self.text_clips = self.text_clips.saturating_add(1);
                             state.next_text_clip = self.text_clips;
@@ -5339,21 +5583,6 @@ impl<'a> Walker<'a> {
                             }
                             if matches!(state.render_mode, 4..=7) {
                                 r.set_i64("textClip", state.next_text_clip.into());
-                            }
-                            if text_runs.is_some() {
-                                r.set_written("textRuns", |out| {
-                                    encode_opt_rects(text_runs.as_deref(), out)
-                                });
-                            }
-                            if text_run_strings.is_some() {
-                                r.set_written("textRunStrings", |out| {
-                                    encode_opt_usizes(text_run_strings.as_deref(), out)
-                                });
-                            }
-                            if glyph_rects.is_some() {
-                                r.set_written("glyphRects", |out| {
-                                    encode_opt_rect_runs(glyph_rects.as_deref(), out)
-                                });
                             }
                         });
                         match end_matrix {
@@ -5554,6 +5783,8 @@ fn mostly_unreadable(content: &[u8]) -> bool {
 /// What a form or a pattern's cell paints, as records like those of a page.
 pub(crate) struct Painted {
     pub leaves: RecordBatch,
+    /// Run rectangles and glyph boxes for text leaves in this form/pattern.
+    pub text_geometry: TextGeometry,
     /// By the number that a leaf has as `clipList`
     pub clips: Vec<ClipList>,
 }
@@ -5675,12 +5906,13 @@ fn stream_painted(
         bytes: walker.decoded_bytes,
         operations: walker.operations,
         operands: walker.operands,
-        record_bytes: walker.leaves.byte_len(),
+        record_bytes: walker.leaves.byte_len() + walker.text_geometry.byte_len(),
     };
     walked?;
     Ok(Painted {
         clips: walker.take_clip_lists(),
         leaves: walker.leaves,
+        text_geometry: walker.text_geometry,
     })
 }
 
@@ -5809,6 +6041,8 @@ pub(crate) struct PageWalk {
     pub leaves: RecordBatch,
     /// The operands of the text operators, by leaf.
     pub text_operands: TextOperands,
+    /// Run rectangles, glyph boxes, and kept-string indices for text leaves.
+    pub text_geometry: TextGeometry,
     /// The clip paths that apply to a leaf, by the number that it has as `clipList`.
     pub clips: Vec<ClipList>,
     /// The marks around leaves and sequences, by the number that these have as `markList`.
@@ -5975,6 +6209,7 @@ pub(crate) fn walk_page(
         marks: walker.mark_lists,
         leaves: walker.leaves,
         text_operands: walker.text_operands,
+        text_geometry: walker.text_geometry,
         sequences: walker.sequences,
         state_violation: walker.state_violation,
         syntax_defects: walker.stream_syntax_defects,
@@ -6379,8 +6614,20 @@ mod tests {
     }
     /// The leaves of a page as JSON values.
     fn leaves_of(doc: &Document, page: ObjectId) -> Vec<Value> {
-        let leaves = walked(doc, page).leaves;
-        leaves.iter().map(|leaf| leaf.to_value()).collect()
+        let walk = walked(doc, page);
+        walk.leaves
+            .iter()
+            .enumerate()
+            .map(|(i, leaf)| {
+                let mut v = leaf.to_value();
+                if let (Some(runs), Some(obj)) =
+                    (walk.text_geometry.run_rects_value(i), v.as_object_mut())
+                {
+                    obj.insert("textRuns".to_string(), runs);
+                }
+                v
+            })
+            .collect()
     }
 
     /// `operand_numbers` is `number` over the operands collected, then their count checked.

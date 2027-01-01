@@ -113,6 +113,11 @@ impl<T> Default for Runs<T> {
 }
 
 impl<T> Runs<T> {
+    #[inline]
+    pub(crate) fn from_parts(items: Vec<T>, ends: Vec<u32>) -> Self {
+        Runs { items, ends }
+    }
+
     pub fn push<I: IntoIterator<Item = T>>(&mut self, run: Option<I>) {
         let absent = run.is_none();
         if let Some(run) = run {
@@ -869,30 +874,27 @@ impl<'a> Node<'a> for crate::leafcode::View<'a> {
 
 mod leaf_key {
     pub const KIND: usize = 0;
-    pub const TEXT_RUNS: usize = 1;
-    pub const BOUNDS: usize = 2;
-    pub const LINE_WIDTH: usize = 3;
-    pub const STROKED: usize = 4;
-    pub const CTM: usize = 5;
-    pub const MARK_LIST: usize = 6;
-    pub const FONT_METADATA: usize = 7;
-    pub const ARTIFACT: usize = 8;
-    pub const STREAM_OBJECT_ID: usize = 9;
-    pub const RASTER_OPERATOR: usize = 10;
-    pub const OPERATOR: usize = 11;
-    pub const GLYPH_RECTS: usize = 12;
-    pub const CLIP_LIST: usize = 13;
-    pub const POINTS: usize = 14;
-    pub const TEXT_CLIP: usize = 15;
-    pub const OC_HIDDEN: usize = 16;
-    pub const STREAM_UNPAINTED: usize = 17;
-    pub const CLIP_NULL: usize = 18;
-    pub const RENDER_MODE: usize = 19;
-    pub const COUNT: usize = 20;
+    pub const BOUNDS: usize = 1;
+    pub const LINE_WIDTH: usize = 2;
+    pub const STROKED: usize = 3;
+    pub const CTM: usize = 4;
+    pub const MARK_LIST: usize = 5;
+    pub const FONT_METADATA: usize = 6;
+    pub const ARTIFACT: usize = 7;
+    pub const STREAM_OBJECT_ID: usize = 8;
+    pub const RASTER_OPERATOR: usize = 9;
+    pub const OPERATOR: usize = 10;
+    pub const CLIP_LIST: usize = 11;
+    pub const POINTS: usize = 12;
+    pub const TEXT_CLIP: usize = 13;
+    pub const OC_HIDDEN: usize = 14;
+    pub const STREAM_UNPAINTED: usize = 15;
+    pub const CLIP_NULL: usize = 16;
+    pub const RENDER_MODE: usize = 17;
+    pub const COUNT: usize = 18;
     pub const KEYS: [&str; COUNT] = {
         let mut k = [""; COUNT];
         k[KIND] = "kind";
-        k[TEXT_RUNS] = "textRuns";
         k[BOUNDS] = "bounds";
         k[LINE_WIDTH] = "lineWidth";
         k[STROKED] = "stroked";
@@ -903,7 +905,6 @@ mod leaf_key {
         k[STREAM_OBJECT_ID] = "streamObjectId";
         k[RASTER_OPERATOR] = "rasterOperator";
         k[OPERATOR] = "operator";
-        k[GLYPH_RECTS] = "glyphRects";
         k[CLIP_LIST] = "clipList";
         k[POINTS] = "points";
         k[TEXT_CLIP] = "textClip";
@@ -916,12 +917,10 @@ mod leaf_key {
 }
 
 mod string_key {
-    pub const TEXT_RUN_STRINGS: usize = 0;
-    pub const FONT_NAME: usize = 1;
-    pub const STREAM_OBJECT_ID: usize = 2;
-    pub const KEYS: [&str; 3] = {
-        let mut k = [""; 3];
-        k[TEXT_RUN_STRINGS] = "textRunStrings";
+    pub const FONT_NAME: usize = 0;
+    pub const STREAM_OBJECT_ID: usize = 1;
+    pub const KEYS: [&str; 2] = {
+        let mut k = [""; 2];
         k[FONT_NAME] = "fontName";
         k[STREAM_OBJECT_ID] = "streamObjectId";
         k
@@ -950,14 +949,6 @@ fn f64_of<'a, N: Node<'a>>(value: N) -> Option<f64> {
 fn null_of<'a, N: Node<'a>>(value: N) -> bool {
     value.null()
 }
-fn indices_of<'a, N: Node<'a>>(value: N) -> Option<Vec<usize>> {
-    Some(
-        value
-            .items()?
-            .filter_map(|i| i.u64().map(|i| i as usize))
-            .collect(),
-    )
-}
 fn matrix_of<'a, N: Node<'a>>(value: N) -> Option<[f64; 6]> {
     let mut items = value.items()?;
     let mut m = [0.0; 6];
@@ -968,35 +959,6 @@ fn matrix_of<'a, N: Node<'a>>(value: N) -> Option<[f64; 6]> {
         return None;
     }
     Some(m)
-}
-
-fn run_rects<'a, N: Node<'a>>(runs: N) -> Option<Rects> {
-    let mut it = runs.items()?;
-    let Some(first) = it.next() else {
-        return Some(Rects::Empty);
-    };
-    let first_b = rect_of(first);
-    let Some(second) = it.next() else {
-        return Some(Rects::One(first_b));
-    };
-    let mut out = Vec::with_capacity(it.size_hint().0 + 2);
-    out.push(first_b);
-    out.push(rect_of(second));
-    out.extend(it.map(rect_of));
-    Some(Rects::Many(out))
-}
-
-fn run_cells<'a, N: Node<'a>>(runs: N) -> Runs<Bounds> {
-    thread_local! { static CELLS: std::cell::RefCell<Vec<Bounds>> = const { std::cell::RefCell::new(Vec::new()) }; }
-    let Some(runs) = runs.items() else {
-        return Runs::default();
-    };
-    CELLS.with_borrow_mut(|cells| {
-        Runs::collect_in(runs, cells, |r, out| {
-            out.extend(r.items().into_iter().flatten().filter_map(rect_of));
-            true
-        })
-    })
 }
 
 type SharedFont = (std::sync::Arc<Value>, Option<std::sync::Arc<str>>);
@@ -1070,6 +1032,7 @@ impl FontShare {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn leaf_from_record_ref(
     rec: crate::leafcode::RecordRef<'_>,
     positions: &[Option<usize>; leaf_key::COUNT],
@@ -1077,6 +1040,8 @@ fn leaf_from_record_ref(
     marks: &[MarkList],
     fonts: &mut FontShare,
     string_count: usize,
+    text_geom: &crate::walker::TextGeometry,
+    geom: Option<crate::walker::TextGeometryLeaf>,
 ) -> Option<Leaf> {
     use leaf_key::*;
     let field = |k: usize| -> Option<&[u8]> { positions[k].map(|i| rec.value_bytes(i)) };
@@ -1092,19 +1057,17 @@ fn leaf_from_record_ref(
         _ => return None,
     };
     let rects = match kind {
-        LeafKind::Text => {
-            match field(TEXT_RUNS).and_then(|b| run_rects(crate::leafcode::View::new(b))) {
-                Some(rects) => rects,
-                None => {
-                    let count = string_count.max(1);
-                    if count == 1 {
-                        Rects::One(None)
-                    } else {
-                        Rects::Many(vec![None; count])
-                    }
+        LeafKind::Text => match geom {
+            Some(entry) => text_geom.rects_of(entry),
+            None => {
+                let count = string_count.max(1);
+                if count == 1 {
+                    Rects::One(None)
+                } else {
+                    Rects::Many(vec![None; count])
                 }
             }
-        }
+        },
         _ => Rects::one(
             field(BOUNDS)
                 .and_then(|b| rect_of(crate::leafcode::View::new(b)))
@@ -1145,9 +1108,9 @@ fn leaf_from_record_ref(
     } else {
         fonts.none_font()
     };
-    let glyph_rects = field(GLYPH_RECTS)
+    let glyph_rects = geom
         .filter(|_| kind == LeafKind::Text)
-        .map(|b| run_cells(crate::leafcode::View::new(b)));
+        .map(|entry| text_geom.glyph_rects_of(entry));
     let count = |slot| {
         let count = field(slot).and_then(|b| crate::leafcode::View::new(b).as_i64());
         count
@@ -1192,10 +1155,11 @@ fn decode_strings_from_ref(
     glyphs: &mut Vec<Glyph>,
     groups_buf: &mut Vec<usize>,
     rec: crate::leafcode::RecordRef<'_>,
-    positions: &[Option<usize>; 3],
+    positions: &[Option<usize>; 2],
     leaf: &mut Leaf,
     page: ObjectId,
     (ops, strings): (&crate::walker::TextOperands, std::ops::Range<usize>),
+    kept: Option<&[u32]>,
 ) {
     if leaf.kind != LeafKind::Text {
         return;
@@ -1233,13 +1197,12 @@ fn decode_strings_from_ref(
     };
 
     let (start, end) = (strings.start, strings.end);
-    let kept = field(TEXT_RUN_STRINGS).and_then(|b| indices_of(crate::leafcode::View::new(b)));
     let total = end - start;
     let run_count = leaf.rects.len();
     leaf.strings = Runs::collect_in(0..run_count, glyphs, |i, out| {
-        let entry_idx = match &kept {
+        let entry_idx = match kept {
             Some(k) => match k.get(i) {
-                Some(&idx) if idx < total => start + idx,
+                Some(&idx) if (idx as usize) < total => start + idx as usize,
                 _ => return false,
             },
             None if i < total => start + i,
@@ -1255,19 +1218,20 @@ fn decode_strings_from_ref(
     });
     leaf.to_unicode = decoder.is_some_and(|d| d.has_to_unicode_stream());
     // Only build dense group mapping when multiple strings collapse into fewer groups.
-    let need_merge = match &kept {
+    let need_merge = match kept {
         None => total == run_count && total > 1 && (ops.entry_group(end - 1) as usize) + 1 < total,
         Some(k) => k.len() == run_count && k.len() > 1,
     };
     if need_merge {
         groups_buf.clear();
-        match &kept {
+        match kept {
             None => {
                 groups_buf.extend((start..end).map(|idx| ops.entry_group(idx) as usize));
             }
             Some(k) => {
                 let mut last: Option<(u32, usize)> = None;
                 for &idx in k {
+                    let idx = idx as usize;
                     if idx >= total {
                         break;
                     }
@@ -2176,6 +2140,7 @@ impl PageBuilder {
                 rotation,
                 leaves: mut batch,
                 text_operands: text_ops,
+                text_geometry: text_geom,
                 clips,
                 marks,
                 sequences: marked,
@@ -2193,7 +2158,7 @@ impl PageBuilder {
                     .iter()
                     .map(|kl| crate::leafcode::key_positions(kl, &leaf_key::KEYS))
                     .collect();
-                let mut str_pos_table: Vec<Option<[Option<usize>; 3]>> = vec![None; kl_count];
+                let mut str_pos_table: Vec<Option<[Option<usize>; 2]>> = vec![None; kl_count];
                 let batch_len = batch.len();
                 let mut leaves: Vec<Leaf> = Vec::with_capacity(batch_len);
                 let mut leaf_rec_indices: Vec<usize> = Vec::with_capacity(batch_len);
@@ -2218,6 +2183,7 @@ impl PageBuilder {
                         let clip_ref = &clips;
                         let mark_ref = &marks;
                         let ops_ref = &text_ops;
+                        let geom_ref = &text_geom;
                         let all_fonts = &self.fonts.all;
                         let chunks: Vec<(Vec<Leaf>, Vec<usize>, Vec<usize>)> =
                             std::thread::scope(|scope| {
@@ -2231,11 +2197,13 @@ impl PageBuilder {
                                     handles.push(scope.spawn(move || {
                                         let mut local_fonts = FontShare::sharing(all_fonts);
                                         let mut ops_cursor = ops_ref.cursor_at(start);
+                                        let mut geom_cursor = geom_ref.cursor_at(start);
                                         let mut local_leaves = Vec::with_capacity(end - start);
                                         let mut local_indices = Vec::with_capacity(end - start);
                                         let mut local_dropped = Vec::new();
                                         for i in start..end {
                                             let strings = ops_ref.next_for_leaf(i, &mut ops_cursor);
+                                            let geom = geom_ref.next_for_leaf(i, &mut geom_cursor);
                                             let rec = batch_ref.get(i);
                                             let lpos = &pos_ref[rec.key_list_id()];
                                             let Some(l) = leaf_from_record_ref(
@@ -2245,6 +2213,8 @@ impl PageBuilder {
                                                 mark_ref,
                                                 &mut local_fonts,
                                                 strings.len(),
+                                                geom_ref,
+                                                geom,
                                             ) else {
                                                 local_dropped.push(i);
                                                 continue;
@@ -2263,6 +2233,7 @@ impl PageBuilder {
                                     .collect()
                             });
                         let mut ops_cursor = 0usize;
+                        let mut geom_cursor = 0usize;
                         for (mut chunk_leaves, chunk_indices, chunk_dropped) in chunks {
                             for idx in chunk_dropped {
                                 batch.mark_dropped(idx);
@@ -2270,6 +2241,8 @@ impl PageBuilder {
                             for (l, &i) in chunk_leaves.iter_mut().zip(&chunk_indices) {
                                 if l.kind == LeafKind::Text {
                                     let strings = text_ops.next_for_leaf(i, &mut ops_cursor);
+                                    let geom = text_geom.next_for_leaf(i, &mut geom_cursor);
+                                    let kept = geom.and_then(|g| text_geom.kept_of(g));
                                     let rec = batch.get(i);
                                     let kl = rec.key_list_id();
                                     let spos = *str_pos_table[kl].get_or_insert_with(|| {
@@ -2288,9 +2261,9 @@ impl PageBuilder {
                                         l,
                                         pages[index],
                                         (&text_ops, strings),
+                                        kept,
                                     );
                                     l.compact();
-                                    batch.mark_strip_text_runs(i);
                                 }
                             }
                             leaves.append(&mut chunk_leaves);
@@ -2299,8 +2272,10 @@ impl PageBuilder {
                     }
                 } else {
                     let mut ops_cursor = 0usize;
+                    let mut geom_cursor = 0usize;
                     for i in 0..batch_len {
                         let strings = text_ops.next_for_leaf(i, &mut ops_cursor);
+                        let geom = text_geom.next_for_leaf(i, &mut geom_cursor);
                         let rec = batch.get(i);
                         let kl = rec.key_list_id();
                         let lpos = &leaf_pos_table[kl];
@@ -2311,11 +2286,14 @@ impl PageBuilder {
                             &marks,
                             &mut self.fonts,
                             strings.len(),
+                            &text_geom,
+                            geom,
                         ) else {
                             batch.mark_dropped(i);
                             continue;
                         };
                         if l.kind == LeafKind::Text {
+                            let kept = geom.and_then(|g| text_geom.kept_of(g));
                             let spos = *str_pos_table[kl].get_or_insert_with(|| {
                                 crate::leafcode::key_positions(rec.keys(), &string_key::KEYS)
                             });
@@ -2329,8 +2307,8 @@ impl PageBuilder {
                                 &mut l,
                                 pages[index],
                                 (&text_ops, strings),
+                                kept,
                             );
-                            batch.mark_strip_text_runs(i);
                             l.compact();
                         }
                         leaves.push(l);
@@ -2465,31 +2443,25 @@ impl PageBuilder {
                     // Fields already extracted onto typed `Leaf` members do not need to be
                     // hashed or retained inside `packed::Data`. On pages without
                     // text, the paths behind it are not read either.
-                    const EXTRACTED_KEYS: [&str; 13] = [
+                    const EXTRACTED_KEYS: [&str; 10] = [
                         "kind",
                         "bounds",
                         "markList",
                         "artifact",
                         "fontMetadata",
                         "clipList",
-                        "textRunStrings",
-                        "textRuns",
-                        "glyphRects",
                         "operator",
                         "rasterOperator",
                         "points",
                         "textClip",
                     ];
-                    const EXTRACTED_NO_TEXT_KEYS: [&str; 18] = [
+                    const EXTRACTED_NO_TEXT_KEYS: [&str; 15] = [
                         "kind",
                         "bounds",
                         "markList",
                         "artifact",
                         "fontMetadata",
                         "clipList",
-                        "textRunStrings",
-                        "textRuns",
-                        "glyphRects",
                         "operator",
                         "rasterOperator",
                         "points",
