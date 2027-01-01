@@ -694,10 +694,21 @@ impl Block {
         let right = self.bounds.right.max(next.bounds.right);
         let disjoint_x = self.last.right <= next.bounds.left || next.bounds.right <= self.last.left;
         let separate_banner = is_heading && clear_gap && disjoint_x;
+        // A large display title beside smaller horizontally disjoint masthead metadata (such as an
+        // agency name or form code across a logo gap on the same row) inside one container element.
+        let side_masthead = is_heading
+            && self.lines <= 2
+            && self.characters >= 3
+            && self.size >= 1.5 * usual.size
+            && self.size >= 1.5 * line.start.0
+            && next.bounds.left > self.last.right + self.last.height()
+            && next.bounds.bottom <= self.last.top
+            && next.bounds.top >= self.last.bottom;
         let centered_above = drops_bold && self.bounds.left > next.bounds.left + 2.0 * self.size;
         let separated = clear_gap || self.last.right + width < right || centered_above;
-        next.bounds.top < self.last.bottom + 0.5 * self.last.height()
-            && (is_smaller || separate_banner || changes && separated)
+        side_masthead
+            || next.bounds.top < self.last.bottom + 0.5 * self.last.height()
+                && (is_smaller || separate_banner || changes && separated)
     }
 }
 

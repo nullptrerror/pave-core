@@ -3026,3 +3026,72 @@ pub fn layout_table_headings_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// An unheaded document whose large bold page-1 masthead title sits on the same horizontal band as
+/// smaller, horizontally disjoint agency text inside the same container element.
+pub fn masthead_title() -> Vec<u8> {
+    let mut d = with_bold_font();
+    let part = d.elem(None, "Part");
+    d.text_in(
+        part,
+        0,
+        "B",
+        40.0,
+        728.0,
+        24.0,
+        &pdf_str("2026 Form 1040-V"),
+    );
+    d.text(part, 0, 380.0, 742.0, 11.0, "Department of the Treasury");
+    d.text(part, 0, 380.0, 728.0, 11.0, "Internal Revenue Service");
+    d.text(part, 0, 40.0, 668.0, 10.0, LONG);
+    d.text(part, 0, 40.0, 654.0, 10.0, END);
+    d.text(
+        part,
+        0,
+        40.0,
+        640.0,
+        10.0,
+        "Additional payment voucher details appear in the instructions below.",
+    );
+    d.finish()
+}
+
+/// Valid look-alikes for masthead title splitting inside one container element:
+/// 1. A large drop-cap initial right beside smaller body text.
+/// 2. A large bold phrase followed closely on the same line by smaller subtitle text (narrow gap).
+/// 3. Two same-size horizontally disjoint columns on one row inside a single element.
+pub fn masthead_title_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+    // 1. Drop cap beside body text in the same paragraph.
+    let p1 = d.elem(None, "P");
+    d.text_in(p1, 0, "B", 72.0, 712.0, 24.0, &pdf_str("T"));
+    d.text(
+        p1,
+        0,
+        92.0,
+        724.0,
+        10.0,
+        "he annual review covers all operations across regional offices.",
+    );
+    d.text(p1, 0, 92.0, 710.0, 10.0, END);
+    // 2. Large bold text with narrow gap (< height) to smaller inline text on the same row.
+    let p2 = d.elem(None, "P");
+    d.text_in(p2, 0, "B", 72.0, 640.0, 20.0, &pdf_str("Summary"));
+    d.text(
+        p2,
+        0,
+        162.0,
+        644.0,
+        10.0,
+        "overview of quarterly results for every active department.",
+    );
+    // 3. Same-size two-column row inside one element (not a 1.5x display title).
+    let p3 = d.elem(None, "P");
+    d.text_in(p3, 0, "B", 72.0, 580.0, 11.0, &pdf_str("Column One"));
+    d.text(p3, 0, 340.0, 580.0, 11.0, "Column Two");
+    // 4. Body prose establishing usual font size.
+    let p4 = d.elem(None, "P");
+    d.text(p4, 0, 72.0, 520.0, 10.0, LONG);
+    d.text(p4, 0, 72.0, 506.0, 10.0, END);
+    d.finish()
+}

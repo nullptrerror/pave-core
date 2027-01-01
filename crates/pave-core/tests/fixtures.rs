@@ -2295,6 +2295,17 @@ fn a_title_is_tagged_as_a_heading() {
         let contexts: Vec<_> = places.iter().filter_map(|o| o.context.as_deref()).collect();
         assert_eq!(contexts, expected, "{name}");
     }
+    assert_eq!(
+        contexts("heading-text/in-text", "heading-text-masthead-title"),
+        [(
+            1,
+            "\"2026 Form 1040-V\" is larger than most of the text, and bold".to_string()
+        )]
+    );
+    assert_eq!(
+        contexts("heading-text/in-text", "heading-text-masthead-controls"),
+        Vec::<(i64, String)>::new()
+    );
 }
 
 /// Without any heading, large or bold lines with text below them are likely to be some.
