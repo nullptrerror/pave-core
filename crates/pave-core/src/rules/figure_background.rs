@@ -53,7 +53,7 @@ fn owner(model: &StructureModel, page: &PageContent, at: usize, role: &str) -> O
     else {
         return None;
     };
-    let sequence = page.sequences.get(&(None, *mcid))?;
+    let sequence = page.sequence_leaves(None, *mcid)?;
     (element.mapped == role
         && element.children.is_empty()
         && element.listings == 1

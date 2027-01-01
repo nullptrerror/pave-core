@@ -13,7 +13,7 @@ use crate::role_map::{structure_type, type_name};
 use crate::rules::destinations::Destinations;
 use crate::rules::lists::trimmed;
 use crate::structure_model::StructureModel;
-use lopdf::{Dictionary, LostPage};
+use lopdf::{Dictionary, LostPage, ObjectId};
 use std::collections::BTreeSet;
 
 const UA: &[&str] = &["pdfua"];
@@ -198,7 +198,7 @@ pub fn check_structure_kids(
         .filter(|p| p.unread.is_empty())
         .map(|p| (p.page_number, p))
         .collect();
-    let mut streams: FastMap<u32, FastSet<&str>> = Default::default();
+    let mut streams: FastMap<u32, FastSet<ObjectId>> = Default::default();
     for repeated in &model.repeated {
         let (id, message) = if repeated.above {
             (
@@ -246,23 +246,20 @@ pub fn check_structure_kids(
                 return None;
             };
             let pc = by_number.get(page)?;
-            let stream = crate::content_model::PageContent::stream_key(*stream);
-            if let Some(ref stream_id) = stream {
-                let page_streams = streams.entry(*page).or_insert_with(|| {
-                    pc.sequences
-                        .keys()
-                        .filter_map(|(s, _)| s.as_deref())
-                        .collect()
-                });
-                if !page_streams.contains(stream_id.as_str()) {
+            let stream = *stream;
+            if let Some(stream_id) = stream {
+                let page_streams = streams
+                    .entry(*page)
+                    .or_insert_with(|| pc.sequences.form_sequences().map(|(s, _)| s).collect());
+                if !page_streams.contains(&stream_id) {
                     return None;
                 }
             }
-            (!pc.sequences.contains_key(&(stream.clone(), *mcid))).then_some((*page, stream, *mcid))
+            (!pc.sequences.contains(stream, *mcid)).then_some((*page, stream, *mcid))
         });
         if let Some((page, stream, mcid)) = missing {
-            let place = stream.map_or(format!("the content of page {page}"), |s| {
-                format!("content stream {} on page {page}", s.replace(':', " "))
+            let place = stream.map_or(format!("the content of page {page}"), |(n, g)| {
+                format!("content stream {n} {g} on page {page}")
             });
             let at = Occurrence {
                 context: Some(format!("Identifier {mcid} is not in {place}")),

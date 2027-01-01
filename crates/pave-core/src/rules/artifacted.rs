@@ -696,16 +696,14 @@ pub fn check_artifacts_in_tagged_content(
         let mut sequences = SequenceBounds::new(page);
         let mut page_passes: usize = 0;
         for seq in &page.marked {
-            let id = seq["seq"].as_u64().unwrap_or(0);
-            let attached =
-                |o: &serde_json::Value| o.as_str().is_some_and(|o| model.owner_attached(o));
-            let tagged = !seq["mcid"].is_null() && attached(&seq["ownerId"]);
-            if seq["tag"] == "Artifact" {
-                if tagged
-                    || seq["taggedOwners"]
-                        .as_array()
-                        .is_some_and(|o| o.iter().any(attached))
-                {
+            let id = seq.seq;
+            let tagged = seq.mcid.is_some()
+                && seq
+                    .owner
+                    .as_deref()
+                    .is_some_and(|o| model.owner_attached(o));
+            if seq.is_artifact_tag {
+                if tagged || seq.tagged_owners.iter().any(|o| model.owner_attached(o)) {
                     collector.add_issue(
                         "artifact-nesting/inside-tagged",
                         "Artifact sits inside tagged content",
@@ -718,7 +716,7 @@ pub fn check_artifacts_in_tagged_content(
                 }
             }
             if tagged {
-                if seq["inArtifact"] == true {
+                if seq.in_artifact {
                     collector.add_issue(
                         "tagged-nesting/inside-artifact",
                         "Tagged content sits inside an artifact",

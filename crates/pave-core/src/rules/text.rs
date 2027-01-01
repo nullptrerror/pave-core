@@ -778,11 +778,10 @@ pub(crate) fn sequence_text(
     mcid: i64,
     extent: Extent,
 ) -> String {
-    let key = (PageContent::stream_key(stream), mcid);
-    if let Some(own) = pc.sequence_texts.get(&key) {
-        return own.clone();
+    if let Some(own) = pc.sequence_text(stream, mcid) {
+        return own.to_owned();
     }
-    let Some(leaves) = pc.sequences.get(&key) else {
+    let Some(leaves) = pc.sequence_leaves(stream, mcid) else {
         return String::new();
     };
     let mut text = String::new();

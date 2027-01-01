@@ -94,7 +94,7 @@ pub enum Kid {
 
 /// By the `/StructParents` of a form and the number of a sequence in it: the first such form that
 /// the page draws.
-type FormSequences = FastMap<(Option<i64>, i64), String>;
+type FormSequences = FastMap<(Option<i64>, i64), ObjectId>;
 
 /// The pages that an element lies on and its bounds on each, by page. Nearly every element lies on
 /// one page, so single-page elements are stored inline without a heap allocation.
@@ -821,8 +821,7 @@ impl<'a> StructureModel<'a> {
                         } else {
                             None
                         };
-                        let key = (stream_key, *mcid);
-                        let Some(leaves) = pc.sequences.get(&key) else {
+                        let Some(leaves) = pc.sequence_leaves(stream_key, *mcid) else {
                             own[index].add(*page, None);
                             continue;
                         };
@@ -862,7 +861,7 @@ impl<'a> StructureModel<'a> {
         page: Option<ObjectId>,
         stream: Option<ObjectId>,
         mcid: i64,
-    ) -> Option<String> {
+    ) -> Option<ObjectId> {
         let stream = stream?;
         let struct_parents = |dict: &Dictionary| {
             get_dict_entry(self.doc, dict, b"StructParents").and_then(|v| v.as_i64().ok())
@@ -881,33 +880,31 @@ impl<'a> StructureModel<'a> {
         }
         // The first form with the same number that has the sequence.
         let forms = forms.entry(pc.page_number).or_insert_with(|| {
-            let mut sequences: FastMap<&str, Vec<i64>> = FastMap::default();
-            for (form, mcid) in pc.sequences.keys() {
-                if let Some(form) = form {
-                    sequences.entry(form).or_default().push(*mcid);
-                }
+            let mut sequences: FastMap<ObjectId, Vec<i64>> = FastMap::default();
+            for (form_id, mcid) in pc.sequences.form_sequences() {
+                sequences.entry(form_id).or_default().push(mcid);
             }
             let mut found = FormSequences::default();
             for leaf in pc.leaves.iter().filter(|l| l.kind == LeafKind::Form) {
-                let Some(id) = leaf.raw["objectId"].as_str() else {
+                let Some(id) = leaf.raw["objectId"].as_str().and_then(parse_object_id) else {
                     continue;
                 };
                 // Each form only once.
-                let Some(sequences) = sequences.remove(id) else {
+                let Some(sequences) = sequences.remove(&id) else {
                     continue;
                 };
-                let Some(dict) = parse_object_id(id).and_then(form) else {
+                let Some(dict) = form(id) else {
                     continue;
                 };
                 for mcid in sequences {
                     let first = found.entry((struct_parents(dict), mcid));
-                    first.or_insert_with(|| id.to_string());
+                    first.or_insert(id);
                 }
             }
             found
         });
-        let found = forms.get(&(target, mcid)).cloned();
-        found.or_else(|| Some(format!("{}:{}", stream.0, stream.1)))
+        let found = forms.get(&(target, mcid)).copied();
+        found.or(Some(stream))
     }
 
     pub fn pages(&self, index: usize) -> &Places {
