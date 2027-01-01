@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE reports `tagged-image/no-alternative` once per page that contains an image outside `Figure` without alternative text, rather than only on the first page of a multi-page container element.
 - PAVE also detects untagged page-1 document titles and bold section headings placed inside headerless layout tables (`heading-text/in-paragraph`), while leaving data tables with `TH` headers, multi-column header rows, and ordinary table cells quiet.
 - PAVE reports `unicode-mapping/private-use` when a symbol-encoded TrueType glyph with visible outlines maps to `U+F020` (for example a Symbol or Wingdings glyph whose Private Use codepoint was shifted into the space slot), while leaving genuine empty space glyphs quiet.
 - PAVE also detects hanging-indent paragraph boundaries inside a single paragraph element (an indented sentence-ending line followed by an outdented sentence-starting line whose continuation returns to the hanging indent, as in transcript appearances or bibliography entries) in `paragraph-text/several`, while leaving centered lines, right-aligned blocks, and properly separated paragraphs quiet.
