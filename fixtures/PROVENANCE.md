@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **731**
+Total fixtures: **732**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -605,6 +605,7 @@ Total fixtures: **731**
 | `pdfs/table-tagging-in-figure.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two data tables wrapped inside Figure elements: a ruled text matrix on page 1 and a horizontally-ruled numeric budget table on page 2 |
 | `pdfs/table-tagging-others.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | numbers beside each other that are no table without tags: the lines of a form, two rows, one column of numbers, a matrix, numbers with commas, and a table with its tags |
 | `pdfs/table-tagging-paragraphs.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three tables without their tags: one with a paragraph for each row, one with a paragraph for each cell beside a text, and one in a single paragraph |
+| `pdfs/tagged-drawing-unread-sibling.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | Page where one marked-content sequence invokes a non-stream XObject dictionary while a sibling element paints a tagged background rectangle, plus a control page where the non-stream XObject is outside marked content |
 | `pdfs/tags-block-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 13 types inside a paragraph |
 | `pdfs/tags-block-in-span.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | grouping and block elements of 9 types inside a Span in a paragraph, and a Span placed as a block |
 | `pdfs/tags-blocks-in-note.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a Note in a section of endnotes that contains blocks of 7 types and a heading |

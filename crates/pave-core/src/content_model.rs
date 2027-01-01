@@ -516,6 +516,10 @@ pub struct PageContent {
     pub rotation: i64,
     /// Why parts of the page could not be analysed; empty when the whole page was.
     pub unread: Vec<String>,
+    /// Whether an unread failure affected the page as a whole (rather than specific MCIDs).
+    pub unread_all: bool,
+    /// Specific `(stream, mcid)` sequences that experienced an unread XObject/form failure.
+    pub unread_sequences: crate::fasthash::FastSet<(Option<String>, i64)>,
     /// Colour operators with mismatched operand counts (ISO 32000-1, 8.6.8).
     pub invalid_colours: Vec<String>,
     /// Defects of the content streams.
@@ -544,6 +548,8 @@ impl PageContent {
             media_box: None,
             crop_box: None,
             rotation: 0,
+            unread_all: !unread.is_empty(),
+            unread_sequences: Default::default(),
             unread,
             invalid_colours: Vec::new(),
             content_defects: Vec::new(),
@@ -2020,6 +2026,8 @@ impl PageBuilder {
                 syntax_defects,
                 invalid_colours,
                 unread,
+                unread_all,
+                unread_sequences,
                 appearances,
             }) => {
                 let kl_count = batch.key_lists().len();
@@ -2627,6 +2635,8 @@ impl PageBuilder {
                     rotation: rotation.rem_euclid(360),
                     leaves,
                     unread,
+                    unread_all,
+                    unread_sequences,
                     invalid_colours,
                     content_defects,
                     sequences,

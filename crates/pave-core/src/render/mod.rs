@@ -2652,6 +2652,8 @@ fn page_content(painted: Painted, bbox: Option<[f64; 4]>) -> PageContent {
         crop_box: media_box,
         rotation: 0,
         unread: Vec::new(),
+        unread_all: false,
+        unread_sequences: Default::default(),
         invalid_colours: Vec::new(),
         content_defects: Vec::new(),
         sequences: Default::default(),

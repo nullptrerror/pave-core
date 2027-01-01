@@ -7108,6 +7108,55 @@ fixtures! { contrast;
         draw_form(&mut d, dictionary! { "Filter" => "FlateDecode" }, data);
         d.finish()
     };
+    "tagged-drawing-unread-sibling" => "Page where one marked-content sequence invokes a non-stream XObject dictionary while a sibling element paints a tagged background rectangle, plus a control page where the non-stream XObject is outside marked content", || {
+        let mut d = basic();
+        let broken = d.d.add_object(dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => rect([0.0, 0.0, 100.0, 100.0]),
+        });
+        d.resources[0].set("XObject", dictionary! { "Broken" => broken });
+
+        // Page 1: sibling Span holds a valid filled rectangle (should be flagged as
+        // tagged-drawing/no-figure); sibling Figure and sibling P invoke /Broken inside their
+        // own MCIDs (they stay marked unread, so the P is not flagged as blank or drawing).
+        let bg = d.elem(None, "Span");
+        let bg_mcid = d.mcid(bg, 0);
+        d.draw(
+            0,
+            &format!("/Span <</MCID {bg_mcid}>> BDC 0.9 0.9 0.9 rg 72 400 200 100 re f EMC"),
+        );
+        let fig = d.elem(None, "Figure");
+        d.set(fig, "Alt", text_string("Diagram"));
+        d.set(
+            fig,
+            "A",
+            dictionary! { "O" => "Layout", "BBox" => rect([72.0, 260.0, 172.0, 360.0]) },
+        );
+        let fig_mcid = d.mcid(fig, 0);
+        d.draw(
+            0,
+            &format!("/Figure <</MCID {fig_mcid}>> BDC /Broken Do EMC"),
+        );
+        let unread_p = d.elem(None, "P");
+        let unread_mcid = d.mcid(unread_p, 0);
+        d.draw(
+            0,
+            &format!("/P <</MCID {unread_mcid}>> BDC 0.8 0.8 0.8 rg 72 200 60 20 re f /Broken Do EMC"),
+        );
+
+        // Page 2 (control): /Broken Do sits outside any MCID, so unread scope stays page-wide
+        // and the sibling drawing Span is conservatively suppressed.
+        let p2 = d.add_page();
+        d.resources[p2].set("XObject", dictionary! { "Broken" => broken });
+        let bg2 = d.elem(None, "Span");
+        let bg2_mcid = d.mcid(bg2, p2);
+        d.draw(
+            p2,
+            &format!("/Span <</MCID {bg2_mcid}>> BDC 0.9 0.9 0.9 rg 72 400 200 100 re f EMC /Broken Do"),
+        );
+        d.finish()
+    };
     "stream-filter-params-array" => "Untagged text in a Form XObject whose filters have short names and their parameters in an array is found like any other (ISO 32000-1, Table 5)", || {
         let mut d = basic();
         // Rows of 16 bytes, each the difference from the row above (PNG predictor Up).

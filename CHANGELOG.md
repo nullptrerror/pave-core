@@ -4,6 +4,7 @@ Changes that matter to people who use `pave`, the Rust crate or the npm package.
 
 ## Unreleased
 
+- PAVE scopes localized XObject content-stream decode errors to their enclosing marked-content sequence instead of suppressing `tagged-drawing/no-figure` and `tagged-image/no-alternative` across every unrelated tagged element on the page, while still treating elements whose own sequence failed to decode as unread.
 - PAVE warns when a container tags compact stacked field labels all before their larger paired values (`reading-order/labels-before-values`), while leaving interleaved label-value pairs, two-column tables, and unrelated prose quiet.
 - PAVE also detects a sentence-ending line combined inside the same `P` element with a following bold or outdented checkbox or radio-button label (`paragraph-text/several`), while leaving plain wrapped hints, same-weight aligned options, and properly separated paragraphs quiet.
 - PAVE also detects untagged multi-column fillable form grids whose bold column headers sit above aligned repeating row labels and fillable lines or fields outside a `Table` element (`table-tagging/paragraphs`), while leaving properly tagged `Table` elements, two-row forms, non-tabular prose, and single-column field stacks quiet.
