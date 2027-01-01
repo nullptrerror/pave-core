@@ -6,9 +6,10 @@
 //! and `lopdf::encodings` (MacExpertEncoding).
 
 use crate::standard_fonts::{
-    DINGBATS_UNICODE, GLYPH_UNICODE, MAC_ROMAN_ENCODING, STANDARD_ENCODING, SYMBOL_SET_ENCODING,
-    WIN_ANSI_ENCODING, ZAPF_DINGBATS_ENCODING,
+    MAC_ROMAN_ENCODING, STANDARD_ENCODING, SYMBOL_SET_ENCODING, WIN_ANSI_ENCODING,
+    ZAPF_DINGBATS_ENCODING,
 };
+use crate::standard_tables::{lookup_dingbat_unicode, lookup_glyph_unicode};
 use std::sync::OnceLock;
 
 fn leak_char(cp: u32) -> Option<&'static str> {
@@ -21,14 +22,11 @@ fn glyph_to_unicode(name: &str, dingbats: bool) -> Option<&'static str> {
         return None;
     }
     if dingbats {
-        if let Ok(i) = DINGBATS_UNICODE.binary_search_by(|(g, _)| (*g).cmp(name)) {
-            return leak_char(DINGBATS_UNICODE[i].1);
+        if let Some(cp) = lookup_dingbat_unicode(name) {
+            return leak_char(cp);
         }
     }
-    GLYPH_UNICODE
-        .binary_search_by(|(g, _)| (*g).cmp(name))
-        .ok()
-        .and_then(|i| leak_char(GLYPH_UNICODE[i].1))
+    lookup_glyph_unicode(name).and_then(leak_char)
 }
 
 fn build_from_names(names: &[&str; 256], dingbats: bool) -> [Option<&'static str>; 256] {

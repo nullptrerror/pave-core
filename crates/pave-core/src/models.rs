@@ -192,6 +192,7 @@ impl Occurrence {
     pub fn page(page_number: u32) -> Self {
         Self::at(Some(page_number), None)
     }
+    #[inline(never)]
     pub fn at(page_number: Option<u32>, bounds: Option<Bounds>) -> Self {
         Self {
             page_number,
@@ -204,12 +205,14 @@ impl Occurrence {
     }
 
     /// The same place, in the structure element `index`.
+    #[inline(never)]
     pub(crate) fn in_element(mut self, index: usize) -> Self {
         self.element_index = u32::try_from(index).ok();
         self
     }
 
     /// The same place, with what a reader has to know to find or fix the problem.
+    #[inline(never)]
     pub fn about(mut self, context: String) -> Self {
         self.context = Some(context);
         self
@@ -217,6 +220,7 @@ impl Occurrence {
 }
 
 /// `text` in quotation marks for a report: on one line, and cut if it is long.
+#[inline(never)]
 pub fn quoted(text: &str) -> String {
     const LONGEST: usize = 100;
     let mut quoted = String::from("\"");

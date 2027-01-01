@@ -9,7 +9,8 @@
 
 use crate::cmap::{CMap, CMaps, CodespaceRange};
 use crate::pdf_utils::*;
-use crate::standard_fonts::{DINGBATS_UNICODE, GLYPH_UNICODE, ZAPF_DINGBATS_ENCODING};
+use crate::standard_fonts::ZAPF_DINGBATS_ENCODING;
+use crate::standard_tables::{lookup_dingbat_unicode, lookup_glyph_unicode};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -477,10 +478,7 @@ fn cjk_collection(
 /// Returns `true` when `name` is listed verbatim in the Adobe Glyph List (ISO 14289-1, 7.21.6).
 /// Excludes `.notdef`, which is stored in `GLYPH_UNICODE` only as a placeholder mapping to `0`.
 pub fn is_adobe_glyph_list_name(name: &str) -> bool {
-    name != ".notdef"
-        && GLYPH_UNICODE
-            .binary_search_by(|(g, _)| (*g).cmp(name))
-            .is_ok()
+    name != ".notdef" && lookup_glyph_unicode(name).is_some()
 }
 
 /// Unicode for a glyph name: the Adobe Glyph List, `uniXXXX`, and `uXXXX[XX]` forms.
@@ -490,8 +488,8 @@ pub fn glyph_unicode(name: &str) -> Option<String> {
         .next()
         .filter(|n| !n.is_empty())
         .unwrap_or(name);
-    if let Ok(i) = GLYPH_UNICODE.binary_search_by(|(g, _)| (*g).cmp(name)) {
-        return char::from_u32(GLYPH_UNICODE[i].1).map(String::from);
+    if let Some(cp) = lookup_glyph_unicode(name) {
+        return char::from_u32(cp).map(String::from);
     }
     if let Some(hex) = name.strip_prefix("uni") {
         if hex.len() >= 4 && hex.len() % 4 == 0 {
@@ -535,18 +533,18 @@ pub fn agl_unicode(name: &str, dingbats: bool) -> Option<String> {
             .flatten()
     };
     let component = |c: &str| -> Option<String> {
-        let table = |t: &[(&str, u32)]| {
-            t.binary_search_by(|(g, _)| (*g).cmp(c))
-                .ok()
-                .and_then(|i| char::from_u32(t[i].1))
-                .map(String::from)
-        };
         if dingbats {
-            if let Some(u) = table(&DINGBATS_UNICODE) {
+            if let Some(u) = lookup_dingbat_unicode(c)
+                .and_then(char::from_u32)
+                .map(String::from)
+            {
                 return Some(u);
             }
         }
-        if let Some(u) = table(&GLYPH_UNICODE) {
+        if let Some(u) = lookup_glyph_unicode(c)
+            .and_then(char::from_u32)
+            .map(String::from)
+        {
             return Some(u);
         }
         if let Some(h) = c

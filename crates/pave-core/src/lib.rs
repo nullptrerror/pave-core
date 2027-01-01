@@ -36,6 +36,7 @@ pub mod rules;
 pub mod scanner;
 pub mod script;
 pub mod standard_fonts;
+mod standard_tables;
 pub mod structure_model;
 pub mod text;
 pub mod walker;

@@ -686,12 +686,8 @@ fn standard_widths(doc: &Document, font: &Dictionary, index: usize) -> Result<Ve
         if glyph.is_empty() {
             return 0.;
         }
-        let find = |g: &str| {
-            STANDARD_WIDTHS
-                .binary_search_by(|(f, n, _)| f.cmp(&font_index).then_with(|| (*n).cmp(g)))
-                .ok()
-                .map(|i| STANDARD_WIDTHS[i].2 as f64)
-        };
+        let find =
+            |g: &str| crate::standard_tables::lookup_standard_width(font_index, g).map(f64::from);
         find("*").or_else(|| find(glyph)).unwrap_or(0.)
     };
     Ok(glyphs.iter().map(|g| width(g)).collect())

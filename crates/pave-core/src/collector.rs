@@ -446,6 +446,7 @@ impl IssueCollector {
     }
 
     /// Records a finding located at structure element `index`.
+    #[inline(never)]
     pub fn add_element_issue(
         &mut self,
         model: &StructureModel,
@@ -459,6 +460,7 @@ impl IssueCollector {
     }
 
     /// Records a finding located at structure element `index`, with more about it.
+    #[inline(never)]
     #[allow(clippy::too_many_arguments)]
     pub fn add_element_issue_with(
         &mut self,
@@ -548,6 +550,7 @@ impl IssueCollector {
     }
 
     /// Records that something could not be checked for `standards`, which cannot pass then.
+    #[inline(never)]
     pub fn add_unchecked(
         &mut self,
         id: &str,
@@ -586,6 +589,7 @@ impl IssueCollector {
         }
     }
 
+    #[inline(never)]
     pub fn add_issue(
         &mut self,
         id: &str,
@@ -599,6 +603,7 @@ impl IssueCollector {
 
     /// Records a finding. Whether the report lists its place, which it does not for one that it has
     /// already.
+    #[inline(never)]
     pub fn add_place(
         &mut self,
         id: &str,
@@ -612,6 +617,7 @@ impl IssueCollector {
     }
 
     /// Records `count` more findings on `page` whose places the report does not list.
+    #[inline(never)]
     pub fn count_more(
         &mut self,
         id: &str,
@@ -632,6 +638,7 @@ impl IssueCollector {
     }
 
     /// Records a finding whose snippet will later carry base64 image data from XObject `image`.
+    #[inline(never)]
     pub fn add_image_issue(
         &mut self,
         id: &str,
