@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **770**
+Total fixtures: **772**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -304,6 +304,8 @@ Total fixtures: **770**
 | `pdfs/heading-text-colored-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for coloured headings: gray text, Link element, URL, uniform-colour callout, smaller caption, and colon-terminated label |
 | `pdfs/heading-text-colored-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose page sits in a single unmapped Article holding coloured standalone headings between black paragraphs |
 | `pdfs/heading-text-colored.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a headed document with regular-weight body-sized section headings distinguished by chromatic colour directly above black prose |
+| `pdfs/heading-text-column-merged-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for column-merged heading detection: bold top-row column headers without mid-column sections and bold category labels beside numeric column values |
+| `pdfs/heading-text-column-merged.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two-column directory whose rows are merged line-by-line into paragraphs across a wide horizontal gap, trapping four bold section headings including a wrapped mid-column heading |
 | `pdfs/heading-text-faq-checkbox-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a long numbered FAQ heading with a clarifying example among sibling question headings, and a bold print-form checkbox option label above an explanation in the same paragraph |
 | `pdfs/heading-text-faq-checkbox-positive.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an overlong numbered heading with a question among non-question siblings and a bold in-text heading beside a tiny filled square bullet |
 | `pdfs/heading-text-font-weight-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for relative font-weight headings: italic Medium prompts and upright Medium above Regular prose |

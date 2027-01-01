@@ -7819,6 +7819,30 @@ fn drawn_icon_stacked_glyphs_are_flagged_without_affecting_controls() {
     }
 }
 
+#[test]
+fn column_merged_headings_are_flagged_without_affecting_controls() {
+    let found = listed("heading-text/in-text", "heading-text-column-merged");
+    let contexts: Vec<&str> = found.iter().filter_map(|o| o["context"].as_str()).collect();
+    assert_eq!(
+        contexts,
+        vec![
+            "\"EASTERN WOODLAND SPECIES\" is bold",
+            "\"SHARED WETLAND SPECIES\" is bold",
+            "\"WESTERN COASTAL SPECIES\" is bold",
+            "\"SUBALPINE CONIFER SPECIES HIGH ELEVATION GROUP\" is bold",
+        ]
+    );
+    assert!(findings_of("heading-text", "heading-text-column-merged-controls").is_empty());
+    for name in [
+        "heading-text-column-merged",
+        "heading-text-column-merged-controls",
+    ] {
+        for standard in ["pdfua", "wcag"] {
+            assert_eq!(failures(name, standard), Vec::<String>::new(), "{name}");
+        }
+    }
+}
+
 /// The pictures behind the texts are read in every format, and give a contrast.
 #[test]
 fn texts_on_pictures_have_a_contrast() {

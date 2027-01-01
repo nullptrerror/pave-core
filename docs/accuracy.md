@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**785 of 792 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**786 of 793 judged places are right (99.1 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -180,7 +180,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `heading-start/empty` | 4 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 123 | 1253 | 31 | 2 | 4 | 1 | 0 | 0 |
-| `heading-text/in-text` | 19 | 70 | 14 | 0 | 1 | 1 | 0 | 0 |
+| `heading-text/in-text` | 20 | 74 | 15 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 12 | 31 | 11 | 0 | 1 | 2 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
@@ -305,13 +305,13 @@ The figures above say how often a finding is right. These say how much of what i
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 139 (96.5 %) | 0 | 5 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 99 (86.8 %) | 8 | 7 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 107 (93.0 %) | 2 | 6 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 124 (91.9 %) | 0 | 11 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 128 (94.8 %) | 0 | 7 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 106 | 10 | 7 |
+| A heading has no heading tag. | 123 | 110 | 10 | 3 |
 | A picture with a meaning has no text. | 25 | 19 | 0 | 6 |
 | Readers get other characters than the page shows, or none. | 19 | 16 | 0 | 3 |
 | A list has no list tags. | 7 | 5 | 0 | 2 |
@@ -364,7 +364,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 140 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 486 of 508 | 131 of 508 |
+| All pages: any finding | 490 of 508 | 131 of 508 |
 
 Only veraPDF names 1 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2)
 
@@ -391,7 +391,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | A comment or an attached file has no tag. | 3 | 3 | 3 | 3 |
 | A link has no text. | 3 | 3 | 3 | 3 |
 | The tags do not say where a note starts and ends. | 3 | 1 | 3 | 1 |
-| A heading has no heading tag. | 123 | 0 | 116 | 0 |
+| A heading has no heading tag. | 123 | 0 | 120 | 0 |
 | Empty elements stand for the space between the lines. | 48 | 0 | 48 | 0 |
 | The number or sign of an item is part of its text. | 28 | 0 | 28 | 0 |
 | There is too little contrast to read the text well. | 22 | 0 | 22 | 0 |
@@ -428,7 +428,6 @@ This is the list for the next rules.
 
 | What is wrong | Count | Where | What it is (left, bottom, right, top) |
 | --- | --- | --- | --- |
-| A heading has no heading tag. | 4 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | “HHS SELECT AGENTS AND TOXINS”. (54 674 209 684)<br>“USDA SELECT AGENTS AND TOXINS”. (342 674 504 684)<br>“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”. (342 374 574 395)<br>“OVERLAP SELECT AGENTS AND TOXINS”. (54 302 234 312) |
 | A heading has no heading tag. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | “NOTES”. (1450 1131 1484 1142) |
 | A heading has no heading tag. | 1 | [ag-energy-round-up-2017-02-24.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ag-energy-round-up-2017-02-24.pdf), p. 1 | The title is a cell of the table. (17 580 185 591) |
 | A heading has no heading tag. | 1 | [pdf_structure.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pdf_structure.pdf), p. 1 | The title. (184 691 428 722) |
@@ -476,7 +475,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect same-line split headings whose left heading holds a standalone section or part designator | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 785 of 785 | 7 of 70 | 139 of 144 | 330 of 364 |
+| 2027-01-01 | Detect bold or larger section headings trapped inside row-merged multi-column paragraphs | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 786 of 786 | 7 of 70 | 139 of 144 | 334 of 364 |
+| 2027-01-01 | [Detect same-line split headings whose left heading holds a standalone section or part designator](https://github.com/nullptrerror/pave-core/commit/efe1934) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 785 of 785 | 7 of 70 | 139 of 144 | 330 of 364 |
 | 2027-01-01 | [Warn when composite icons built from stacked symbol glyphs are tagged as separate text elements without a Figure](https://github.com/nullptrerror/pave-core/commit/48b24e6) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 783 of 783 | 7 of 70 | 139 of 144 | 330 of 364 |
 | 2027-01-01 | [Warn when check boxes are drawn as shapes beside text without a form field or text alternative](https://github.com/nullptrerror/pave-core/commit/8b6e7a9) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 780 of 780 | 7 of 70 | 139 of 144 | 329 of 364 |
 | 2027-01-01 | [Warn when inline external URI links have no visual cue distinguishing them from adjacent plain text](https://github.com/nullptrerror/pave-core/commit/65b5d50) | 233 | 181 | 38 | 42 | 2089 of 2157 | 257 | 777 of 777 | 7 of 70 | 139 of 144 | 328 of 364 |

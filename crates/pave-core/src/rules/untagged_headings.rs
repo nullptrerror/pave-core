@@ -17,7 +17,9 @@ use crate::rules::link_color::link_areas;
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::readable::is_shown;
 use crate::rules::text::{page_by_number, page_index_by_number};
-use crate::rules::texts::{same_rgb, Block, Texts, Usual, LARGER, LONGEST, PLAIN, SMALLER};
+use crate::rules::texts::{
+    same_rgb, Block, RowColumnSegment, Texts, Usual, LARGER, LONGEST, PLAIN, SMALLER,
+};
 use crate::rules::type_names::is_heading_name;
 use crate::structure_model::{ContentRef, Kid, StructureModel};
 
@@ -2768,6 +2770,283 @@ pub(super) fn check_headings_in_text(
             &["quality"],
             place.about(context),
         );
+    }
+    check_column_merged_headings(model, texts, &repeated, &is_plain, collector);
+}
+
+/// Detects bold or larger section headings trapped inside multi-column `P` elements that merge
+/// horizontally disjoint text columns on the same visual row (for example two-column lists or
+/// directories tagged line-by-line across columns). Requires independent multi-section column
+/// flow (at least one mid-column heading beside regular text or below prior regular rows) so
+/// two-column tables with a single top header row stay quiet.
+fn check_column_merged_headings(
+    model: &StructureModel,
+    texts: &Texts,
+    repeated: &FastSet<&str>,
+    is_plain: &impl Fn(usize) -> bool,
+    collector: &mut IssueCollector,
+) {
+    if texts.row_columns.is_empty()
+        || texts.usual.is_bold_style()
+        || !texts.usual.size.is_finite()
+        || texts.usual.size <= 0.0
+    {
+        return;
+    }
+    let usual = &texts.usual;
+    let mut by_page: std::collections::BTreeMap<u32, Vec<&RowColumnSegment>> =
+        std::collections::BTreeMap::new();
+    for seg in &texts.row_columns {
+        if !is_plain(seg.element)
+            || texts
+                .tables
+                .iter()
+                .any(|t| t.overlaps(seg.page, &seg.bounds))
+        {
+            continue;
+        }
+        // Skip paragraphs inside non-plain ancestors already covered by other rules.
+        if model.elements[seg.element].mapped != "P" {
+            continue;
+        }
+        by_page.entry(seg.page).or_default().push(seg);
+    }
+
+    let is_alpha_text = |s: &str| -> bool {
+        let mut alpha = 0usize;
+        let mut digits = 0usize;
+        for c in s.chars() {
+            if c.is_alphabetic() {
+                alpha += 1;
+            } else if c.is_ascii_digit() {
+                digits += 1;
+            }
+        }
+        alpha >= 3 && alpha > digits
+    };
+
+    for (page, segs) in by_page {
+        // Step 1: Discover 2..=3 dominant column-left anchors from split-row segments.
+        let mut split_lefts: Vec<f64> = segs
+            .iter()
+            .filter(|s| s.from_split_row)
+            .map(|s| s.bounds.left)
+            .collect();
+        if split_lefts.len() < 8 {
+            continue;
+        }
+        split_lefts.sort_by(f64::total_cmp);
+        let bucket_tol = 2.5 * usual.size;
+        let mut buckets: Vec<(f64, usize)> = Vec::new();
+        for x in split_lefts {
+            if let Some(last) = buckets.last_mut() {
+                if x - last.0 <= bucket_tol {
+                    last.1 += 1;
+                    continue;
+                }
+            }
+            buckets.push((x, 1));
+        }
+        let min_col_sep = (6.0 * usual.size).max(60.0);
+        let mut anchors: Vec<(f64, usize)> = Vec::new();
+        for (x, count) in buckets.into_iter().filter(|&(_, c)| c >= 4) {
+            if let Some(last) = anchors.last_mut() {
+                if x - last.0 < min_col_sep {
+                    if count > last.1 {
+                        *last = (x, count);
+                    }
+                    continue;
+                }
+            }
+            anchors.push((x, count));
+        }
+        if !(2..=3).contains(&anchors.len()) {
+            continue;
+        }
+        let col_starts: Vec<f64> = anchors.iter().map(|&(x, _)| x).collect();
+
+        // Step 2: Assign non-spanning segments on this page to their column.
+        let mut cols: Vec<Vec<&RowColumnSegment>> = vec![Vec::new(); col_starts.len()];
+        for &seg in &segs {
+            let mut chosen = None;
+            for c in 0..col_starts.len() {
+                let left_ok = seg.bounds.left >= col_starts[c] - 2.0;
+                let right_ok = if c + 1 < col_starts.len() {
+                    seg.bounds.right <= col_starts[c + 1] - 1.5 * usual.size
+                } else {
+                    true
+                };
+                if left_ok && right_ok {
+                    chosen = Some(c);
+                    break;
+                }
+            }
+            if let Some(c) = chosen {
+                cols[c].push(seg);
+            }
+        }
+
+        // Step 3: Verify at least 2 qualifying non-numeric, non-key-value prose/list columns.
+        let mut qualifying_cols = 0usize;
+        let mut col_ok = vec![false; cols.len()];
+        for (c, col) in cols.iter().enumerate() {
+            if col.len() < 6 {
+                continue;
+            }
+            let mut unlike = 0usize;
+            let mut reg = 0usize;
+            let mut reg_alpha = 0usize;
+            for seg in col {
+                if usual.is_unlike_segment(seg) {
+                    unlike += 1;
+                } else {
+                    reg += 1;
+                    if is_alpha_text(&seg.text) {
+                        reg_alpha += 1;
+                    }
+                }
+            }
+            if reg_alpha >= 5 && reg_alpha * 4 >= reg * 3 && unlike * 5 <= col.len() * 2 {
+                col_ok[c] = true;
+                qualifying_cols += 1;
+            }
+        }
+        if qualifying_cols < 2 {
+            continue;
+        }
+
+        // Step 4: Find 1..=2 line heading runs directly above >= 3 regular alphabetic lines.
+        struct Candidate {
+            element: usize,
+            bounds: Bounds,
+            text: String,
+            how: &'static str,
+            mid_column: bool,
+        }
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for (c, col) in cols.iter_mut().enumerate() {
+            if !col_ok[c] {
+                continue;
+            }
+            col.sort_by(|a, b| {
+                b.bounds
+                    .top
+                    .total_cmp(&a.bounds.top)
+                    .then_with(|| a.bounds.left.total_cmp(&b.bounds.left))
+            });
+            let mut reg_above = 0usize;
+            let mut i = 0usize;
+            while i < col.len() {
+                let seg = col[i];
+                if !usual.is_unlike_segment(seg) {
+                    if is_alpha_text(&seg.text) {
+                        reg_above += 1;
+                    }
+                    i += 1;
+                    continue;
+                }
+                if seg.bounds.left > col_starts[c] + 2.0 * usual.size {
+                    i += 1;
+                    continue;
+                }
+                // Merge up to MOST_LINES immediately-following bold continuation lines in the same
+                // column.
+                let mut run_end = i + 1;
+                let mut merged_lines = 1usize;
+                let mut combined = trimmed(&seg.text).to_string();
+                let mut area = seg.bounds;
+                let mut from_split = seg.from_split_row;
+                let mut has_reg_peer = seg.has_regular_peer;
+                let mut min_size = seg.size;
+                let mut all_bold = seg.is_bold || seg.weight >= usual.weight.saturating_add(200);
+                while run_end < col.len() && merged_lines < MOST_LINES {
+                    let prev = col[run_end - 1];
+                    let next = col[run_end];
+                    let h = prev.bounds.height().max(next.bounds.height()).max(1.0);
+                    let gap = prev.bounds.bottom - next.bounds.top;
+                    if usual.is_unlike_segment(next)
+                        && next.bounds.left <= col_starts[c] + 2.0 * usual.size
+                        && gap >= -0.35 * h
+                        && gap <= 1.5 * h
+                        && combined.chars().count() + 1 + next.characters <= LONGEST
+                    {
+                        combined.push(' ');
+                        combined.push_str(trimmed(&next.text));
+                        area = union(Some(area), next.bounds).unwrap_or(area);
+                        from_split |= next.from_split_row;
+                        has_reg_peer |= next.has_regular_peer;
+                        min_size = min_size.min(next.size);
+                        all_bold &= next.is_bold || next.weight >= usual.weight.saturating_add(200);
+                        run_end += 1;
+                        merged_lines += 1;
+                    } else {
+                        break;
+                    }
+                }
+                let letters = combined.chars().filter(|ch| ch.is_alphabetic()).count();
+                let valid_title = from_split
+                    && letters >= LEAST_LETTERS
+                    && combined.chars().count() <= LONGEST
+                    && !combined.ends_with(['.', ',', ';', ':'])
+                    && combined.starts_with(|ch: char| ch.is_alphanumeric() || is_opening(ch))
+                    && !is_other(&combined)
+                    && !repeated.contains(combined.as_str());
+                if !valid_title {
+                    i = run_end;
+                    continue;
+                }
+                // Count consecutive regular alphabetic lines directly below in the same column.
+                let mut reg_below = 0usize;
+                let mut prev_bottom = area.bottom;
+                let mut prev_h = col[run_end - 1].bounds.height().max(1.0);
+                for &below in &col[run_end..] {
+                    if usual.is_unlike_segment(below) || !is_alpha_text(&below.text) {
+                        break;
+                    }
+                    let bh = below.bounds.height().max(1.0);
+                    let gap = prev_bottom - below.bounds.top;
+                    if gap < -0.5 * prev_h || gap > 2.5 * prev_h.max(bh) {
+                        break;
+                    }
+                    reg_below += 1;
+                    prev_bottom = below.bounds.bottom;
+                    prev_h = bh;
+                    if reg_below >= 3 {
+                        break;
+                    }
+                }
+                if reg_below >= 3 {
+                    let how = match (min_size >= LARGER * usual.size, all_bold) {
+                        (true, true) => "is larger than most of the text, and bold",
+                        (true, false) => "is larger than most of the text",
+                        (false, _) => "is bold",
+                    };
+                    candidates.push(Candidate {
+                        element: seg.element,
+                        bounds: area,
+                        text: combined,
+                        how,
+                        mid_column: has_reg_peer || reg_above >= 3,
+                    });
+                }
+                i = run_end;
+            }
+        }
+
+        // Step 5: Emit only when independent multi-section column flow is evidenced on this page.
+        if candidates.iter().any(|c| c.mid_column) {
+            for cand in candidates {
+                let place = Occurrence::at(Some(page), Some(cand.bounds)).in_element(cand.element);
+                let context = format!("{} {}", quoted(&cand.text), cand.how);
+                collector.add_issue(
+                    "heading-text/in-text",
+                    "Heading is in one element with other text",
+                    "warning",
+                    &["quality"],
+                    place.about(context),
+                );
+            }
+        }
     }
 }
 
