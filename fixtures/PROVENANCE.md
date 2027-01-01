@@ -7,7 +7,7 @@ TrueType box font (`crates/pave-core/tests/fixture_suite/font.rs`).
 No third-party or external documents are included. Golden reports in
 `fixtures/golden/` are generated directly by `pave-core`.
 
-Total fixtures: **736**
+Total fixtures: **738**
 
 | Fixture | Source | Licence | Maker | Description |
 | --- | --- | --- | --- | --- |
@@ -300,6 +300,8 @@ Total fixtures: **736**
 | `pdfs/heading-text-in-paragraph.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | three titles in the same font and size, of which one is a paragraph and two are level-2 headings, and a title in the size of the level-1 heading that is a paragraph |
 | `pdfs/heading-text-in-text.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | headings that are in one element with their text: one in a paragraph, and four in a section without other tags |
 | `pdfs/heading-text-layout-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | two-column untagged table headers above one-line cells and a bold sentence start wrapping naturally inside one paragraph |
+| `pdfs/heading-text-layout-table-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid look-alikes for layout-table headings: a data table with TH headers, a regular two-column headerless table, and bold form prompts above short single-line answers |
+| `pdfs/heading-text-layout-table.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | an unheaded document whose page-1 document title sits in a 1-cell row of an irregular headerless layout table and whose bold section headings sit above multi-line narrative prose in a single-column headerless layout table |
 | `pdfs/heading-text-legend-closing-controls.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | valid sentence headings that stay quiet: a larger closing title, a body-sized heading with prose below it, and a bold closing sentence heading |
 | `pdfs/heading-text-legend-closing.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a symbol legend H1 (* = required) and a closing body-sized plain-sentence H1 with no content below it both trigger heading-text/paragraph |
 | `pdfs/heading-text-link-covered.pdf` | Generated (`crates/pave-core/examples/fixture_gen.rs`) | MPL-2.0 | Matias Miranda Noriega (NullPtrError) | a standalone large paragraph fully covered by a Link annotation stays quiet for heading-text/in-paragraph while partially linked and unlinked large paragraphs of the same heading style are still flagged |

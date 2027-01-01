@@ -2273,6 +2273,15 @@ fn a_title_is_tagged_as_a_heading() {
             ],
         ),
         ("heading-text-font-weight-controls", vec![]),
+        (
+            "heading-text-layout-table",
+            vec![
+                "\"Annual Payroll Summary Report\" is larger than most of the text, and bold",
+                "\"Description of findings:\" is bold",
+                "\"Recommended follow-up actions\" is bold",
+            ],
+        ),
+        ("heading-text-layout-table-controls", vec![]),
     ] {
         let report = Scanner::scan_bytes(&build(name), name, None).expect("scan");
         let mut issues = report.issues.iter();

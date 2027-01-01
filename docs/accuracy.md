@@ -175,7 +175,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `header-cells/outside-table` | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | `heading-start/empty` | 4 | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
-| `heading-text/in-paragraph` | 118 | 1155 | 30 | 2 | 4 | 1 | 0 | 0 |
+| `heading-text/in-paragraph` | 120 | 1160 | 30 | 2 | 4 | 1 | 0 | 0 |
 | `heading-text/in-text` | 19 | 66 | 13 | 0 | 1 | 1 | 0 | 0 |
 | `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
@@ -297,15 +297,15 @@ The figures above say how often a finding is right. These say how much of what i
 | Pages drawn on | Pages | Mistakes | Found when they were drawn | Found now | Found without the place | Missed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 137 (95.1 %) | 0 | 7 |
-| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 93 (81.6 %) | 11 | 10 |
+| 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 94 (82.5 %) | 10 | 10 |
 | 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 102 (88.7 %) | 5 | 8 |
-| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 115 (85.2 %) | 7 | 13 |
+| 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 117 (86.7 %) | 5 | 13 |
 
 On all these pages:
 
 | What is wrong | Mistakes | Found | Found without the place | Missed |
 | --- | --- | --- | --- | --- |
-| A heading has no heading tag. | 123 | 93 | 23 | 7 |
+| A heading has no heading tag. | 123 | 96 | 20 | 7 |
 | A picture with a meaning has no text. | 25 | 16 | 0 | 9 |
 | Readers get other characters than the page shows, or none. | 19 | 14 | 0 | 5 |
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
@@ -425,14 +425,13 @@ This is the list for the next rules.
 | A heading has no heading tag. | 1 | [testPDF_XFA_govdocs1_258578.pdf](https://github.com/apache/tika/blob/67c71c1e8724d951ff2190a8f5e9940fcb825a0b/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-pdf-module/src/test/resources/test-documents/testPDF_XFA_govdocs1_258578.pdf), p. 1 | The title. (124 662 488 688) |
 | A heading has no heading tag. | 4 | [225189.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225189.pdf), p. 1 | “HHS SELECT AGENTS AND TOXINS”. (54 674 209 684)<br>“USDA SELECT AGENTS AND TOXINS”. (342 674 504 684)<br>“USDA PLANT PROTECTION AND QUARANTINE (PPQ)”. (342 374 574 395)<br>“OVERLAP SELECT AGENTS AND TOXINS”. (54 302 234 312) |
 | A heading has no heading tag. | 2 | [with_update_sections.pdf](https://github.com/Hopding/pdf-lib/blob/93dd36e85aa659a3bca09867d2d8fac172501fbe/assets/pdfs/with_update_sections.pdf), p. 1 | The title. (39 722 348 756)<br>“How To Fill In Form 1040-V”. (36 578 190 590) |
-| A heading has no heading tag. | 4 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | “Child Information”. (24 668 180 680)<br>“Description of the incident”. (24 578 477 591)<br>“Findings by agency”. (24 467 483 479)<br>“Children residing at home”. (24 311 272 324) |
+| A heading has no heading tag. | 2 | [150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1 | “Child Information”. (24 668 180 680)<br>“Children residing at home”. (24 311 272 324) |
 | A heading has no heading tag. | 1 | [Layer pdf - 322_High_Holborn_building_Brochure.pdf](https://github.com/UglyToad/PdfPig/blob/292ccd9c9897ea8fc98c06e2d068505ed7a4b35a/src/UglyToad.PdfPig.Tests/Integration/Documents/Layer%20pdf%20-%20322_High_Holborn_building_Brochure.pdf), p. 3 | “NOTES”. (1450 1131 1484 1142) |
 | A heading has no heading tag. | 1 | [ep.pdf](https://github.com/pdf-rs/pdf/blob/bfb1525e789e18123cf0adff961636e43ed529ed/files/ep.pdf), p. 47 | “Amendment 101”. (71 720 160 733) |
 | A heading has no heading tag. | 2 | [testPDFPackage.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/tools/src/test/resources/org/apache/pdfbox/testPDFPackage.pdf), p. 1 | The title. (90 297 495 318)<br>“Don’t have the latest version of Adobe Reader?”. (127 129 465 149) |
 | A heading has no heading tag. | 1 | [ag-energy-round-up-2017-02-24.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/examples/pdfs/ag-energy-round-up-2017-02-24.pdf), p. 1 | The title is a cell of the table. (17 580 185 591) |
 | A heading has no heading tag. | 1 | [pdf_structure.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pdf_structure.pdf), p. 1 | The title. (184 691 428 722) |
 | A heading has no heading tag. | 1 | [495712.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/495712.pdf), p. 8 | “The Volunteer Promise”. (75 199 261 220) |
-| A heading has no heading tag. | 1 | [160F-2019.pdf](https://github.com/mozilla/pdf.js/blob/901028623eabe97a7bd611627200d4a3659de4aa/test/pdfs/160F-2019.pdf), p. 1 | The title is a cell of the table. (52 763 514 804) |
 | A heading has no heading tag. | 4 | [225188.pdf](https://github.com/openpreserve/format-corpus/blob/be8d9e968cf857859ef2da032baaaa37252bd977/govdocs1-error-pdfs/error_set_1/225188.pdf), p. 1 | “HHS NON-OVERLAP SELECT AGENTS AND TOXINS”. (72 683 296 693)<br>“USDA HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS”. (324 683 511 714)<br>“HIGH CONSEQUENCE LIVESTOCK PATHOGENS AND TOXINS/ SELECT AGENTS”. (72 300 300 321)<br>“LISTED PLANT PATHOGENS”. (324 404 448 414) |
 | A heading has no heading tag. | 2 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The title. (148 713 443 727)<br>“APPEARANCES:”. (126 352 212 365) |
 | A heading has no heading tag. | 2 | [PDFBOX-4417-054080.pdf](https://github.com/apache/pdfbox/blob/7cfbd1b7d79eb622f1e97e4f695068f32018c5ca/pdfbox/src/test/resources/input/merge/PDFBOX-4417-054080.pdf), p. 1 | The title. (231 727 380 733)<br>“WATER-DISCHARGE RECORDS”. (258 671 349 677) |
@@ -485,7 +484,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Report unicode-mapping/private-use when an outlined TrueType glyph maps to U+F020 | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 310 of 364 |
+| 2027-01-01 | Detect untagged page-1 document titles and section headings inside headerless layout tables | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 313 of 364 |
+| 2027-01-01 | [Report unicode-mapping/private-use when an outlined TrueType glyph maps to U+F020](https://github.com/nullptrerror/pave-core/commit/59a8799) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 310 of 364 |
 | 2027-01-01 | [Detect hanging-indent paragraph boundaries inside one paragraph element in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/b5267f8) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 745 of 745 | 7 of 70 | 137 of 144 | 309 of 364 |
 | 2027-01-01 | [Warn when mathematical formulas typeset in math fonts or alphanumerics are tagged as plain text](https://github.com/nullptrerror/pave-core/commit/a3f4bf4) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 744 of 744 | 7 of 70 | 137 of 144 | 308 of 364 |
 | 2027-01-01 | [Scope localized XObject unread errors to their enclosing marked-content sequences](https://github.com/nullptrerror/pave-core/commit/6e28b3a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 741 of 741 | 7 of 70 | 137 of 144 | 307 of 364 |
