@@ -113,6 +113,39 @@ opt-level = "z"
 [profile.release.package.console_error_panic_hook]
 opt-level = "z"
 
+[profile.release.package.serde_json]
+opt-level = "z"
+
+[profile.release.package.serde]
+opt-level = "z"
+
+[profile.release.package.serde_core]
+opt-level = "z"
+
+[profile.release.package.nom]
+opt-level = "z"
+
+[profile.release.package.indexmap]
+opt-level = "z"
+
+[profile.release.package.zmij]
+opt-level = "z"
+
+[profile.release.package.itoa]
+opt-level = "z"
+
+[profile.release.package.getrandom]
+opt-level = "z"
+
+[profile.release.package.zune-core]
+opt-level = "z"
+
+[profile.release.package.pave-zune-jpeg]
+opt-level = "s"
+
+[profile.release.package.pave-lopdf]
+opt-level = "s"
+
 [profile.dist]
 inherits = "release"
 lto = "fat"

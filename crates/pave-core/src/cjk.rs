@@ -24,10 +24,48 @@ mod bcmap_bundle {
         let (start, len) = bcmap_range(name)?;
         static UNPACKED: std::sync::OnceLock<Box<[u8]>> = std::sync::OnceLock::new();
         let all = UNPACKED.get_or_init(|| {
-            let mut out = Vec::with_capacity(BCMAP_RAW_LEN);
+            let mut packed = Vec::with_capacity(BCMAP_RAW_LEN);
             let mut decoder = flate2::read::DeflateDecoder::new(BCMAP_DEFLATE);
-            std::io::Read::read_to_end(&mut decoder, &mut out)
+            std::io::Read::read_to_end(&mut decoder, &mut packed)
                 .expect("bundled CJK CMap data must decompress");
+            let ops_len =
+                u32::from_le_bytes(packed[0..4].try_into().expect("ops_len header")) as usize;
+            let ops = &packed[4..4 + ops_len];
+            let lits = &packed[4 + ops_len..];
+
+            let mut out = Vec::with_capacity(BCMAP_RAW_LEN);
+            let mut op_pos = 0usize;
+            let mut lit_pos = 0usize;
+            let read_varint = |buf: &[u8], pos: &mut usize| -> usize {
+                let mut v = 0usize;
+                let mut shift = 0u32;
+                loop {
+                    let b = buf[*pos];
+                    *pos += 1;
+                    v |= ((b & 0x7f) as usize) << shift;
+                    if b & 0x80 == 0 {
+                        return v;
+                    }
+                    shift += 7;
+                }
+            };
+
+            loop {
+                let lit_len = read_varint(ops, &mut op_pos);
+                out.extend_from_slice(&lits[lit_pos..lit_pos + lit_len]);
+                lit_pos += lit_len;
+                let dist = read_varint(ops, &mut op_pos);
+                if dist == 0 {
+                    break;
+                }
+                let match_len = read_varint(ops, &mut op_pos);
+                let src_start = out.len() - dist;
+                for k in 0..match_len {
+                    let byte = out[src_start + k];
+                    out.push(byte);
+                }
+            }
+            debug_assert_eq!(out.len(), BCMAP_RAW_LEN);
             out.into_boxed_slice()
         });
         Some(&all[start..start + len])

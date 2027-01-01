@@ -61,12 +61,97 @@ fn main() {
     }
     index_rs.push_str("        _ => None,\n    }\n}\n");
 
+    let deduped = long_range_lz_encode(&raw);
     let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
-    encoder.write_all(&raw).expect("compress bcmaps");
+    encoder.write_all(&deduped).expect("compress bcmaps");
     let compressed = encoder.finish().expect("finish bcmap compression");
 
     fs::write(out_dir.join("cjk_bcmaps.deflate"), compressed).expect("write cjk_bcmaps.deflate");
     fs::write(out_dir.join("cjk_index.rs"), index_rs).expect("write cjk_index.rs");
+}
+
+/// Deduplicates matches farther than DEFLATE's 32 KiB sliding window (such as
+/// `Uni*-UCS2-H` vs `Uni*-UTF16-H` CJK CMaps) before feeding the stream to
+/// `flate2`. Encodes `[ops_len: u32 LE][ops][lits]` where `ops` is a sequence
+/// of LEB128 varints `(lit_len, dist, [match_len if dist != 0])`.
+fn long_range_lz_encode(data: &[u8]) -> Vec<u8> {
+    use std::collections::HashMap;
+
+    const MIN_MATCH: usize = 8;
+    const MIN_DIST: usize = 32_768;
+    const MAX_CHAIN: usize = 16;
+
+    fn push_varint(buf: &mut Vec<u8>, mut v: usize) {
+        loop {
+            let b = (v & 0x7f) as u8;
+            v >>= 7;
+            if v != 0 {
+                buf.push(b | 0x80);
+            } else {
+                buf.push(b);
+                break;
+            }
+        }
+    }
+
+    let n = data.len();
+    let mut ops = Vec::with_capacity(16_384);
+    let mut lits = Vec::with_capacity(n);
+    let mut table: HashMap<u64, Vec<u32>> = HashMap::with_capacity(n / 2);
+    let mut i = 0usize;
+    let mut lit_start = 0usize;
+
+    while i + MIN_MATCH <= n {
+        let key = u64::from_le_bytes(data[i..i + 8].try_into().unwrap());
+        let mut best_len = 0usize;
+        let mut best_pos = 0usize;
+        if let Some(cands) = table.get(&key) {
+            let start = cands.len().saturating_sub(MAX_CHAIN);
+            for &prev_u32 in cands[start..].iter().rev() {
+                let prev = prev_u32 as usize;
+                if i - prev < MIN_DIST {
+                    continue;
+                }
+                let mut ml = MIN_MATCH;
+                while i + ml < n && data[prev + ml] == data[i + ml] {
+                    ml += 1;
+                }
+                if ml > best_len {
+                    best_len = ml;
+                    best_pos = prev;
+                }
+            }
+        }
+        table.entry(key).or_default().push(i as u32);
+
+        if best_len >= MIN_MATCH {
+            let lit_len = i - lit_start;
+            push_varint(&mut ops, lit_len);
+            lits.extend_from_slice(&data[lit_start..i]);
+            push_varint(&mut ops, i - best_pos);
+            push_varint(&mut ops, best_len);
+            let skip_end = (i + best_len).min(n.saturating_sub(MIN_MATCH));
+            for k in (i + 1..skip_end).step_by(4) {
+                let sk = u64::from_le_bytes(data[k..k + 8].try_into().unwrap());
+                table.entry(sk).or_default().push(k as u32);
+            }
+            i += best_len;
+            lit_start = i;
+        } else {
+            i += 1;
+        }
+    }
+
+    let tail = n - lit_start;
+    push_varint(&mut ops, tail);
+    lits.extend_from_slice(&data[lit_start..]);
+    push_varint(&mut ops, 0);
+
+    let mut out = Vec::with_capacity(4 + ops.len() + lits.len());
+    out.extend_from_slice(&(ops.len() as u32).to_le_bytes());
+    out.extend_from_slice(&ops);
+    out.extend_from_slice(&lits);
+    out
 }
 
 /// Packs `GLYPH_UNICODE`, `DINGBATS_UNICODE`, and `STANDARD_WIDTHS` from `src/standard_fonts.rs`
