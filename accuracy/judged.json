@@ -2523,6 +2523,18 @@
         ],
         "element": "Document/H3[2]",
         "is": "right"
+      },
+      {
+        "file": "w3c/wcag/working-examples/pdf-submit-button/submit-button-js.pdf",
+        "page": 1,
+        "bounds": [
+          144,
+          452,
+          312,
+          463
+        ],
+        "element": "Sect/H1",
+        "is": "right"
       }
     ],
     "heading-text/split": [

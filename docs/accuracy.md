@@ -150,7 +150,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 
 <!-- BEGIN judged -->
 
-**726 of 733 judged places are right (99.0 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
+**727 of 734 judged places are right (99.0 %).** Unclear: 24. Not judged yet: 0. No longer reported: 63 wrong and 0 right ones. Checked by a person: 0.
 
 <details>
 <summary>By finding</summary>
@@ -177,7 +177,7 @@ For each of these findings, up to 10 places in the real documents are judged, an
 | `heading-text/in-list` | 23 | 179 | 23 | 0 | 0 | 0 | 0 | 0 |
 | `heading-text/in-paragraph` | 117 | 1152 | 30 | 2 | 4 | 1 | 0 | 0 |
 | `heading-text/in-text` | 19 | 66 | 13 | 0 | 1 | 1 | 0 | 0 |
-| `heading-text/paragraph` | 8 | 13 | 10 | 0 | 0 | 2 | 0 | 0 |
+| `heading-text/paragraph` | 9 | 15 | 11 | 0 | 0 | 2 | 0 | 0 |
 | `heading-text/split` | 10 | 21 | 9 | 0 | 1 | 2 | 0 | 0 |
 | `heading-text/title-level` | 3 | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | `language-script/other` | 3 | 53 | 7 | 0 | 0 | 0 | 0 | 0 |
@@ -295,7 +295,7 @@ The figures above say how often a finding is right. These say how much of what i
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-26 11:16 UTC | 30 | 144 | 88 (61.1 %) | 134 (93.1 %) | 0 | 10 |
 | 2026-12-26 08:33 UTC | 28 | 114 | 65 (57.0 %) | 90 (78.9 %) | 11 | 13 |
-| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 97 (84.3 %) | 5 | 13 |
+| 2026-12-26 07:01 UTC | 30 | 115 | 69 (60.0 %) | 99 (86.1 %) | 5 | 11 |
 | 2026-12-26 05:55 UTC | 30 | 135 | 68 (50.4 %) | 112 (83.0 %) | 8 | 15 |
 
 On all these pages:
@@ -309,7 +309,6 @@ On all these pages:
 | Nothing, or only the colour, shows that a text is a link. | 5 | 2 | 0 | 3 |
 | Only the look of a text says something that matters. | 3 | 0 | 0 | 3 |
 | The tags do not say where the paragraphs are. | 16 | 14 | 0 | 2 |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 10 | 0 | 2 |
 | A list has several list tags, or a list in it is not in its item. | 7 | 5 | 0 | 2 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 0 | 2 |
 | The tags do not say where a note starts and ends. | 3 | 1 | 0 | 2 |
@@ -326,6 +325,7 @@ On all these pages:
 | The number or sign of an item is part of its text. | 28 | 28 | 0 | 0 |
 | There is too little contrast to read the text well. | 22 | 22 | 0 | 0 |
 | The name of a form field does not say what belongs into it. | 13 | 13 | 0 | 0 |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 12 | 0 | 0 |
 | The header or footer of the page, or something else that nobody needs, is read as text. | 11 | 11 | 0 | 0 |
 | A table only arranges things on the page. | 9 | 9 | 0 | 0 |
 | A web address, or a text that looks like a link, is none. | 6 | 6 | 0 | 0 |
@@ -355,7 +355,7 @@ Does the report about the document name such a mistake, at any place in it? That
 | The newest pages: a failure of PDF/UA | 32 of 144 | 31 of 144 |
 | The newest pages: any finding | 136 of 144 | 31 of 144 |
 | All pages: a failure of PDF/UA | 122 of 508 | 131 of 508 |
-| All pages: any finding | 469 of 508 | 131 of 508 |
+| All pages: any finding | 471 of 508 | 131 of 508 |
 
 Only veraPDF names 2 of them: The date from which the rates apply is an artifact. ([pr-138-example.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/pr-138-example.pdf), p. 2) The check boxes are only drawn, so nobody hears which one has a cross. ([150109DSP-Milw-505-90D.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/150109DSP-Milw-505-90D.pdf), p. 1)
 
@@ -371,7 +371,7 @@ veraPDF cannot read [Motion_to_Dismiss_CRA_JV.pdf](https://github.com/SuffolkLIT
 | Header cells are tagged as data, or do not say what they belong to. | 31 | 18 | 31 | 17 |
 | A decoration is tagged as content. | 17 | 11 | 17 | 11 |
 | Readers get other characters than the page shows, or none. | 19 | 7 | 13 | 7 |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 6 | 10 | 6 |
+| A heading tag has the wrong level, or its text is no heading or only a part of one. | 12 | 6 | 12 | 6 |
 | A table only arranges things on the page. | 9 | 0 | 9 | 6 |
 | Text is left out for readers. | 6 | 3 | 5 | 5 |
 | A tag has another meaning than its content, or none. | 6 | 4 | 4 | 4 |
@@ -461,7 +461,6 @@ This is the list for the next rules.
 | Only the look of a text says something that matters. | 1 | [fpki-common-cp-2501.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/archived/fpki-common-cp-2501.pdf), p. 3 | Only lines through and under the text say what was removed and added. (72 426 542 615) |
 | The tags do not say where the paragraphs are. | 1 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | The hint for the ZIP code and the text of the check box are one paragraph. (144 480 303 506) |
 | The tags do not say where the paragraphs are. | 1 | [scotus-transcript-p1.pdf](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/scotus-transcript-p1.pdf), p. 1 | The paragraphs start and end in the middle of a sentence. (126 249 536 727) |
-| A heading tag has the wrong level, or its text is no heading or only a part of one. | 2 | [submit-button-js.pdf](https://github.com/w3c/wcag/blob/d319a6c62f7fd585e4bbbf549f07a15bdeadcd71/working-examples/pdf-submit-button/submit-button-js.pdf), p. 1 | “* = required” is no heading. (72 681 127 692)<br>“You will be contacted within a week.” is no heading. (144 452 312 463) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [GoForOptimization.pdf](https://github.com/pdfcpu/pdfcpu/blob/a21a372de6864eccd9e554df63c7950dfd1a4b47/pkg/testdata/GoForOptimization.pdf), p. 10 | The inner lists are next to the items, not in them. (127 45 683 428) |
 | A list has several list tags, or a list in it is not in its item. | 1 | [apl-10001-tyco.pdf](https://github.com/GSA/idmanagement.gov/blob/b52f7abb3180c3b1beee0c088aaca10cf5989e30/docs/apl-10001-tyco.pdf), p. 2 | The inner list is not in the item that it belongs to. (108 500 403 614) |
 | A tag has another meaning than its content, or none. | 1 | [complete.pdf](https://github.com/apache/xmlgraphics-fop/blob/4029fff9b470f11e8b7b9ee3dedb28888bf261f8/fop/test/pdf/accessibility/pdf/complete.pdf), p. 5 | The page number is tagged as a quote. (306 201 310 211) |
@@ -495,7 +494,8 @@ Each line is a change that altered a figure. All versions were measured with the
 
 | Date | Change | veraPDF: found of 240 | veraPDF: pass of 195 | Techniques: found of 39 | Techniques: pass of 42 | Documents: also in PAVE, of the clauses that fail in veraPDF | Documents: only in PAVE | Judged places: right ones that are reported | Judged places: wrong ones that are reported | Newest pages: mistakes found at their place | Earlier pages: the same |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2027-01-01 | Detect wide vertical break before bare numbered first item in paragraph-text/several | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 134 of 144 | 299 of 364 |
+| 2027-01-01 | Flag symbol-legend headings and closing plain body-sized sentence headings | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 727 of 727 | 7 of 70 | 134 of 144 | 301 of 364 |
+| 2027-01-01 | [Detect wide vertical break before bare numbered first item in paragraph-text/several](https://github.com/nullptrerror/pave-core/commit/2d9a8b1) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 134 of 144 | 299 of 364 |
 | 2027-01-01 | [Detect upward stacked image-text paragraphs](https://github.com/nullptrerror/pave-core/commit/33e23ec) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 726 of 726 | 7 of 70 | 133 of 144 | 299 of 364 |
 | 2026-12-31 | [detect two-page running headers paired with consecutive page numbers](https://github.com/nullptrerror/pave-core/commit/4914f21) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 298 of 364 |
 | 2026-12-31 | [warn when all tagged heading elements in a document are empty](https://github.com/nullptrerror/pave-core/commit/8179d0a) | 233 | 181 | 37 | 42 | 2089 of 2157 | 257 | 725 of 725 | 7 of 70 | 133 of 144 | 297 of 364 |
