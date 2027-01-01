@@ -11,14 +11,15 @@ use crate::content_model::{union, union_all, LeafKind, PageContent};
 use crate::context::ValidationContext;
 use crate::fasthash::{FastMap, FastSet};
 use crate::models::{quoted, Bounds, Occurrence};
-use crate::rules::artifacted::{body, intersects};
+use crate::rules::artifacted::{body, intersects, text as leaf_text};
+use crate::rules::contrast::{effective_font_size_pt, is_bold_font, is_drawn_bold};
 use crate::rules::link_color::link_areas;
 use crate::rules::lists::{start_of_text, trimmed};
 use crate::rules::readable::is_shown;
 use crate::rules::text::{page_by_number, page_index_by_number};
-use crate::rules::texts::{same_rgb, Block, Texts, Usual, LONGEST, PLAIN, SMALLER};
+use crate::rules::texts::{same_rgb, Block, Texts, Usual, LARGER, LONGEST, PLAIN, SMALLER};
 use crate::rules::type_names::is_heading_name;
-use crate::structure_model::{ContentRef, StructureModel};
+use crate::structure_model::{ContentRef, Kid, StructureModel};
 
 const MOST_LINES: usize = 3;
 /// Fewer letters are a number or a sign.
@@ -1694,6 +1695,394 @@ pub(super) fn check_untagged_headings(
         let place = Occurrence::at(Some(block.page), Some(block.bounds)).in_element(block.element);
         let context = format!("{} {how}", quoted(trimmed(&block.text)));
         collector.add_issue(id, caption, "warning", &["quality"], place.about(context));
+    }
+    check_layout_table_headings(model, pages, texts, title.is_some(), collector);
+}
+
+struct CellSummary {
+    element: usize,
+    page: u32,
+    bounds: Bounds,
+    lines: usize,
+    text: String,
+    characters: usize,
+    min_size: f64,
+    all_bold: bool,
+}
+
+fn summarize_layout_cell(
+    model: &StructureModel,
+    pages: &[PageContent],
+    cell: usize,
+) -> Option<CellSummary> {
+    let mut stack = vec![(cell, 0usize)];
+    let mut visited = 0usize;
+    let mut page_num: Option<u32> = None;
+    let mut bounds: Option<Bounds> = None;
+    let mut prev_line_bottom: Option<f64> = None;
+    let mut prev_line_h: f64 = 0.0;
+    let mut prev_right: f64 = f64::NEG_INFINITY;
+    let mut lines = 0usize;
+    let mut text = String::new();
+    let mut characters = 0usize;
+    let mut min_size = f64::INFINITY;
+    let mut all_bold = true;
+    let mut single_p: Option<Option<usize>> = None;
+
+    for kid in model.kid_elements(cell) {
+        if model.elements[kid].mapped == "P" {
+            single_p = match single_p {
+                None => Some(Some(kid)),
+                Some(_) => Some(None),
+            };
+        }
+    }
+    let report_elem = single_p.flatten().unwrap_or(cell);
+
+    while let Some((el, next)) = stack.pop() {
+        let element = &model.elements[el];
+        let Some(&kid) = element.kids.get(next) else {
+            continue;
+        };
+        stack.push((el, next + 1));
+        match kid {
+            Kid::Element(child) => {
+                visited += 1;
+                if visited > 200 {
+                    break;
+                }
+                if model.elements[child].mapped != "Table" {
+                    stack.push((child, 0));
+                }
+            }
+            Kid::Content(ci) => {
+                let Some(&ContentRef::Mcid {
+                    page: Some(pg),
+                    stream,
+                    mcid,
+                    ..
+                }) = element.content.get(ci)
+                else {
+                    continue;
+                };
+                if let Some(p0) = page_num {
+                    if pg != p0 {
+                        continue;
+                    }
+                }
+                let Some(page) = page_by_number(pages, pg) else {
+                    continue;
+                };
+                if page.rotation % 360 != 0 {
+                    return None;
+                }
+                let Some(leaf_ids) = page.sequence_leaves(stream, mcid) else {
+                    continue;
+                };
+                for &leaf_id in leaf_ids {
+                    let leaf = &page.leaves[leaf_id];
+                    if leaf.kind != LeafKind::Text || leaf.artifact {
+                        continue;
+                    }
+                    let fs = effective_font_size_pt(leaf);
+                    if fs <= 0.0 {
+                        continue;
+                    }
+                    let bold = is_bold_font(model.doc, leaf) || is_drawn_bold(leaf, fs);
+                    for i in 0..leaf.string_count() {
+                        let Some(rect) = leaf.bounds(i).map(Bounds::in_order) else {
+                            continue;
+                        };
+                        let piece: String = leaf_text(leaf, i).collect();
+                        let non_ws = piece.chars().filter(|c| !c.is_whitespace()).count();
+                        if non_ws == 0 {
+                            continue;
+                        }
+                        page_num.get_or_insert(pg);
+                        bounds = union(bounds, rect);
+                        let h = rect.height().max(fs);
+                        match prev_line_bottom {
+                            None => {
+                                lines = 1;
+                                prev_line_bottom = Some(rect.bottom);
+                                prev_line_h = h;
+                                prev_right = rect.right;
+                            }
+                            Some(pb) => {
+                                if rect.top < pb + 0.45 * prev_line_h.min(h) {
+                                    lines += 1;
+                                    prev_line_bottom = Some(rect.bottom);
+                                    prev_line_h = h;
+                                    prev_right = rect.right;
+                                    if text.len() <= LONGEST + 32
+                                        && !text.ends_with(char::is_whitespace)
+                                    {
+                                        text.push(' ');
+                                    }
+                                } else {
+                                    if rect.left - prev_right > 0.15 * h
+                                        && text.len() <= LONGEST + 32
+                                        && !text.ends_with(char::is_whitespace)
+                                        && !piece.starts_with(char::is_whitespace)
+                                    {
+                                        text.push(' ');
+                                    }
+                                    prev_line_bottom = Some(pb.min(rect.bottom));
+                                    prev_line_h = prev_line_h.max(h);
+                                    prev_right = prev_right.max(rect.right);
+                                }
+                            }
+                        }
+                        if text.len() <= LONGEST + 32 {
+                            text.push_str(&piece);
+                        }
+                        characters += non_ws;
+                        min_size = min_size.min(fs);
+                        all_bold &= bold;
+                    }
+                }
+            }
+        }
+    }
+    let (Some(page), Some(bounds)) = (page_num, bounds) else {
+        return None;
+    };
+    if characters == 0 || !min_size.is_finite() {
+        return None;
+    }
+    Some(CellSummary {
+        element: report_elem,
+        page,
+        bounds,
+        lines,
+        text,
+        characters,
+        min_size,
+        all_bold,
+    })
+}
+
+/// Detects untagged page-1 document titles and section headings inside headerless (`TH`-free)
+/// layout tables in documents that have no tagged headings.
+fn check_layout_table_headings(
+    model: &StructureModel,
+    pages: &[PageContent],
+    texts: &Texts,
+    has_outside_title: bool,
+    collector: &mut IssueCollector,
+) {
+    let usual = &texts.usual;
+    if usual.size <= 0.0 || !usual.size.is_finite() {
+        return;
+    }
+    let max_outside_p1 = texts
+        .blocks
+        .iter()
+        .filter(|b| b.page == 1)
+        .map(|b| b.size)
+        .fold(0.0f64, f64::max);
+    let p1_mid_y = page_by_number(pages, 1)
+        .and_then(|p| p.crop_box.or(p.media_box).map(Bounds::in_order))
+        .map(|a| (a.bottom + a.top) / 2.0);
+    let mut emitted_p1_title = has_outside_title;
+
+    for table_idx in 0..model.elements.len() {
+        if model.elements[table_idx].mapped != "Table" {
+            continue;
+        }
+        if model
+            .ancestors(table_idx)
+            .any(|a| model.elements[a].mapped == "Table")
+        {
+            continue;
+        }
+        let mut rows: Vec<usize> = Vec::new();
+        for kid in model.kid_elements(table_idx) {
+            match model.elements[kid].mapped.as_str() {
+                "TR" => rows.push(kid),
+                "THead" | "TBody" | "TFoot" => {
+                    rows.extend(
+                        model
+                            .kid_elements(kid)
+                            .filter(|&r| model.elements[r].mapped == "TR"),
+                    );
+                }
+                _ => {}
+            }
+        }
+        if rows.len() < 4 {
+            continue;
+        }
+        let mut has_th = false;
+        let mut row_cells: Vec<Vec<usize>> = Vec::with_capacity(rows.len());
+        let mut single_cell_rows = 0usize;
+        let mut multi_cell_rows = 0usize;
+        for &r in &rows {
+            let mut cells = Vec::new();
+            for c in model.kid_elements(r) {
+                match model.elements[c].mapped.as_str() {
+                    "TH" => {
+                        has_th = true;
+                        break;
+                    }
+                    "TD" => cells.push(c),
+                    _ => {}
+                }
+            }
+            if has_th {
+                break;
+            }
+            if cells.len() == 1 {
+                single_cell_rows += 1;
+            } else if cells.len() >= 2 {
+                multi_cell_rows += 1;
+            }
+            row_cells.push(cells);
+        }
+        if has_th || single_cell_rows == 0 {
+            continue;
+        }
+
+        // Track A: page-1 document title in a 1-cell row of an irregular headerless layout table.
+        if !emitted_p1_title && multi_cell_rows >= 1 {
+            if let Some(mid_y) = p1_mid_y {
+                let mut non_empty_seen = 0usize;
+                for cells in &row_cells {
+                    if non_empty_seen >= 5 {
+                        break;
+                    }
+                    if cells.len() != 1 {
+                        if cells
+                            .iter()
+                            .any(|&c| !trimmed(&start_of_text(model, c, pages, 8)).is_empty())
+                        {
+                            non_empty_seen += 1;
+                        }
+                        continue;
+                    }
+                    let Some(sum) = summarize_layout_cell(model, pages, cells[0]) else {
+                        continue;
+                    };
+                    non_empty_seen += 1;
+                    if sum.page != 1 || sum.bounds.bottom <= mid_y {
+                        continue;
+                    }
+                    let larger = sum.min_size >= 1.5 * usual.size
+                        || (sum.all_bold && sum.min_size >= 1.35 * usual.size);
+                    if !larger || sum.min_size < max_outside_p1 - 0.5 {
+                        continue;
+                    }
+                    let t = trimmed(&sum.text);
+                    let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+                    let words = t.split_whitespace().count();
+                    if sum.lines <= MOST_LINES
+                        && sum.characters <= LONGEST
+                        && letters >= 6
+                        && words >= 2
+                        && !t.ends_with(['.', ',', ';', ':'])
+                        && !is_other(t)
+                    {
+                        let how_str = if sum.all_bold {
+                            "is larger than most of the text, and bold"
+                        } else {
+                            "is larger than most of the text"
+                        };
+                        let place = Occurrence::at(Some(sum.page), Some(sum.bounds))
+                            .in_element(sum.element)
+                            .about(format!("{} {how_str}", quoted(t)));
+                        collector.add_issue(
+                            "heading-text/in-paragraph",
+                            "Paragraph looks like a heading but is not tagged as one",
+                            "warning",
+                            &["quality"],
+                            model.named(sum.element, place),
+                        );
+                        emitted_p1_title = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Track B: bold section headings directly above multi-line regular narrative paragraphs in
+        // single-column Word-style layout tables (`> 50%` 1-cell rows, `>= 3` 1-cell rows).
+        if single_cell_rows >= 3 && single_cell_rows * 2 > rows.len() {
+            let mut single_summaries: Vec<(usize, CellSummary)> = Vec::new();
+            let mut has_narrative = false;
+            for (ri, cells) in row_cells.iter().enumerate() {
+                if cells.len() != 1 {
+                    continue;
+                }
+                let Some(sum) = summarize_layout_cell(model, pages, cells[0]) else {
+                    continue;
+                };
+                if !sum.all_bold
+                    && sum.lines >= 2
+                    && sum.characters >= 80
+                    && sum.min_size >= SMALLER * usual.size
+                    && sum.min_size <= 1.3 * usual.size
+                {
+                    has_narrative = true;
+                }
+                single_summaries.push((ri, sum));
+            }
+            if !has_narrative {
+                continue;
+            }
+            for pair in single_summaries.windows(2) {
+                let ((ri0, head), (ri1, body)) = (&pair[0], &pair[1]);
+                // Allow at most one blank spacer row between heading and narrative body row.
+                if *ri1 > *ri0 + 2 || head.page != body.page {
+                    continue;
+                }
+                if !head.all_bold
+                    || head.min_size < SMALLER * usual.size
+                    || head.lines > 2
+                    || head.characters > LONGEST
+                {
+                    continue;
+                }
+                if body.all_bold
+                    || body.lines < 2
+                    || body.characters < 80
+                    || body.min_size < SMALLER * usual.size
+                    || body.min_size > 1.3 * usual.size
+                {
+                    continue;
+                }
+                let h = head.min_size.max(body.min_size);
+                let gap = head.bounds.bottom - body.bounds.top;
+                if gap < -0.5 * h || gap > FURTHEST * h {
+                    continue;
+                }
+                let t = trimmed(&head.text);
+                let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+                let words = t.split_whitespace().count();
+                if letters < 8
+                    || words < 2
+                    || t.ends_with(['.', ',', ';'])
+                    || !t.starts_with(|c: char| c.is_alphanumeric() || is_opening(c))
+                    || is_other(t)
+                {
+                    continue;
+                }
+                let how_str = if head.min_size >= LARGER * usual.size {
+                    "is larger than most of the text, and bold"
+                } else {
+                    "is bold"
+                };
+                let place = Occurrence::at(Some(head.page), Some(head.bounds))
+                    .in_element(head.element)
+                    .about(format!("{} {how_str}", quoted(t)));
+                collector.add_issue(
+                    "heading-text/in-paragraph",
+                    "Paragraph looks like a heading but is not tagged as one",
+                    "warning",
+                    &["quality"],
+                    model.named(head.element, place),
+                );
+            }
+        }
     }
 }
 

@@ -2868,3 +2868,161 @@ pub fn font_weight_controls() -> Vec<u8> {
 
     d.finish()
 }
+
+/// An unheaded document whose page-1 document title sits in a 1-cell row of a headerless
+/// irregular layout table and whose bold section headings sit above multi-line narrative prose in
+/// a headerless single-column layout table.
+pub fn layout_table_headings() -> Vec<u8> {
+    let mut d = with_bold_font();
+
+    // Table 1: headerless irregular layout table with a 16pt bold page-1 document title.
+    let t1 = d.elem(None, "Table");
+    let tr_title = d.elem(Some(t1), "TR");
+    let td_title = d.elem(Some(tr_title), "TD");
+    let p_title = d.elem(Some(td_title), "P");
+    d.text_in(
+        p_title,
+        0,
+        "B",
+        120.0,
+        740.0,
+        16.0,
+        &pdf_str("Annual Payroll Summary Report"),
+    );
+    for (i, (c1, c2)) in [
+        ("Department", "Finance Operations"),
+        ("Reporting Period", "January to December 2026"),
+        ("Reference Code", "PAY-2026-0042"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 708.0 - 16.0 * i as f32;
+        let tr = d.elem(Some(t1), "TR");
+        let td1 = d.elem(Some(tr), "TD");
+        let p1 = d.elem(Some(td1), "P");
+        d.text(p1, 0, 72.0, y, 9.0, c1);
+        let td2 = d.elem(Some(tr), "TD");
+        let p2 = d.elem(Some(td2), "P");
+        d.text(p2, 0, 220.0, y, 9.0, c2);
+    }
+
+    // Table 2: headerless single-column layout table holding bold section headings above
+    // multi-line regular narrative prose.
+    let t2 = d.elem(None, "Table");
+    for (y, is_head, lines) in [
+        (620.0, true, &["Description of findings:"][..]),
+        (
+            604.0,
+            false,
+            &[
+                "The audit team reviewed payroll ledgers across every regional office during",
+                "the fourth quarter and verified all benefit withholding adjustments on file.",
+            ][..],
+        ),
+        (560.0, true, &["Recommended follow-up actions"][..]),
+        (
+            544.0,
+            false,
+            &[
+                "Supervisors should reconcile quarterly adjustment worksheets before closing",
+                "the fiscal calendar and retain signed verification copies for archival review.",
+            ][..],
+        ),
+    ] {
+        let tr = d.elem(Some(t2), "TR");
+        let td = d.elem(Some(tr), "TD");
+        let p = d.elem(Some(td), "P");
+        for (li, line) in lines.iter().enumerate() {
+            let ly = y - 13.0 * li as f32;
+            if is_head {
+                d.text_in(p, 0, "B", 72.0, ly, 9.0, &pdf_str(line));
+            } else {
+                d.text(p, 0, 72.0, ly, 9.0, line);
+            }
+        }
+    }
+
+    d.finish()
+}
+
+/// Valid look-alikes for layout-table heading checks in an unheaded document:
+/// 1. A real data table with `TH` header cells and a large bold spanning title row.
+/// 2. A regular two-column headerless table with bold cells (no 1-cell rows).
+/// 3. A single-column headerless layout table where bold prompts sit above short 1-line answers.
+pub fn layout_table_headings_controls() -> Vec<u8> {
+    let mut d = with_bold_font();
+
+    // 1. Proper data table with TH headers: skipped completely.
+    let t1 = d.elem(None, "Table");
+    let tr_top = d.elem(Some(t1), "TR");
+    let th_top = d.elem(Some(tr_top), "TH");
+    d.text_in(
+        th_top,
+        0,
+        "B",
+        120.0,
+        740.0,
+        16.0,
+        &pdf_str("Quarterly Metrics Table"),
+    );
+    for (i, (k, v)) in [
+        ("Region", "North"),
+        ("Status", "Active"),
+        ("Quarter", "Fourth"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 710.0 - 16.0 * i as f32;
+        let tr = d.elem(Some(t1), "TR");
+        let td1 = d.elem(Some(tr), "TD");
+        d.text(td1, 0, 72.0, y, 9.0, k);
+        let td2 = d.elem(Some(tr), "TD");
+        d.text(td2, 0, 220.0, y, 9.0, v);
+    }
+
+    // 2. Regular two-column headerless table with bold labels (no single-cell rows).
+    let t2 = d.elem(None, "Table");
+    for (i, (k, v)) in [
+        ("Item Code", "Description"),
+        ("A-100", "Standard assembly component"),
+        ("A-200", "Heavy duty bracket assembly"),
+        ("A-300", "Replacement gasket kit"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = 630.0 - 16.0 * i as f32;
+        let tr = d.elem(Some(t2), "TR");
+        let td1 = d.elem(Some(tr), "TD");
+        let td2 = d.elem(Some(tr), "TD");
+        if i == 0 {
+            d.text_in(td1, 0, "B", 72.0, y, 9.0, &pdf_str(k));
+            d.text_in(td2, 0, "B", 220.0, y, 9.0, &pdf_str(v));
+        } else {
+            d.text(td1, 0, 72.0, y, 9.0, k);
+            d.text(td2, 0, 220.0, y, 9.0, v);
+        }
+    }
+
+    // 3. Single-column headerless form table with bold prompts above short N/A answers.
+    let t3 = d.elem(None, "Table");
+    for (y, is_bold, txt) in [
+        (540.0, true, "Summary of additional attachments:"),
+        (524.0, false, "N/A"),
+        (496.0, true, "Summary of supplementary filings:"),
+        (480.0, false, "None"),
+    ] {
+        let tr = d.elem(Some(t3), "TR");
+        let td = d.elem(Some(tr), "TD");
+        let p = d.elem(Some(td), "P");
+        if is_bold {
+            d.text_in(p, 0, "B", 72.0, y, 9.0, &pdf_str(txt));
+        } else {
+            d.text(p, 0, 72.0, y, 9.0, txt);
+        }
+    }
+
+    d.finish()
+}
