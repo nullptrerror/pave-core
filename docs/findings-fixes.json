@@ -128,7 +128,7 @@
     "table-tagging/paragraphs": "Make the table with the table function of your program, not with tabs or blanks. In the PDF, tag it as Table with TR, TH and TD."
   },
   "Figures, formulas and media": {
-    "figure-alt/missing": "Write an `/Alt` that says what the figure tells readers. If it only decorates the page, mark it as an artifact.",
+    "figure-alt/missing": "Write an `/Alt` that says what the figure tells readers. If it only decorates the page, mark it as an artifact. In Word, select the picture, choose Picture Format > Alt Text, enter a description, and export to PDF with Options > Document structure tags for accessibility checked.",
     "figure-alt/blank-replacement": "Write the text of the picture into `/ActualText`. If it has none, remove this entry and write an `/Alt`.",
     "alt-quality": "Write what the figure tells readers, not the name of the file. If it tells them nothing, mark it as an artifact.",
     "figure-background/paragraph": "Check what the rectangle behind the paragraph tells readers. If it only decorates the page, mark just the rectangle as an artifact and keep the paragraph tagged. If the colour conveys information, keep the Figure and explain the meaning in words.",
